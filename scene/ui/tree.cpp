@@ -77,27 +77,35 @@ void TreeItem::_cell_deselected(int in_cell) {
 	}
 }
 
+void TreeItem::Cell::reset_content() {
+	// Colors, buttons, tooltips and metadata describe the cell rather than the mode, so they stay.
+	text = String();
+	icon = Ref<Texture2D>();
+	icon_max_w = 0;
+	checked = false;
+	val = 0.0;
+	min = 0.0;
+	max = 100.0;
+	step = 1.0;
+	dirty = true;
+	cached_minimum_size_dirty = true;
+}
+
+void TreeItem::Cell::Button::free_accessibility_element() const {
+	if (accessibility_button_element.is_valid()) {
+		AccessibilitySystem::get_singleton()->free_element(accessibility_button_element);
+	}
+}
+
 void TreeItem::set_cell_mode(int in_column, TreeCellMode in_mode) {
 	RETURN_IF_BAD_INDEX(in_column, cells.size());
 
-	if (cells[in_column].mode == in_mode) {
-		return;
+	if (cells[in_column].mode != in_mode) {
+		Cell &cell = cells.write[in_column];
+		cell.mode = in_mode;
+		cell.reset_content();
+		_changed_notify(in_column);
 	}
-
-	Cell &c = cells.write[in_column];
-	c.mode = in_mode;
-	c.min = 0;
-	c.max = 100;
-	c.step = 1;
-	c.val = 0;
-	c.checked = false;
-	c.icon = Ref<Texture2D>();
-	c.text = "";
-	c.dirty = true;
-	c.icon_max_w = 0;
-	c.cached_minimum_size_dirty = true;
-
-	_changed_notify(in_column);
 }
 
 TreeItem::TreeCellMode TreeItem::get_cell_mode(int in_column) const {
@@ -176,13 +184,20 @@ bool TreeItem::is_indeterminate(int in_column) const {
 
 void TreeItem::propagate_check(int in_column, bool in_emit_signal) {
 	RETURN_IF_BAD_INDEX(in_column, cells.size());
-	bool ch = cells[in_column].checked;
+	const bool checked = cells[in_column].checked;
 
 	if (in_emit_signal) {
+		_emit_check_propagated(in_column);
+	}
+	_propagate_check_through_children(in_column, checked, in_emit_signal);
+	_propagate_check_through_parents(in_column, in_emit_signal);
+}
+
+// A detached item has nobody to tell.
+void TreeItem::_emit_check_propagated(int in_column) {
+	if (tree) {
 		tree->emit_signal(CACHED_NAME("check_propagated_to_item"), this, in_column);
 	}
-	_propagate_check_through_children(in_column, ch, in_emit_signal);
-	_propagate_check_through_parents(in_column, in_emit_signal);
 }
 
 String TreeItem::atr(int in_column, const String &in_text) const {
@@ -204,53 +219,54 @@ String TreeItem::atr(int in_column, const String &in_text) const {
 }
 
 void TreeItem::_propagate_check_through_children(int in_column, bool in_checked, bool in_emit_signal) {
-	TreeItem *current = get_first_child();
-	while (current) {
-		current->set_checked(in_column, in_checked);
+	for (TreeItem *child = first_child; child; child = child->next) {
+		child->set_checked(in_column, in_checked);
 		if (in_emit_signal) {
-			current->tree->emit_signal(CACHED_NAME("check_propagated_to_item"), current, in_column);
+			child->_emit_check_propagated(in_column);
 		}
-		current->_propagate_check_through_children(in_column, in_checked, in_emit_signal);
-		current = current->get_next();
+		child->_propagate_check_through_children(in_column, in_checked, in_emit_signal);
 	}
 }
 
 void TreeItem::_propagate_check_through_parents(int in_column, bool in_emit_signal) {
-	TreeItem *current = get_parent();
-	if (!current) {
+	TreeItem *above = parent; // Kept, since a signal handler may move this item.
+	if (!above) {
 		return;
 	}
 
+	above->_take_check_state_of_children(in_column);
+	if (in_emit_signal) {
+		above->_emit_check_propagated(in_column);
+	}
+	above->_propagate_check_through_parents(in_column, in_emit_signal);
+}
+
+// Checked when a child is and none is left unchecked, indeterminate when the children disagree.
+void TreeItem::_take_check_state_of_children(int in_column) {
 	bool any_checked = false;
 	bool any_unchecked = false;
 	bool any_indeterminate = false;
 
-	TreeItem *child_item = current->get_first_child();
-	while (child_item) {
-		if (!child_item->is_checked(in_column)) {
-			any_unchecked = true;
-			if (child_item->is_indeterminate(in_column)) {
-				any_indeterminate = true;
-				break;
-			}
-		} else {
-			any_checked = true;
-		}
-		child_item = child_item->get_next();
+	for (TreeItem *child = first_child; child && !any_indeterminate; child = child->next) {
+		const bool child_checked = child->is_checked(in_column);
+		any_checked = any_checked || child_checked;
+		any_unchecked = any_unchecked || !child_checked;
+		any_indeterminate = !child_checked && child->is_indeterminate(in_column);
 	}
 
 	if (any_indeterminate || (any_checked && any_unchecked)) {
-		current->set_indeterminate(in_column, true);
-	} else if (current->is_indeterminate(in_column) && !any_checked) {
-		current->set_indeterminate(in_column, false);
+		set_indeterminate(in_column, true);
+	} else if (is_indeterminate(in_column) && !any_checked) {
+		set_indeterminate(in_column, false);
 	} else {
-		current->set_checked(in_column, any_checked);
+		set_checked(in_column, any_checked);
 	}
+}
 
-	if (in_emit_signal) {
-		current->tree->emit_signal(CACHED_NAME("check_propagated_to_item"), current, in_column);
-	}
-	current->_propagate_check_through_parents(in_column, in_emit_signal);
+// A choice is "label" or "label:value". Without a value it stands for its position in the list.
+static int tree_choice_value(const String &in_choice, int in_position) {
+	const String value = in_choice.get_slicec(':', 1);
+	return value.is_empty() ? in_position : value.to_int();
 }
 
 void TreeItem::set_text(int in_column, String in_text) {
@@ -264,18 +280,18 @@ void TreeItem::set_text(int in_column, String in_text) {
 	cells.write[in_column].dirty = true;
 
 	if (cells[in_column].mode == TreeItem::CELL_MODE_RANGE) {
-		Vector<String> strings = in_text.split(",");
-		cells.write[in_column].min = INT_MAX;
-		cells.write[in_column].max = INT_MIN;
-		for (int i = 0; i < strings.size(); i++) {
-			int value = i;
-			if (!strings[i].get_slicec(':', 1).is_empty()) {
-				value = strings[i].get_slicec(':', 1).to_int();
-			}
-			cells.write[in_column].min = MIN(cells[in_column].min, value);
-			cells.write[in_column].max = MAX(cells[in_column].max, value);
+		const Vector<String> choices = in_text.split(",");
+		int lowest = INT_MAX;
+		int highest = INT_MIN;
+		for (int i = 0; i < choices.size(); i++) {
+			const int value = tree_choice_value(choices[i], i);
+			lowest = MIN(lowest, value);
+			highest = MAX(highest, value);
 		}
-		cells.write[in_column].step = 0;
+		Cell &cell = cells.write[in_column];
+		cell.min = lowest;
+		cell.max = highest;
+		cell.step = 0;
 	} else {
 		// Don't auto translate if it's in string mode and editable, as the text can be changed to anything by the user.
 		if (tree && (!cells[in_column].editable || cells[in_column].mode != TreeItem::CELL_MODE_STRING)) {
@@ -640,31 +656,31 @@ void TreeItem::set_collapsed(bool in_collapsed) {
 		return;
 	}
 	collapsed = in_collapsed;
-	TreeItem *ci = tree->selected_item;
-	if (ci) {
-		while (ci && ci != this) {
-			ci = ci->parent;
-		}
-		if (ci) { // Collapsing cursor/selected, move it!
-
-			if (tree->select_mode == Tree::SELECT_MULTI) {
-				tree->selected_item = this;
-				emit_signal(CACHED_NAME("cell_selected"));
-			} else {
-				select(tree->selected_col);
-			}
-
-			tree->queue_accessibility_update();
-			tree->queue_redraw();
-		}
+	if (tree->selected_item && _contains(tree->selected_item)) {
+		_pull_cursor_here();
 	}
 
 	_changed_notify();
 	tree->emit_signal(CACHED_NAME("item_collapsed"), this);
 }
 
-bool TreeItem::is_collapsed() {
-	return collapsed;
+// Whether `in_item` is this item or one under it.
+bool TreeItem::_contains(const TreeItem *in_item) const {
+	while (in_item && in_item != this) {
+		in_item = in_item->parent;
+	}
+	return in_item != nullptr;
+}
+
+// The cursor cannot stay inside a branch that folds or unfolds, so it moves to the branch itself.
+void TreeItem::_pull_cursor_here() {
+	if (tree->select_mode == Tree::SELECT_MULTI) {
+		tree->selected_item = this;
+		emit_signal(CACHED_NAME("cell_selected"));
+	} else {
+		select(tree->selected_col);
+	}
+	tree->_queue_refresh();
 }
 
 void TreeItem::set_collapsed_recursive(bool in_collapsed) {
@@ -673,35 +689,28 @@ void TreeItem::set_collapsed_recursive(bool in_collapsed) {
 	}
 
 	set_collapsed(in_collapsed);
-
-	TreeItem *child = get_first_child();
-	while (child) {
+	for (TreeItem *child = first_child; child; child = child->next) {
 		child->set_collapsed_recursive(in_collapsed);
-		child = child->get_next();
 	}
 }
 
+// Whether there are children for a fold to hide. With `in_only_visible`, hidden rows do not count.
+bool TreeItem::_can_show_fold(bool in_only_visible) {
+	return first_child && (!in_only_visible || (visible && get_visible_child_count()));
+}
+
 bool TreeItem::_is_any_collapsed(bool in_only_visible) {
-	TreeItem *child = get_first_child();
-
-	// Check on children directly first (avoid recursing if possible).
-	while (child) {
-		if (child->get_first_child() && child->is_collapsed() && (!in_only_visible || (child->is_visible() && child->get_visible_child_count()))) {
+	// The direct children go first, so a fold near the top is found without walking deep.
+	for (TreeItem *child = first_child; child; child = child->next) {
+		if (child->collapsed && child->_can_show_fold(in_only_visible)) {
 			return true;
 		}
-		child = child->get_next();
 	}
-
-	child = get_first_child();
-
-	// Otherwise recurse on children.
-	while (child) {
-		if (child->get_first_child() && (!in_only_visible || (child->is_visible() && child->get_visible_child_count())) && child->_is_any_collapsed(in_only_visible)) {
+	for (TreeItem *child = first_child; child; child = child->next) {
+		if (child->_can_show_fold(in_only_visible) && child->_is_any_collapsed(in_only_visible)) {
 			return true;
 		}
-		child = child->get_next();
 	}
-
 	return false;
 }
 
@@ -709,13 +718,7 @@ bool TreeItem::is_any_collapsed(bool in_only_visible) {
 	if (in_only_visible && !is_visible_in_tree()) {
 		return false;
 	}
-
-	// Collapsed if this is collapsed and it has children (only considers visible if only visible is set).
-	if (is_collapsed() && get_first_child() && (!in_only_visible || get_visible_child_count())) {
-		return true;
-	}
-
-	return _is_any_collapsed(in_only_visible);
+	return (collapsed && _can_show_fold(in_only_visible)) || _is_any_collapsed(in_only_visible);
 }
 
 void TreeItem::set_visible(bool in_visible) {
@@ -723,36 +726,24 @@ void TreeItem::set_visible(bool in_visible) {
 		return;
 	}
 	visible = in_visible;
+
 	if (tree) {
-		if (!visible) {
-			for (int i = 0; i < tree->columns.size(); i++) {
-				if (cells[i].selected) {
-					deselect(i);
-				}
+		// A hidden row cannot hold a selection.
+		for (int column = 0; column < cells.size(); column++) {
+			if (!visible && cells[column].selected) {
+				deselect(column);
 			}
 		}
-
-		tree->queue_accessibility_update();
-		tree->queue_redraw();
+		tree->_queue_refresh();
 		_changed_notify();
 	}
 
 	_handle_visibility_changed(in_visible);
 }
 
-bool TreeItem::is_visible() {
-	return visible;
-}
-
-bool TreeItem::is_visible_in_tree() const {
-	return visible && parent_visible_in_tree;
-}
-
 void TreeItem::_handle_visibility_changed(bool in_visible) {
-	TreeItem *child = get_first_child();
-	while (child) {
+	for (TreeItem *child = first_child; child; child = child->next) {
 		child->_propagate_visibility_changed(in_visible);
-		child = child->get_next();
 	}
 }
 
@@ -762,29 +753,23 @@ void TreeItem::_propagate_visibility_changed(bool in_parent_visible_in_tree) {
 }
 
 void TreeItem::uncollapse_tree() {
-	TreeItem *t = this;
-	while (t) {
-		t->set_collapsed(false);
-		t = t->parent;
+	for (TreeItem *item = this; item; item = item->parent) {
+		item->set_collapsed(false);
+	}
+}
+
+void TreeItem::_invalidate_cell_sizes() {
+	for (Cell &cell : cells) {
+		cell.cached_minimum_size_dirty = true;
 	}
 }
 
 void TreeItem::set_custom_minimum_height(int in_height_arg) {
-	if (custom_min_height == in_height_arg) {
-		return;
+	if (custom_min_height != in_height_arg) {
+		custom_min_height = in_height_arg;
+		_invalidate_cell_sizes();
+		_changed_notify();
 	}
-
-	custom_min_height = in_height_arg;
-
-	for (Cell &c : cells) {
-		c.cached_minimum_size_dirty = true;
-	}
-
-	_changed_notify();
-}
-
-int TreeItem::get_custom_minimum_height() const {
-	return custom_min_height;
 }
 
 void TreeItem::set_custom_stylebox(int in_column, const Ref<StyleBox> &in_stylebox) {
@@ -836,137 +821,92 @@ void TreeItem::remove_child(TreeItem *in_item) {
 	validate_cache();
 }
 
-Tree *TreeItem::get_tree() const {
-	return tree;
-}
-
-TreeItem *TreeItem::get_next() const {
-	return next;
-}
-
 TreeItem *TreeItem::get_prev() {
-	if (prev) {
-		return prev;
+	// The back link is filled in the first time it is asked for.
+	if (!prev && parent && parent->first_child != this) {
+		prev = parent->first_child;
+		while (prev && prev->next != this) {
+			prev = prev->next;
+		}
 	}
-
-	if (!parent || parent->first_child == this) {
-		return nullptr;
-	}
-	// This is an edge case.
-	TreeItem *l_prev = parent->first_child;
-	while (l_prev && l_prev->next != this) {
-		l_prev = l_prev->next;
-	}
-
-	prev = l_prev;
-
 	return prev;
 }
 
-TreeItem *TreeItem::get_parent() const {
-	return parent;
-}
-
-TreeItem *TreeItem::get_first_child() const {
-	return first_child;
-}
-
-TreeItem *TreeItem::get_last_child() const {
-	return last_child;
+// The row drawn just above the next sibling: the bottom of this item's open branches.
+TreeItem *TreeItem::_get_deepest_last(bool in_include_invisible) {
+	TreeItem *item = this;
+	while (item->last_child && (in_include_invisible || !item->collapsed)) {
+		item = item->last_child;
+	}
+	return item;
 }
 
 TreeItem *TreeItem::_get_prev_in_tree(bool in_wrap, bool in_include_invisible) {
-	TreeItem *current = this;
-
-	TreeItem *prev_item = current->get_prev();
-
-	if (!prev_item) {
-		current = current->parent;
-		if (!current || (current == tree->root && tree->hide_root)) {
-			if (!in_wrap) {
-				return nullptr;
-			}
-			// Wrap around to the last visible item.
-			current = this;
-			TreeItem *temp = get_next_visible();
-			while (temp) {
-				current = temp;
-				temp = temp->get_next_visible();
-			}
-		}
-	} else {
-		current = prev_item;
-		while ((!current->collapsed || in_include_invisible) && current->last_child) {
-			current = current->last_child;
-		}
+	TreeItem *sibling = get_prev();
+	if (sibling) {
+		return sibling->_get_deepest_last(in_include_invisible);
+	}
+	// A detached item has no tree, and a hidden root is not a row to step to.
+	const bool at_top = !parent || (tree && parent == tree->root && tree->hide_root);
+	if (!at_top) {
+		return parent;
+	}
+	if (!in_wrap) {
+		return nullptr;
 	}
 
-	return current;
+	// Wrap around to the last visible item.
+	TreeItem *last = this;
+	for (TreeItem *item = get_next_visible(); item; item = item->get_next_visible()) {
+		last = item;
+	}
+	return last;
+}
+
+// Steps until an item shows. A wrapping walk can circle a tree with nothing to show, and passing the top twice says so.
+template <typename Step>
+static TreeItem *tree_find_visible(TreeItem *in_from, Step in_step) {
+	TreeItem *item = in_step(in_from);
+	int tops_seen = 0;
+	while (item && !item->is_visible_in_tree()) {
+		tops_seen += item->get_parent() == nullptr;
+		TreeItem *stepped_from = item;
+		item = in_step(item);
+		// Back at the start, round the tree twice, or stuck on one item: nothing is visible.
+		if (item == in_from || item == stepped_from || tops_seen == 2) {
+			return nullptr;
+		}
+	}
+	return item;
 }
 
 TreeItem *TreeItem::get_prev_visible(bool in_wrap) {
-	TreeItem *loop = this;
-	TreeItem *prev_item = _get_prev_in_tree(in_wrap);
-	while (prev_item && !prev_item->is_visible_in_tree()) {
-		prev_item = prev_item->_get_prev_in_tree(in_wrap);
-		if (prev_item == loop) {
-			// Check that we haven't looped all the way around to the start.
-			prev_item = nullptr;
-			break;
-		}
-	}
-	return prev_item;
+	return tree_find_visible(this, [in_wrap](TreeItem *from) { return from->_get_prev_in_tree(in_wrap); });
 }
 
 TreeItem *TreeItem::_get_next_in_tree(bool in_wrap, bool in_include_invisible) {
-	TreeItem *current = this;
-
-	if ((!current->collapsed || in_include_invisible) && current->first_child) {
-		current = current->first_child;
-
-	} else if (current->next) {
-		current = current->next;
-	} else {
-		while (current && !current->next) {
-			current = current->parent;
-		}
-
-		if (!current) {
-			if (in_wrap) {
-				return tree->root;
-			} else {
-				return nullptr;
-			}
-		} else {
-			current = current->next;
+	if (first_child && (in_include_invisible || !collapsed)) {
+		return first_child;
+	}
+	// The next sibling of the nearest item that has one.
+	for (TreeItem *item = this; item; item = item->parent) {
+		if (item->next) {
+			return item->next;
 		}
 	}
-
-	return current;
+	return in_wrap && tree ? tree->root : nullptr;
 }
 
 TreeItem *TreeItem::get_next_visible(bool in_wrap) {
-	TreeItem *loop = this;
-	TreeItem *next_item = _get_next_in_tree(in_wrap);
-	while (next_item && !next_item->is_visible_in_tree()) {
-		next_item = next_item->_get_next_in_tree(in_wrap);
-		if (next_item == loop) {
-			// Check that we haven't looped all the way around to the start.
-			next_item = nullptr;
-			break;
-		}
-	}
-	return next_item;
+	return tree_find_visible(this, [in_wrap](TreeItem *from) { return from->_get_next_in_tree(in_wrap); });
 }
 
 TreeItem *TreeItem::get_prev_in_tree(bool in_wrap) {
-	TreeItem *prev_item = _get_prev_in_tree(in_wrap, true);
-	return prev_item;
+	return _get_prev_in_tree(in_wrap, true);
 }
 
 TreeItem *TreeItem::get_next_in_tree(bool in_wrap) {
-	TreeItem *next_item = _get_next_in_tree(in_wrap, true);
-	return next_item;
+	return _get_next_in_tree(in_wrap, true);
 }
 
 TreeItem *TreeItem::get_child(int in_index) {
@@ -982,13 +922,11 @@ TreeItem *TreeItem::get_child(int in_index) {
 
 int TreeItem::get_visible_child_count() {
 	_create_children_cache();
-	int visible_count = 0;
-	for (uint32_t i = 0; i < children_cache.size(); i++) {
-		if (children_cache[i]->is_visible()) {
-			visible_count += 1;
-		}
+	int count = 0;
+	for (const TreeItem *child : children_cache) {
+		count += child->visible;
 	}
-	return visible_count;
+	return count;
 }
 
 int TreeItem::get_child_count() {
@@ -997,24 +935,21 @@ int TreeItem::get_child_count() {
 }
 
 TypedArray<TreeItem> TreeItem::get_children() {
-	// Don't need to explicitly create children cache, because get_child_count creates it.
-	int size = get_child_count();
-	TypedArray<TreeItem> arr;
-	arr.resize(size);
-	for (int i = 0; i < size; i++) {
-		arr[i] = children_cache[i];
+	_create_children_cache();
+	TypedArray<TreeItem> children;
+	children.resize(children_cache.size());
+	for (uint32_t i = 0; i < children_cache.size(); i++) {
+		children[i] = children_cache[i];
 	}
-
-	return arr;
+	return children;
 }
 
 void TreeItem::clear_children() {
-	TreeItem *c = first_child;
-	while (c) {
-		TreeItem *aux = c;
-		c = c->get_next();
-		aux->parent = nullptr; // So it won't try to recursively auto-remove from me in here.
-		heap_delete(aux);
+	for (TreeItem *child = first_child; child;) {
+		TreeItem *doomed = child;
+		child = child->next;
+		doomed->parent = nullptr; // Otherwise its destructor unlinks it from the list being torn down.
+		heap_delete(doomed);
 	}
 
 	first_child = nullptr;
@@ -1023,14 +958,11 @@ void TreeItem::clear_children() {
 }
 
 int TreeItem::get_index() {
-	int idx = 0;
-	TreeItem *c = this;
-
-	while (c) {
-		c = c->get_prev();
-		idx++;
+	int index = 0;
+	for (TreeItem *sibling = get_prev(); sibling; sibling = sibling->get_prev()) {
+		index++;
 	}
-	return idx - 1;
+	return index;
 }
 
 #ifdef DEV_ENABLED
@@ -1038,106 +970,72 @@ void TreeItem::validate_cache() const {
 	if (!parent || parent->children_cache.is_empty()) {
 		return;
 	}
-	TreeItem *scan = parent->first_child;
 	uint32_t index = 0;
-	while (scan) {
-		ASSERT_IN_DEV_BUILD(parent->children_cache[index] == scan);
-		++index;
-		scan = scan->get_next();
+	for (const TreeItem *sibling = parent->first_child; sibling; sibling = sibling->next) {
+		ASSERT_IN_DEV_BUILD(parent->children_cache[index] == sibling);
+		index++;
 	}
 	ASSERT_IN_DEV_BUILD(index == parent->children_cache.size());
 }
 #endif
 
-void TreeItem::move_before(TreeItem *in_item) {
+// Fills the gap between two neighbors, one of which is missing at an end of the list.
+void TreeItem::_link_between(TreeItem *in_parent, TreeItem *in_prev, TreeItem *in_next) {
+	parent = in_parent;
+	prev = in_prev;
+	next = in_next;
+	if (in_prev) {
+		in_prev->next = this;
+	} else {
+		in_parent->first_child = this;
+	}
+	if (in_next) {
+		in_next->prev = this;
+	} else {
+		in_parent->last_child = this;
+	}
+
+	// An empty cache is unbuilt and stays so. A built one is only cheap to patch at its two ends.
+	if (in_prev && in_next) {
+		in_parent->children_cache.clear();
+	} else if (!in_parent->children_cache.is_empty()) {
+		in_parent->children_cache.insert(in_prev ? in_parent->children_cache.size() : 0, this);
+	}
+}
+
+// The two moves differ only in which gap beside the sibling they fill.
+void TreeItem::_move_beside(TreeItem *in_item, bool in_after) {
 	RETURN_IF_NULL(in_item);
 	RETURN_IF(is_root);
 	RETURN_IF_NULL(in_item->parent);
-
 	if (in_item == this) {
 		return;
 	}
+	RETURN_IF_MSG(_contains(in_item->parent), "Can't move to a descendant");
 
-	TreeItem *p = in_item->parent;
-	while (p) {
-		RETURN_IF_MSG(p == this, "Can't move to a descendant");
-		p = p->parent;
-	}
-
-	Tree *old_tree = tree;
+	const Tree *old_tree = tree;
 	_unlink_from_tree();
 	_change_tree(in_item->tree);
-
-	parent = in_item->parent;
-
-	TreeItem *item_prev = in_item->get_prev();
-	if (item_prev) {
-		item_prev->next = this;
-		parent->children_cache.clear();
+	// The neighbors are read only now, since leaving may have changed them.
+	if (in_after) {
+		_link_between(in_item->parent, in_item, in_item->next);
 	} else {
-		parent->first_child = this;
-		// If the cache is empty, it has not been built but there
-		// are items in the tree (note in_item != nullptr) so we cannot update it.
-		if (!parent->children_cache.is_empty()) {
-			parent->children_cache.insert(0, this);
-		}
+		_link_between(in_item->parent, in_item->get_prev(), in_item);
 	}
 
-	prev = item_prev;
-	next = in_item;
-	in_item->prev = this;
-
+	// Changing tree already queues a redraw.
 	if (tree && old_tree == tree) {
-		tree->queue_accessibility_update();
-		tree->queue_redraw();
+		tree->_queue_refresh();
 	}
-
 	validate_cache();
 }
 
+void TreeItem::move_before(TreeItem *in_item) {
+	_move_beside(in_item, false);
+}
+
 void TreeItem::move_after(TreeItem *in_item) {
-	RETURN_IF_NULL(in_item);
-	RETURN_IF(is_root);
-	RETURN_IF_NULL(in_item->parent);
-
-	if (in_item == this) {
-		return;
-	}
-
-	TreeItem *p = in_item->parent;
-	while (p) {
-		RETURN_IF_MSG(p == this, "Can't move to a descendant");
-		p = p->parent;
-	}
-
-	Tree *old_tree = tree;
-	_unlink_from_tree();
-	_change_tree(in_item->tree);
-
-	if (in_item->next) {
-		in_item->next->prev = this;
-	}
-	parent = in_item->parent;
-	prev = in_item;
-	next = in_item->next;
-	in_item->next = this;
-
-	if (next) {
-		parent->children_cache.clear();
-	} else {
-		parent->last_child = this;
-		// If the cache is empty, it has not been built but there
-		// are items in the tree (note in_item != nullptr,) so we cannot update it.
-		if (!parent->children_cache.is_empty()) {
-			parent->children_cache.push_back(this);
-		}
-	}
-
-	if (tree && old_tree == tree) {
-		tree->queue_accessibility_update();
-		tree->queue_redraw();
-	}
-	validate_cache();
+	_move_beside(in_item, true);
 }
 
 void TreeItem::set_selectable(int in_column, bool in_selectable) {
@@ -1166,20 +1064,12 @@ bool TreeItem::is_any_column_selected() const {
 
 void TreeItem::set_as_cursor(int in_column) {
 	RETURN_IF_BAD_INDEX(in_column, cells.size());
-	if (!tree) {
+	// Only multi select has a cursor apart from the selection.
+	if (!tree || tree->select_mode != Tree::SELECT_MULTI || (tree->selected_item == this && tree->selected_col == in_column)) {
 		return;
 	}
-	if (tree->select_mode != Tree::SELECT_MULTI) {
-		return;
-	}
-	if (tree->selected_item == this && tree->selected_col == in_column) {
-		return;
-	}
-	tree->selected_item = this;
-	tree->selected_col = in_column;
-	tree->selected_button = -1;
-	tree->queue_accessibility_update();
-	tree->queue_redraw();
+	tree->_set_cursor(this, in_column);
+	tree->_queue_refresh();
 }
 
 void TreeItem::select(int in_column, bool in_set_as_cursor) {
@@ -1193,19 +1083,17 @@ void TreeItem::deselect(int in_column) {
 }
 
 void TreeItem::clear_buttons() {
-	int i = 0;
-	for (Cell &cell : cells) {
-		if (!cell.buttons.is_empty()) {
-			for (Cell::Button &btn : cell.buttons) {
-				if (btn.accessibility_button_element.is_valid()) {
-					AccessibilitySystem::get_singleton()->free_element(btn.accessibility_button_element);
-				}
-			}
-			cell.buttons.clear();
-			cell.cached_minimum_size_dirty = true;
-			_changed_notify(i);
+	for (int column = 0; column < cells.size(); column++) {
+		if (cells[column].buttons.is_empty()) {
+			continue;
 		}
-		++i;
+		Cell &cell = cells.write[column];
+		for (const Cell::Button &button : cell.buttons) {
+			button.free_accessibility_element();
+		}
+		cell.buttons.clear();
+		cell.cached_minimum_size_dirty = true;
+		_changed_notify(column);
 	}
 }
 
@@ -1256,9 +1144,7 @@ int TreeItem::get_button_id(int in_column, int in_index) const {
 void TreeItem::erase_button(int in_column, int in_index) {
 	RETURN_IF_BAD_INDEX(in_column, cells.size());
 	RETURN_IF_BAD_INDEX(in_index, cells[in_column].buttons.size());
-	if (cells[in_column].buttons[in_index].accessibility_button_element.is_valid()) {
-		AccessibilitySystem::get_singleton()->free_element(cells.write[in_column].buttons.write[in_index].accessibility_button_element);
-	}
+	cells[in_column].buttons[in_index].free_accessibility_element();
 	cells.write[in_column].buttons.remove_at(in_index);
 	_changed_notify(in_column);
 	if (get_tree()) {
@@ -1544,21 +1430,11 @@ bool TreeItem::get_expand_right(int in_column) const {
 }
 
 void TreeItem::set_disable_folding(bool in_disable) {
-	if (disable_folding == in_disable) {
-		return;
+	if (disable_folding != in_disable) {
+		disable_folding = in_disable;
+		_invalidate_cell_sizes();
+		_changed_notify(0);
 	}
-
-	disable_folding = in_disable;
-
-	for (Cell &c : cells) {
-		c.cached_minimum_size_dirty = true;
-	}
-
-	_changed_notify(0);
-}
-
-bool TreeItem::is_folding_disabled() const {
-	return disable_folding;
 }
 
 void TreeItem::set_accept_children(bool in_allowed) {
@@ -1588,20 +1464,12 @@ void TreeItem::_call_recursive_bind(const Variant **in_args, int in_argcount, Ca
 	call_recursive(method, &in_args[1], in_argcount - 1, out_error_arg);
 }
 
-void recursive_call_aux(TreeItem *in_item, const StringName &in_method, const Variant **in_args, int in_argcount, Callable::CallError &out_error_arg) {
-	if (!in_item) {
-		return;
-	}
-	in_item->callp(in_method, in_args, in_argcount, out_error_arg);
-	TreeItem *c = in_item->get_first_child();
-	while (c) {
-		recursive_call_aux(c, in_method, in_args, in_argcount, out_error_arg);
-		c = c->get_next();
-	}
-}
-
+// Calls this item before its children. The error left behind is the last call's.
 void TreeItem::call_recursive(const StringName &in_method, const Variant **in_args, int in_argcount, Callable::CallError &out_error_arg) {
-	recursive_call_aux(this, in_method, in_args, in_argcount, out_error_arg);
+	callp(in_method, in_args, in_argcount, out_error_arg);
+	for (TreeItem *child = first_child; child; child = child->next) {
+		child->call_recursive(in_method, in_args, in_argcount, out_error_arg);
+	}
 }
 
 void TreeItem::register_members() {
@@ -1810,8 +1678,6 @@ TreeItem::~TreeItem() {
 	clear_children();
 }
 
-/*************************** END of TreeItem ***************************/
-
 void Tree::_update_theme_item_cache() {
 	Control::_update_theme_item_cache();
 
@@ -1819,44 +1685,33 @@ void Tree::_update_theme_item_cache() {
 }
 
 Size2 Tree::_get_cell_icon_size(const TreeItem::Cell &in_cell) const {
-	Size2i icon_size = in_cell.get_icon_size();
+	Size2i size = in_cell.get_icon_size();
 
-	int max_width = 0;
-	if (theme_cache.icon_max_width > 0) {
-		max_width = theme_cache.icon_max_width;
+	// The theme and the cell can both cap the width. The tighter cap wins, and zero means no cap.
+	int cap = MAX(theme_cache.icon_max_width, 0);
+	if (in_cell.icon_max_w > 0) {
+		cap = cap > 0 ? MIN(cap, in_cell.icon_max_w) : in_cell.icon_max_w;
 	}
-	if (in_cell.icon_max_w > 0 && (max_width == 0 || in_cell.icon_max_w < max_width)) {
-		max_width = in_cell.icon_max_w;
+	if (cap > 0 && size.width > cap) {
+		size.height = size.height * cap / size.width;
+		size.width = cap;
 	}
-
-	if (max_width > 0 && icon_size.width > max_width) {
-		icon_size.height = icon_size.height * max_width / icon_size.width;
-		icon_size.width = max_width;
-	}
-
-	return icon_size;
+	return size;
 }
 
 int Tree::compute_item_height(TreeItem *in_item) const {
 	if ((in_item == root && hide_root) || !in_item->is_visible_in_tree()) {
 		return 0;
 	}
-
 	RETURN_VALUE_IF(theme_cache.font.is_null(), 0);
-	int height = 0;
 
+	// A row is at least a line of text tall, and at least what its owner asked for.
+	const int font_height = cache.font_height != -1 ? cache.font_height : theme_cache.font->get_height(theme_cache.font_size);
+	int height = MAX(font_height, in_item->get_custom_minimum_height());
 	for (int i = 0; i < columns.size(); i++) {
 		height = MAX(height, in_item->get_minimum_size(i).y);
 	}
-	int font_height = cache.font_height != -1 ? cache.font_height : theme_cache.font->get_height(theme_cache.font_size);
-	int item_min_height = MAX(font_height, in_item->get_custom_minimum_height());
-	if (height < item_min_height) {
-		height = item_min_height;
-	}
-
-	height += theme_cache.v_separation;
-
-	return height;
+	return height + theme_cache.v_separation;
 }
 
 int Tree::get_item_height(TreeItem *in_item) const {
@@ -1901,90 +1756,80 @@ Rect2i Tree::convert_rtl_rect(const Rect2i &in_rect_arg) const {
 	return in_rect_arg;
 }
 
+static TextSystem::Direction tree_text_direction(const Control *in_control, Control::TextDirection in_direction) {
+	if (in_direction == Control::TEXT_DIRECTION_INHERITED) {
+		return in_control->is_layout_rtl() ? TextSystem::DIRECTION_RTL : TextSystem::DIRECTION_LTR;
+	}
+	return (TextSystem::Direction)in_direction;
+}
+
 void Tree::update_column(int in_col) {
-	columns.write[in_col].text_buf->clear();
-	if (columns[in_col].text_direction == Control::TEXT_DIRECTION_INHERITED) {
-		columns.write[in_col].text_buf->set_direction(is_layout_rtl() ? TextSystem::DIRECTION_RTL : TextSystem::DIRECTION_LTR);
-	} else {
-		columns.write[in_col].text_buf->set_direction((TextSystem::Direction)columns[in_col].text_direction);
+	ColumnInfo &column = columns.write[in_col];
+	column.text_buf->clear();
+	column.text_buf->set_direction(tree_text_direction(this, column.text_direction));
+
+	column.xl_title = atr(column.title);
+	const String &lang = column.language.is_empty() ? _get_locale() : column.language;
+	column.text_buf->add_string(column.xl_title, theme_cache.tb_font, theme_cache.tb_font_size, lang);
+	column.cached_minimum_width_dirty = true;
+}
+
+// The string a cell shows, before its suffix. String and label cells also keep it as `xl_text`.
+String Tree::_get_cell_display_text(TreeItem *in_item, int in_col) const {
+	const TreeItem::Cell &cell = in_item->cells[in_col];
+	if (cell.mode == TreeItem::CELL_MODE_RANGE) {
+		const String value_text = _get_range_cell_text(cell);
+		return cell.text.is_empty() ? value_text : in_item->atr(in_col, value_text);
 	}
 
-	columns.write[in_col].xl_title = atr(columns[in_col].title);
-	const String &lang = columns[in_col].language.is_empty() ? _get_locale() : columns[in_col].language;
-	columns.write[in_col].text_buf->add_string(columns[in_col].xl_title, theme_cache.tb_font, theme_cache.tb_font_size, lang);
-	columns.write[in_col].cached_minimum_width_dirty = true;
+	// An editable string is whatever the user typed, so it is never translated.
+	const bool keep_as_typed = cell.editable && cell.mode == TreeItem::CELL_MODE_STRING;
+	const String shown = keep_as_typed ? cell.text : in_item->atr(in_col, cell.text);
+	in_item->cells.write[in_col].xl_text = shown;
+	return shown;
+}
+
+static BitField<TextSystem::LineBreakFlag> tree_break_flags(TextSystem::AutowrapMode in_mode, BitField<TextSystem::LineBreakFlag> in_trim_flags) {
+	BitField<TextSystem::LineBreakFlag> flags = TextSystem::BREAK_MANDATORY | in_trim_flags;
+	if (in_mode == TextSystem::AUTOWRAP_ARBITRARY) {
+		flags.set_flag(TextSystem::BREAK_GRAPHEME_BOUND);
+	}
+	if (in_mode == TextSystem::AUTOWRAP_WORD || in_mode == TextSystem::AUTOWRAP_WORD_SMART) {
+		flags.set_flag(TextSystem::BREAK_WORD_BOUND);
+	}
+	if (in_mode == TextSystem::AUTOWRAP_WORD_SMART) {
+		flags.set_flag(TextSystem::BREAK_ADAPTIVE);
+	}
+	return flags;
 }
 
 void Tree::update_item_cell(TreeItem *in_item, int in_col) const {
-	String valtext;
+	const TreeItem::Cell &cell = in_item->cells[in_col];
+	const Ref<TextParagraph> paragraph = cell.text_buf;
+	paragraph->clear();
 
-	in_item->cells.write[in_col].text_buf->clear();
-	if (in_item->cells[in_col].mode == TreeItem::CELL_MODE_RANGE) {
-		if (!in_item->cells[in_col].text.is_empty() && !in_item->cells[in_col].editable) {
-			return;
+	// A fixed list shows nothing here. It is shaped where it is drawn.
+	if (cell.mode == TreeItem::CELL_MODE_RANGE && !cell.text.is_empty() && !cell.editable) {
+		return;
+	}
+
+	String shown = _get_cell_display_text(in_item, in_col);
+	const TreeItem::Cell &current = in_item->cells[in_col];
+	if (!current.suffix.is_empty()) {
+		if (!shown.is_empty()) {
+			shown += " ";
 		}
-		valtext = _get_range_cell_text(in_item->cells[in_col]);
-		if (!in_item->cells[in_col].text.is_empty()) {
-			valtext = in_item->atr(in_col, valtext);
-		}
-	} else {
-		// Don't auto translate if it's in string mode and editable, as the text can be changed to anything by the user.
-		if (!in_item->cells[in_col].editable || in_item->cells[in_col].mode != TreeItem::CELL_MODE_STRING) {
-			in_item->cells.write[in_col].xl_text = in_item->atr(in_col, in_item->cells[in_col].text);
-		} else {
-			in_item->cells.write[in_col].xl_text = in_item->cells[in_col].text;
-		}
-
-		valtext = in_item->cells[in_col].xl_text;
+		shown += current.suffix;
 	}
 
-	if (!in_item->cells[in_col].suffix.is_empty()) {
-		if (!valtext.is_empty()) {
-			valtext += " ";
-		}
-		valtext += in_item->cells[in_col].suffix;
-	}
+	const Ref<Font> font = current.custom_font.is_valid() ? current.custom_font : theme_cache.font;
+	const int font_size = current.custom_font_size > 0 ? current.custom_font_size : theme_cache.font_size;
+	const String &lang = current.language.is_empty() ? _get_locale() : current.language;
+	paragraph->set_direction(tree_text_direction(this, current.text_direction));
+	paragraph->add_string(shown, font, font_size, lang);
+	paragraph->set_break_flags(tree_break_flags(current.autowrap_mode, current.autowrap_trim_flags));
 
-	if (in_item->cells[in_col].text_direction == Control::TEXT_DIRECTION_INHERITED) {
-		in_item->cells.write[in_col].text_buf->set_direction(is_layout_rtl() ? TextSystem::DIRECTION_RTL : TextSystem::DIRECTION_LTR);
-	} else {
-		in_item->cells.write[in_col].text_buf->set_direction((TextSystem::Direction)in_item->cells[in_col].text_direction);
-	}
-
-	Ref<Font> font;
-	if (in_item->cells[in_col].custom_font.is_valid()) {
-		font = in_item->cells[in_col].custom_font;
-	} else {
-		font = theme_cache.font;
-	}
-
-	int font_size;
-	if (in_item->cells[in_col].custom_font_size > 0) {
-		font_size = in_item->cells[in_col].custom_font_size;
-	} else {
-		font_size = theme_cache.font_size;
-	}
-	const String &lang = in_item->cells[in_col].language.is_empty() ? _get_locale() : in_item->cells[in_col].language;
-	in_item->cells.write[in_col].text_buf->add_string(valtext, font, font_size, lang);
-
-	BitField<TextSystem::LineBreakFlag> break_flags = TextSystem::BREAK_MANDATORY | in_item->cells[in_col].autowrap_trim_flags;
-	switch (in_item->cells.write[in_col].autowrap_mode) {
-		case TextSystem::AUTOWRAP_OFF:
-			break;
-		case TextSystem::AUTOWRAP_ARBITRARY:
-			break_flags.set_flag(TextSystem::BREAK_GRAPHEME_BOUND);
-			break;
-		case TextSystem::AUTOWRAP_WORD:
-			break_flags.set_flag(TextSystem::BREAK_WORD_BOUND);
-			break;
-		case TextSystem::AUTOWRAP_WORD_SMART:
-			break_flags.set_flag(TextSystem::BREAK_WORD_BOUND);
-			break_flags.set_flag(TextSystem::BREAK_ADAPTIVE);
-			break;
-	}
-	in_item->cells.write[in_col].text_buf->set_break_flags(break_flags);
-
-	TS->shaped_text_set_bidi_override(in_item->cells[in_col].text_buf->get_rid(), structured_text_parser(in_item->cells[in_col].st_parser, in_item->cells[in_col].st_args, valtext));
+	TS->shaped_text_set_bidi_override(paragraph->get_rid(), structured_text_parser(current.st_parser, current.st_args, shown));
 	in_item->cells.write[in_col].dirty = false;
 }
 
@@ -2019,127 +1864,123 @@ bool Tree::_is_branch_selected(TreeItem *in_from) const {
 	if (in_from->is_any_column_selected()) {
 		return true;
 	}
-
-	TreeItem *child_item = in_from->get_first_child();
-	while (child_item) {
-		if (_is_branch_selected(child_item)) {
+	for (TreeItem *child = in_from->get_first_child(); child; child = child->get_next()) {
+		if (_is_branch_selected(child)) {
 			return true;
 		}
-		child_item = child_item->get_next();
 	}
-
 	return false;
 }
 
 bool Tree::_is_sibling_branch_selected(TreeItem *in_from) const {
-	TreeItem *sibling_item = in_from->get_next();
-	while (sibling_item) {
-		if (_is_branch_selected(sibling_item)) {
+	for (TreeItem *sibling = in_from->get_next(); sibling; sibling = sibling->get_next()) {
+		if (_is_branch_selected(sibling)) {
 			return true;
 		}
-		sibling_item = sibling_item->get_next();
 	}
-
 	return false;
 }
 
-Rect2 Tree::search_item_rect(TreeItem *in_from, TreeItem *in_item) {
-	return Rect2();
-}
-
 void Tree::_range_click_timeout() {
-	if (range_item_last && !range_drag_enabled && Input::get_singleton()->is_mouse_button_pressed(MouseButton::LEFT)) {
-		Point2 pos = get_local_mouse_position() - theme_cache.panel_style->get_offset();
-		if (show_column_titles) {
-			pos.y -= _get_title_button_height();
+	const bool held = range_item_last && !range_drag_enabled && Input::get_singleton()->is_mouse_button_pressed(MouseButton::LEFT);
+	if (!held) {
+		range_click_timer->stop();
+		return;
+	}
 
-			if (pos.y < 0) {
-				range_click_timer->stop();
-				return;
-			}
-		}
-
-		if (!root) {
+	Point2 pos = get_local_mouse_position() - theme_cache.panel_style->get_offset();
+	if (show_column_titles) {
+		pos.y -= _get_title_button_height();
+		if (pos.y < 0) {
+			range_click_timer->stop();
 			return;
 		}
+	}
+	if (root) {
+		_repeat_range_click(pos);
+	}
+}
 
-		click_handled = false;
-		Ref<InputEventMouseButton> mb;
-		mb.instantiate();
+// Clicks again where the mouse rests, so that a held arrow keeps stepping.
+void Tree::_repeat_range_click(const Point2 &in_pos) {
+	click_handled = false;
 
-		Size2 limit = _get_content_rect().size;
-		limit.width += theme_cache.offset.width;
+	Ref<InputEventMouseButton> modifiers;
+	modifiers.instantiate();
+	ClickContext click;
+	click.limit = _get_content_rect().size;
+	click.limit.width += theme_cache.offset.width;
+	click.button = MouseButton::LEFT;
+	click.mods = modifiers;
+	cache.rtl = is_layout_rtl();
 
-		cache.rtl = is_layout_rtl();
+	// Activation is emitted after the click, so a handler cannot clear the tree while it is still being walked.
+	propagate_mouse_activated = false;
+	blocked++;
+	_click_tree(click, in_pos + theme_cache.offset);
+	blocked--;
 
-		ClickContext click;
-		click.limit = limit;
-		click.button = MouseButton::LEFT;
-		click.mods = mb;
-
-		propagate_mouse_activated = false; // Done from outside, so signal handler can't clear the tree in the middle of emit (which is a common case).
-		blocked++;
-		_click_tree(click, pos + theme_cache.offset);
-		blocked--;
-
-		if (range_click_timer->is_one_shot()) {
-			range_click_timer->set_wait_time(0.05);
-			range_click_timer->set_one_shot(false);
-			range_click_timer->start();
-		}
-
-		if (!click_handled) {
-			range_click_timer->stop();
-		}
-
-		if (propagate_mouse_activated) {
-			emit_signal(CACHED_NAME("item_activated"));
-			propagate_mouse_activated = false;
-		}
-
-	} else {
+	// The first wait is long and the repeats after it are short.
+	if (range_click_timer->is_one_shot()) {
+		range_click_timer->set_wait_time(0.05);
+		range_click_timer->set_one_shot(false);
+		range_click_timer->start();
+	}
+	if (!click_handled) {
 		range_click_timer->stop();
+	}
+	if (propagate_mouse_activated) {
+		emit_signal(CACHED_NAME("item_activated"));
+		propagate_mouse_activated = false;
 	}
 }
 
 void Tree::value_editor_changed(double in_value) {
-	if (updating_value_editor) {
-		return;
-	}
-	if (!popup_edited_item) {
+	if (updating_value_editor || !popup_edited_item) {
 		return;
 	}
 
-	const TreeItem::Cell &c = popup_edited_item->cells[popup_edited_item_col];
-
-	line_editor->set_text(String::num(in_value, Math::range_step_decimals(c.step)));
-
+	const double step = popup_edited_item->cells[popup_edited_item_col].step;
+	line_editor->set_text(String::num(in_value, Math::range_step_decimals(step)));
 	queue_redraw();
 }
 
+// Built on first use, since most trees never open a choice list.
+void Tree::_create_popup_menu() {
+	popup_menu = heap_new(PopupMenu);
+	popup_menu->set_shrink_width(false);
+	popup_menu->hide();
+	add_child(popup_menu, false, INTERNAL_MODE_FRONT);
+	popup_menu->connect(SCENE_NAME(id_pressed), member_callable(this, &Tree::popup_select));
+}
+
 void Tree::_update_popup_menu(const TreeItem::Cell &in_cell) {
-	if (popup_menu == nullptr) {
-		popup_menu = heap_new(PopupMenu);
-		popup_menu->set_shrink_width(false);
-		popup_menu->hide();
-		add_child(popup_menu, false, INTERNAL_MODE_FRONT);
-		popup_menu->connect(SCENE_NAME(id_pressed), member_callable(this, &Tree::popup_select));
+	if (!popup_menu) {
+		_create_popup_menu();
 	}
+
 	popup_menu->clear();
-	for (int i = 0; i < in_cell.text.get_slice_count(","); i++) {
-		String s = in_cell.text.get_slicec(',', i);
-		popup_menu->add_item(s.get_slicec(':', 0), s.get_slicec(':', 1).is_empty() ? i : s.get_slicec(':', 1).to_int());
+	const int choice_count = in_cell.text.get_slice_count(",");
+	for (int position = 0; position < choice_count; position++) {
+		const String choice = in_cell.text.get_slicec(',', position);
+		popup_menu->add_item(choice.get_slicec(':', 0), tree_choice_value(choice, position));
 	}
 }
 
+void Tree::_create_value_editor() {
+	value_editor = heap_new(HSlider);
+	value_editor->set_v_size_flags(SIZE_EXPAND_FILL);
+	value_editor->hide();
+	popup_editor_vb->add_child(value_editor);
+	value_editor->connect(SCENE_NAME(value_changed), member_callable(this, &Tree::value_editor_changed));
+}
+
 void Tree::_update_value_editor(const TreeItem::Cell &in_cell) {
-	if (value_editor == nullptr) {
-		value_editor = heap_new(HSlider);
-		value_editor->set_v_size_flags(SIZE_EXPAND_FILL);
-		value_editor->hide();
-		popup_editor_vb->add_child(value_editor);
-		value_editor->connect(SCENE_NAME(value_changed), member_callable(this, &Tree::value_editor_changed));
+	if (!value_editor) {
+		_create_value_editor();
 	}
+
+	// Loading the slider is not the user changing it.
 	updating_value_editor = true;
 	value_editor->set_min(in_cell.min);
 	value_editor->set_max(in_cell.max);
@@ -2154,29 +1995,18 @@ String Tree::_get_range_cell_text(const TreeItem::Cell &in_cell) const {
 		return String::num(in_cell.val, Math::range_step_decimals(in_cell.step));
 	}
 
-	int option = (int)in_cell.val;
-	String valtext = ETR("(Other)");
-	Vector<String> strings = in_cell.text.split(",");
-
-	for (int j = 0; j < strings.size(); j++) {
-		int value = j;
-		if (!strings[j].get_slicec(':', 1).is_empty()) {
-			value = strings[j].get_slicec(':', 1).to_int();
-		}
-		if (option == value) {
-			valtext = strings[j].get_slicec(':', 0);
-			break;
+	const Vector<String> choices = in_cell.text.split(",");
+	const int picked = (int)in_cell.val;
+	for (int i = 0; i < choices.size(); i++) {
+		if (tree_choice_value(choices[i], i) == picked) {
+			return choices[i].get_slicec(':', 0);
 		}
 	}
-	return valtext;
+	return ETR("(Other)");
 }
 
 void Tree::popup_select(int in_option) {
-	if (!popup_edited_item) {
-		return;
-	}
-
-	if (popup_edited_item_col < 0 || popup_edited_item_col >= columns.size()) {
+	if (!popup_edited_item || popup_edited_item_col < 0 || popup_edited_item_col >= columns.size()) {
 		return;
 	}
 
@@ -2238,13 +2068,66 @@ Size2 Tree::get_internal_min_size() const {
 
 int Tree::_get_title_button_height() const {
 	RETURN_VALUE_IF(theme_cache.tb_font.is_null() || theme_cache.title_button.is_null(), 0);
-	int h = 0;
-	if (show_column_titles) {
-		for (int i = 0; i < columns.size(); i++) {
-			h = MAX(h, columns[i].text_buf->get_size().y + theme_cache.title_button->get_minimum_size().height);
-		}
+	if (!show_column_titles) {
+		return 0;
 	}
-	return h;
+
+	const real_t padding = theme_cache.title_button->get_minimum_size().height;
+	int tallest = 0;
+	for (const ColumnInfo &column : columns) {
+		tallest = MAX(tallest, column.text_buf->get_size().y + padding);
+	}
+	return tallest;
+}
+
+void Tree::_on_mouse_exit() {
+	hovered_pos = Vector2(-1.0, -1.0);
+	is_mouse_hovering = false;
+	if (enable_drag_unfolding && drop_mode_over) {
+		_reset_drop_mode_over();
+	}
+
+	if (!cache.hover_header_row && !cache.hover_item) {
+		return;
+	}
+	cache.hover_header_row = false;
+	cache.hover_header_column = -1;
+	cache.hover_item = nullptr;
+	cache.hover_column = -1;
+	cache.hover_button_index_in_column = -1;
+	queue_redraw();
+}
+
+// Dragging near an edge scrolls the rows, except while a tab is dragged past on its way elsewhere.
+void Tree::_on_drag_begin() {
+	single_select_defer = nullptr;
+	if (theme_cache.scroll_speed <= 0) {
+		return;
+	}
+	const Dictionary data = get_viewport()->gui_get_drag_data();
+	if (data.get("type", "").operator String() != "tab") {
+		scrolling = true;
+		set_internal_frame_enabled(true);
+	}
+}
+
+void Tree::_on_drag_end() {
+	drop_mode_flags = 0;
+	dragging_within_self = false;
+	_reset_drop_mode_over();
+	scrolling = false;
+	set_internal_frame_enabled(false);
+	queue_redraw();
+}
+
+void Tree::_follow_with_popup_editor() {
+	if (!popup_edited_item || !popup_editor->is_visible()) {
+		return;
+	}
+	const Rect2 rect = _get_focus_rect(popup_edited_item, selected_col);
+	popup_editor->set_position(get_screen_position() + rect.position);
+	popup_editor->set_size(rect.size);
+	popup_editor->child_controls_changed();
 }
 
 void Tree::_notification(int in_what) {
@@ -2270,20 +2153,7 @@ void Tree::_notification(int in_what) {
 		} break;
 
 		case NOTIFICATION_MOUSE_EXIT: {
-			hovered_pos = Vector2(-1.0, -1.0);
-			is_mouse_hovering = false;
-			if (enable_drag_unfolding && drop_mode_over) {
-				_reset_drop_mode_over();
-			}
-			// Clear hovered item cache.
-			if (cache.hover_header_row || cache.hover_item != nullptr) {
-				cache.hover_header_row = false;
-				cache.hover_header_column = -1;
-				cache.hover_item = nullptr;
-				cache.hover_column = -1;
-				cache.hover_button_index_in_column = -1;
-				queue_redraw();
-			}
+			_on_mouse_exit();
 		} break;
 
 		case NOTIFICATION_VISIBILITY_CHANGED: {
@@ -2294,24 +2164,11 @@ void Tree::_notification(int in_what) {
 		} break;
 
 		case NOTIFICATION_DRAG_END: {
-			drop_mode_flags = 0;
-			dragging_within_self = false;
-			_reset_drop_mode_over();
-			scrolling = false;
-			set_internal_frame_enabled(false);
-			queue_redraw();
+			_on_drag_end();
 		} break;
 
 		case NOTIFICATION_DRAG_BEGIN: {
-			single_select_defer = nullptr;
-			if (theme_cache.scroll_speed > 0) {
-				const Dictionary drag_data = get_viewport()->gui_get_drag_data();
-				// Enable scrolling, unless dragging a tab.
-				if (drag_data.get("type", "").operator String() != "tab") {
-					scrolling = true;
-					set_internal_frame_enabled(true);
-				}
-			}
+			_on_drag_begin();
 		} break;
 
 		case NOTIFICATION_INTERNAL_FRAME: {
@@ -2330,13 +2187,7 @@ void Tree::_notification(int in_what) {
 
 		case NOTIFICATION_RESIZED:
 		case NOTIFICATION_TRANSFORM_CHANGED: {
-			if (popup_edited_item != nullptr && popup_editor->is_visible()) {
-				Rect2 rect = _get_focus_rect(popup_edited_item, selected_col);
-
-				popup_editor->set_position(get_screen_position() + rect.position);
-				popup_editor->set_size(rect.size);
-				popup_editor->child_controls_changed();
-			}
+			_follow_with_popup_editor();
 		} break;
 	}
 }
@@ -2366,62 +2217,49 @@ void Tree::_update_all() {
 }
 
 Size2 Tree::get_minimum_size() const {
-	Vector2 min_size = Vector2(0, _get_title_button_height());
-
+	Size2 frame(0, _get_title_button_height());
 	if (theme_cache.panel_style.is_valid()) {
-		min_size += theme_cache.panel_style->get_minimum_size();
+		frame += theme_cache.panel_style->get_minimum_size();
 	}
 
-	Vector2 content_min_size = get_internal_min_size();
+	// A direction that scrolls asks for no room for the rows, only for the bar that moves them.
+	Size2 rows = get_internal_min_size();
 	if (h_scroll_enabled) {
-		content_min_size.x = 0;
-		min_size.y += h_scroll->get_bound_minimum_size().height;
+		rows.x = 0;
+		frame.y += h_scroll->get_bound_minimum_size().height;
 	}
 	if (v_scroll_enabled) {
-		min_size.x += v_scroll->get_bound_minimum_size().width;
-		content_min_size.y = 0;
+		rows.y = 0;
+		frame.x += v_scroll->get_bound_minimum_size().width;
 	}
+	return frame + rows;
+}
 
-	return min_size + content_min_size;
+TreeItem *Tree::_create_root() {
+	TreeItem *item = heap_new(TreeItem(this));
+	RETURN_VALUE_IF_NULL(item, nullptr);
+	item->cells.resize(columns.size());
+	item->is_root = true;
+	root = item;
+	return item;
 }
 
 TreeItem *Tree::create_item(TreeItem *in_parent, int in_index) {
 	RETURN_VALUE_IF_MSG(blocked > 0, nullptr, "The tree cannot create items during mouse selection events.");
-
-	TreeItem *ti = nullptr;
-
 	if (in_parent) {
 		RETURN_VALUE_IF_MSG(in_parent->tree != this, nullptr, "A different tree owns the given parent");
-		ti = in_parent->create_child(in_index);
-	} else {
-		if (!root) {
-			// No root exists, make the given item the new root.
-			ti = heap_new(TreeItem(this));
-			RETURN_VALUE_IF_NULL(ti, nullptr);
-			ti->cells.resize(columns.size());
-			ti->is_root = true;
-			root = ti;
-		} else {
-			// Root exists, append or insert to root.
-			ti = create_item(root, in_index);
-		}
 	}
+
+	// Without a parent the item goes under the root, or becomes it.
+	TreeItem *parent = in_parent ? in_parent : root;
+	TreeItem *item = parent ? parent->create_child(in_index) : _create_root();
 	_queue_update_hovered_item();
 	queue_accessibility_update();
-	return ti;
-}
-
-TreeItem *Tree::get_root() const {
-	return root;
+	return item;
 }
 
 TreeItem *Tree::get_last_item() const {
-	TreeItem *last = root;
-	while (last && last->last_child && !last->collapsed) {
-		last = last->last_child;
-	}
-
-	return last;
+	return root ? root->_get_deepest_last(false) : nullptr;
 }
 
 void Tree::item_edited(int in_column, TreeItem *in_item, MouseButton in_custom_mouse_index) {
@@ -2456,55 +2294,54 @@ void Tree::item_changed(int in_column, TreeItem *in_item) {
 	queue_redraw();
 }
 
-void Tree::item_selected(int in_column, TreeItem *in_item, bool in_set_as_cursor) {
-	if (select_mode == SELECT_MULTI) {
-		if (!in_item->cells[in_column].selectable) {
-			return;
-		}
+void Tree::_set_cursor(TreeItem *in_item, int in_column) {
+	selected_item = in_item;
+	selected_col = in_column;
+	selected_button = -1;
+}
 
-		in_item->cells.write[in_column].selected = true;
-		//emit_signal(CACHED_NAME("multi_selected"),in_item,in_column,true); - NO this is for `TreeItem::select`
-
-		if (in_set_as_cursor) {
-			selected_col = in_column;
-			selected_item = in_item;
-			selected_button = -1;
-		}
-	} else {
-		select_single_item(in_item, root, in_column);
-	}
+// One row's selection moved, so its picture and its accessibility node are stale.
+void Tree::_row_changed(TreeItem *in_item) {
 	in_item->accessibility_row_dirty = true;
-	queue_accessibility_update();
-	queue_redraw();
+	_queue_refresh();
+}
+
+void Tree::item_selected(int in_column, TreeItem *in_item, bool in_set_as_cursor) {
+	if (select_mode != SELECT_MULTI) {
+		select_single_item(in_item, root, in_column);
+		_row_changed(in_item);
+		return;
+	}
+	if (!in_item->cells[in_column].selectable) {
+		return;
+	}
+
+	in_item->cells.write[in_column].selected = true;
+	if (in_set_as_cursor) {
+		_set_cursor(in_item, in_column);
+	}
+	_row_changed(in_item);
 }
 
 void Tree::item_deselected(int in_column, TreeItem *in_item) {
-	if (select_mode == SELECT_SINGLE && selected_item == in_item && selected_col == in_column) {
+	// Multi select leaves the cursor on the cell. The other modes drop the selection they were holding.
+	if (select_mode == SELECT_MULTI) {
+		selected_item = in_item;
+		selected_col = in_column;
+	} else if (selected_item == in_item && (select_mode == SELECT_ROW || (select_mode == SELECT_SINGLE && selected_col == in_column))) {
 		selected_item = nullptr;
 		selected_col = -1;
-	} else {
-		if (select_mode == SELECT_ROW && selected_item == in_item) {
-			selected_item = nullptr;
-			selected_col = -1;
-		} else {
-			if (select_mode == SELECT_MULTI) {
-				selected_item = in_item;
-				selected_col = in_column;
-			}
-		}
 	}
 	selected_button = -1;
 
 	if (select_mode == SELECT_MULTI || select_mode == SELECT_SINGLE) {
 		in_item->cells.write[in_column].selected = false;
 	} else if (select_mode == SELECT_ROW) {
-		for (int i = 0; i < in_item->cells.size(); i++) {
-			in_item->cells.write[i].selected = false;
+		for (TreeItem::Cell &cell : in_item->cells) {
+			cell.selected = false;
 		}
 	}
-	in_item->accessibility_row_dirty = true;
-	queue_accessibility_update();
-	queue_redraw();
+	_row_changed(in_item);
 }
 
 void Tree::update_min_size_for_item_change() {
@@ -2513,6 +2350,12 @@ void Tree::update_min_size_for_item_change() {
 	if (!h_scroll_enabled || !v_scroll_enabled) {
 		update_minimum_size();
 	}
+}
+
+// The picture and the accessibility tree are rebuilt together.
+void Tree::_queue_refresh() {
+	queue_accessibility_update();
+	queue_redraw();
 }
 
 void Tree::set_select_mode(SelectMode in_mode) {
@@ -2527,27 +2370,19 @@ Tree::SelectMode Tree::get_select_mode() const {
 }
 
 void Tree::deselect_all() {
-	if (root) {
-		TreeItem *item = root;
-		while (item) {
-			if (select_mode == SELECT_ROW) {
-				item->deselect(0);
-			} else {
-				for (int i = 0; i < columns.size(); i++) {
-					item->deselect(i);
-				}
-			}
-			TreeItem *prev_item = item;
-			item = get_next_selected(root);
-			RETURN_IF(item == prev_item);
+	TreeItem *item = root;
+	while (item) {
+		const int columns_to_clear = select_mode == SELECT_ROW ? 1 : columns.size();
+		for (int column = 0; column < columns_to_clear; column++) {
+			item->deselect(column);
 		}
+		TreeItem *prev_item = item;
+		item = get_next_selected(root);
+		RETURN_IF(item == prev_item); // A cell that will not clear would loop forever.
 	}
 
-	selected_item = nullptr;
-	selected_col = -1;
-	selected_button = -1;
-	queue_accessibility_update();
-	queue_redraw();
+	_set_cursor(nullptr, -1);
+	_queue_refresh();
 }
 
 bool Tree::is_anything_selected() {
@@ -2557,99 +2392,75 @@ bool Tree::is_anything_selected() {
 void Tree::clear() {
 	RETURN_IF_MSG(blocked > 0, "The tree cannot be cleared during mouse selection events.");
 
-	if (pressing_for_editor) {
-		if (range_drag_enabled) {
-			range_drag_enabled = false;
-			Input::get_singleton()->set_mouse_mode(Input::MouseMode::MOUSE_MODE_VISIBLE);
-			warp_mouse(range_drag_capture_pos);
-		}
-		pressing_for_editor = false;
+	// A press that was going to open an editor has no item left to edit.
+	if (pressing_for_editor && range_drag_enabled) {
+		range_drag_enabled = false;
+		Input::get_singleton()->set_mouse_mode(Input::MouseMode::MOUSE_MODE_VISIBLE);
+		warp_mouse(range_drag_capture_pos);
 	}
+	pressing_for_editor = false;
 
 	if (root) {
 		heap_delete(root);
 		root = nullptr;
-	};
-
+	}
 	selected_item = nullptr;
 	edited_item = nullptr;
 	popup_edited_item = nullptr;
 	popup_pressing_edited_item = nullptr;
 
 	_determine_hovered_item();
-
-	queue_accessibility_update();
-	queue_redraw();
+	_queue_refresh();
 }
 
 void Tree::set_hide_root(bool in_enabled) {
-	if (hide_root == in_enabled) {
-		return;
+	if (hide_root != in_enabled) {
+		hide_root = in_enabled;
+		_queue_refresh();
+		update_minimum_size();
 	}
-
-	hide_root = in_enabled;
-	queue_accessibility_update();
-	queue_redraw();
-	update_minimum_size();
 }
 
 bool Tree::is_root_hidden() const {
 	return hide_root;
 }
 
+// A column's width is cached, so anything that changes how it is sized drops the cache.
+void Tree::_column_sizing_changed(int in_column) {
+	columns.write[in_column].cached_minimum_width_dirty = true;
+	_queue_refresh();
+}
+
 void Tree::set_column_custom_minimum_width(int in_column, int in_min_width) {
 	RETURN_IF_BAD_INDEX(in_column, columns.size());
-
-	if (columns[in_column].custom_min_width == in_min_width) {
-		return;
+	if (in_min_width >= 0 && columns[in_column].custom_min_width != in_min_width) {
+		columns.write[in_column].custom_min_width = in_min_width;
+		_column_sizing_changed(in_column);
 	}
-
-	if (in_min_width < 0) {
-		return;
-	}
-	columns.write[in_column].custom_min_width = in_min_width;
-	columns.write[in_column].cached_minimum_width_dirty = true;
-	queue_accessibility_update();
-	queue_redraw();
 }
 
 void Tree::set_column_expand(int in_column, bool in_expand) {
 	RETURN_IF_BAD_INDEX(in_column, columns.size());
-
-	if (columns[in_column].expand == in_expand) {
-		return;
+	if (columns[in_column].expand != in_expand) {
+		columns.write[in_column].expand = in_expand;
+		_column_sizing_changed(in_column);
 	}
-
-	columns.write[in_column].expand = in_expand;
-	columns.write[in_column].cached_minimum_width_dirty = true;
-	queue_accessibility_update();
-	queue_redraw();
 }
 
 void Tree::set_column_expand_ratio(int in_column, int in_ratio) {
 	RETURN_IF_BAD_INDEX(in_column, columns.size());
-
-	if (columns[in_column].expand_ratio == in_ratio) {
-		return;
+	if (columns[in_column].expand_ratio != in_ratio) {
+		columns.write[in_column].expand_ratio = in_ratio;
+		_column_sizing_changed(in_column);
 	}
-
-	columns.write[in_column].expand_ratio = in_ratio;
-	columns.write[in_column].cached_minimum_width_dirty = true;
-	queue_accessibility_update();
-	queue_redraw();
 }
 
 void Tree::set_column_clip_content(int in_column, bool in_fit) {
 	RETURN_IF_BAD_INDEX(in_column, columns.size());
-
-	if (columns[in_column].clip_content == in_fit) {
-		return;
+	if (columns[in_column].clip_content != in_fit) {
+		columns.write[in_column].clip_content = in_fit;
+		_column_sizing_changed(in_column);
 	}
-
-	columns.write[in_column].clip_content = in_fit;
-	columns.write[in_column].cached_minimum_width_dirty = true;
-	queue_accessibility_update();
-	queue_redraw();
 }
 
 bool Tree::is_column_expanding(int in_column) const {
@@ -2670,10 +2481,6 @@ bool Tree::is_column_clipping_content(int in_column) const {
 	return columns[in_column].clip_content;
 }
 
-TreeItem *Tree::get_selected() const {
-	return selected_item;
-}
-
 void Tree::set_selected(TreeItem *in_item, int in_column) {
 	RETURN_IF_BAD_INDEX(in_column, columns.size());
 	RETURN_IF_NULL(in_item);
@@ -2682,101 +2489,56 @@ void Tree::set_selected(TreeItem *in_item, int in_column) {
 	select_single_item(in_item, get_root(), in_column);
 }
 
-int Tree::get_selected_column() const {
-	return selected_col;
-}
-
-TreeItem *Tree::get_edited() const {
-	return edited_item;
-}
-
-int Tree::get_edited_column() const {
-	return edited_col;
-}
-
 TreeItem *Tree::get_next_selected(TreeItem *in_item) {
 	if (!root) {
 		return nullptr;
 	}
 
-	while (true) {
-		if (!in_item) {
-			in_item = root;
-		} else {
-			if (in_item->first_child) {
-				in_item = in_item->first_child;
-
-			} else if (in_item->next) {
-				in_item = in_item->next;
-			} else {
-				while (!in_item->next) {
-					in_item = in_item->parent;
-					if (in_item == nullptr) {
-						return nullptr;
-					}
-				}
-
-				in_item = in_item->next;
-			}
-		}
-
-		for (int i = 0; i < columns.size(); i++) {
-			if (in_item->cells[i].selected) {
-				return in_item;
+	// Rows under a fold are searched too.
+	TreeItem *item = in_item ? in_item->_get_next_in_tree(false, true) : root;
+	for (; item; item = item->_get_next_in_tree(false, true)) {
+		for (const TreeItem::Cell &cell : item->cells) {
+			if (cell.selected) {
+				return item;
 			}
 		}
 	}
-
 	return nullptr;
+}
+
+int Tree::_widen_for_title(int in_column, int in_width) const {
+	const float padding = theme_cache.title_button->get_margin(SIDE_LEFT) + theme_cache.title_button->get_margin(SIDE_RIGHT);
+	const real_t title_width = theme_cache.font->get_string_size(columns[in_column].xl_title, HORIZONTAL_ALIGNMENT_LEFT, -1, theme_cache.font_size).width;
+	return MAX(title_width + padding, in_width);
+}
+
+// The first column also holds each row's indent. Ancestors are only counted when the walk climbs out of a branch.
+int Tree::_widen_for_rows(int in_column, int in_width) const {
+	int width = in_width;
+	int depth = 1;
+	TreeItem *last = nullptr;
+	for (TreeItem *item = hide_root ? root->get_next_visible() : root; item; last = item, item = item->get_next_visible()) {
+		if (in_column == 0 && last && item->parent != last->parent) {
+			depth = item->parent == last ? depth + 1 : _get_item_depth(item) + 1;
+		}
+		const int indent = in_column == 0 ? theme_cache.item_margin * depth : theme_cache.h_separation;
+		width = MAX(width, item->get_minimum_size(in_column).width + indent);
+	}
+	return width;
 }
 
 int Tree::get_column_minimum_width(int in_column) const {
 	RETURN_VALUE_IF_BAD_INDEX(in_column, columns.size(), -1);
 
 	if (columns[in_column].cached_minimum_width_dirty) {
-		// Use the custom minimum width.
-		int min_width = columns[in_column].custom_min_width;
-
-		// Check if the visible title of the column is wider.
+		int width = columns[in_column].custom_min_width;
 		if (show_column_titles) {
-			const float padding = theme_cache.title_button->get_margin(SIDE_LEFT) + theme_cache.title_button->get_margin(SIDE_RIGHT);
-			min_width = MAX(theme_cache.font->get_string_size(columns[in_column].xl_title, HORIZONTAL_ALIGNMENT_LEFT, -1, theme_cache.font_size).width + padding, min_width);
+			width = _widen_for_title(in_column, width);
 		}
-
 		if (root && !columns[in_column].clip_content) {
-			int depth = 1;
-
-			TreeItem *last = nullptr;
-			TreeItem *first = hide_root ? root->get_next_visible() : root;
-			for (TreeItem *item = first; item; last = item, item = item->get_next_visible()) {
-				// Get column indentation.
-				int indent;
-				if (in_column == 0) {
-					if (last) {
-						if (item->parent == last) {
-							depth += 1;
-						} else if (item->parent != last->parent) {
-							depth = hide_root ? 0 : 1;
-							for (TreeItem *iter = item->parent; iter; iter = iter->parent) {
-								depth += 1;
-							}
-						}
-					}
-					indent = theme_cache.item_margin * depth;
-				} else {
-					indent = theme_cache.h_separation;
-				}
-
-				// Get the item minimum size.
-				Size2 item_size = item->get_minimum_size(in_column);
-				item_size.width += indent;
-
-				// Check if the item is wider.
-				min_width = MAX(min_width, item_size.width);
-			}
+			width = _widen_for_rows(in_column, width);
 		}
-
-		columns.get(in_column).cached_minimum_width = min_width;
+		columns.get(in_column).cached_minimum_width = width;
 		columns.get(in_column).cached_minimum_width_dirty = false;
 	}
 
@@ -2786,25 +2548,22 @@ int Tree::get_column_minimum_width(int in_column) const {
 int Tree::get_column_width(int in_column) const {
 	RETURN_VALUE_IF_BAD_INDEX(in_column, columns.size(), -1);
 
-	int column_width = get_column_minimum_width(in_column);
-
-	if (columns[in_column].expand) {
-		int expand_area = _get_content_rect().size.width;
-		int expanding_total = 0;
-
-		for (int i = 0; i < columns.size(); i++) {
-			expand_area -= get_column_minimum_width(i);
-			if (columns[i].expand) {
-				expanding_total += columns[i].expand_ratio;
-			}
-		}
-
-		if (expand_area >= expanding_total && expanding_total > 0) {
-			column_width += expand_area * columns[in_column].expand_ratio / expanding_total;
-		}
+	int width = get_column_minimum_width(in_column);
+	if (!columns[in_column].expand) {
+		return width;
 	}
 
-	return column_width;
+	// Expanding columns split the room no column needs, in proportion to their ratios.
+	int spare = _get_content_rect().size.width;
+	int ratio_total = 0;
+	for (int i = 0; i < columns.size(); i++) {
+		spare -= get_column_minimum_width(i);
+		ratio_total += columns[i].expand ? columns[i].expand_ratio : 0;
+	}
+	if (spare >= ratio_total && ratio_total > 0) {
+		width += spare * columns[in_column].expand_ratio / ratio_total;
+	}
+	return width;
 }
 
 void Tree::propagate_set_columns(TreeItem *in_item) {
@@ -2812,10 +2571,8 @@ void Tree::propagate_set_columns(TreeItem *in_item) {
 	in_item->accessibility_row_dirty = true;
 	in_item->_free_cell_elements();
 
-	TreeItem *c = in_item->get_first_child();
-	while (c) {
-		propagate_set_columns(c);
-		c = c->next;
+	for (TreeItem *child = in_item->first_child; child; child = child->next) {
+		propagate_set_columns(child);
 	}
 }
 
@@ -2823,15 +2580,14 @@ void Tree::set_columns(int in_columns) {
 	RETURN_IF(in_columns < 1);
 	RETURN_IF_MSG(blocked > 0, "The number of columns cannot be changed during mouse selection events.");
 
-	if (columns.size() > in_columns) {
-		for (int i = in_columns; i < columns.size(); i++) {
-			if (columns[i].accessibility_col_element.is_valid()) {
-				AccessibilitySystem::get_singleton()->free_element(columns[i].accessibility_col_element);
-				columns.write[i].accessibility_col_element = RID();
-			}
+	// The columns about to go own accessibility elements.
+	for (int i = in_columns; i < columns.size(); i++) {
+		const RID element = columns[i].accessibility_col_element;
+		if (element.is_valid()) {
+			AccessibilitySystem::get_singleton()->free_element(element);
+			columns.write[i].accessibility_col_element = RID();
 		}
 	}
-
 	columns.resize(in_columns);
 
 	if (root) {
@@ -2842,12 +2598,7 @@ void Tree::set_columns(int in_columns) {
 		selected_button = -1;
 	}
 	update_min_size_for_item_change();
-	queue_accessibility_update();
-	queue_redraw();
-}
-
-int Tree::get_columns() const {
-	return columns.size();
+	_queue_refresh();
 }
 
 Rect2 Tree::get_custom_popup_rect() const {
@@ -2855,73 +2606,42 @@ Rect2 Tree::get_custom_popup_rect() const {
 }
 
 int Tree::get_item_offset(TreeItem *in_item) const {
-	TreeItem *it = root;
-	int ofs = _get_title_button_height();
-	if (!it) {
-		return 0;
-	}
-
-	while (true) {
-		if (it == in_item) {
-			return ofs;
+	TreeItem *item = root;
+	int offset = _get_title_button_height();
+	for (; item; item = item->_get_next_in_tree()) {
+		if (item == in_item) {
+			return offset;
 		}
-
-		if ((it != root || !hide_root) && it->is_visible_in_tree()) {
-			ofs += compute_item_height(it);
-			ofs += theme_cache.v_separation;
-		}
-
-		if (it->first_child && !it->collapsed) {
-			it = it->first_child;
-
-		} else if (it->next) {
-			it = it->next;
-		} else {
-			while (!it->next) {
-				it = it->parent;
-				if (it == nullptr) {
-					return 0;
-				}
-			}
-
-			it = it->next;
+		if ((item != root || !hide_root) && item->is_visible_in_tree()) {
+			offset += compute_item_height(item) + theme_cache.v_separation;
 		}
 	}
-
-	return -1; // Not found.
-}
-
-int Tree::get_pressed_button() const {
-	return pressed_button;
+	return 0;
 }
 
 void Tree::set_column_titles_visible(bool in_show) {
-	if (show_column_titles == in_show) {
-		return;
+	if (show_column_titles != in_show) {
+		show_column_titles = in_show;
+		_queue_refresh();
+		update_minimum_size();
 	}
-
-	show_column_titles = in_show;
-	queue_accessibility_update();
-	queue_redraw();
-	update_minimum_size();
 }
 
 bool Tree::are_column_titles_visible() const {
 	return show_column_titles;
 }
 
+void Tree::_reshape_column_title(int in_column) {
+	update_column(in_column);
+	_queue_refresh();
+}
+
 void Tree::set_column_title(int in_column, const String &in_title) {
 	RETURN_IF_BAD_INDEX(in_column, columns.size());
-
-	if (columns[in_column].title == in_title) {
-		return;
+	if (columns[in_column].title != in_title) {
+		columns.write[in_column].title = in_title;
+		_reshape_column_title(in_column);
 	}
-
-	columns.write[in_column].title = in_title;
-	columns.write[in_column].xl_title = atr(in_title);
-	update_column(in_column);
-	queue_accessibility_update();
-	queue_redraw();
 }
 
 String Tree::get_column_title(int in_column) const {
@@ -2945,15 +2665,10 @@ void Tree::set_column_title_alignment(int in_column, HorizontalAlignment in_alig
 	if (in_alignment == HORIZONTAL_ALIGNMENT_FILL) {
 		PRINT_WARNING("HORIZONTAL_ALIGNMENT_FILL is not supported for column titles.");
 	}
-
-	if (columns[in_column].title_alignment == in_alignment) {
-		return;
+	if (columns[in_column].title_alignment != in_alignment) {
+		columns.write[in_column].title_alignment = in_alignment;
+		_reshape_column_title(in_column);
 	}
-
-	columns.write[in_column].title_alignment = in_alignment;
-	update_column(in_column);
-	queue_accessibility_update();
-	queue_redraw();
 }
 
 HorizontalAlignment Tree::get_column_title_alignment(int in_column) const {
@@ -2966,9 +2681,7 @@ void Tree::set_column_title_direction(int in_column, Control::TextDirection in_t
 	RETURN_IF((int)in_text_direction < -1 || (int)in_text_direction > 3);
 	if (columns[in_column].text_direction != in_text_direction) {
 		columns.write[in_column].text_direction = in_text_direction;
-		update_column(in_column);
-		queue_accessibility_update();
-		queue_redraw();
+		_reshape_column_title(in_column);
 	}
 }
 
@@ -2981,9 +2694,7 @@ void Tree::set_column_title_language(int in_column, const String &in_language) {
 	RETURN_IF_BAD_INDEX(in_column, columns.size());
 	if (columns[in_column].language != in_language) {
 		columns.write[in_column].language = in_language;
-		update_column(in_column);
-		queue_accessibility_update();
-		queue_redraw();
+		_reshape_column_title(in_column);
 	}
 }
 
@@ -3114,45 +2825,39 @@ TreeItem *Tree::get_item_with_text(const String &in_find) const {
 }
 
 TreeItem *Tree::get_item_with_metadata(const Variant &in_find, int in_column) const {
-	if (in_column < 0) {
-		for (TreeItem *current = root; current; current = current->get_next_in_tree()) {
-			for (int i = 0; i < columns.size(); i++) {
-				if (current->get_metadata(i) == in_find) {
-					return current;
-				}
+	// A negative column means any column.
+	const int first_column = in_column < 0 ? 0 : in_column;
+	const int last_column = in_column < 0 ? columns.size() - 1 : in_column;
+	for (TreeItem *item = root; item; item = item->get_next_in_tree()) {
+		for (int column = first_column; column <= last_column; column++) {
+			if (item->get_metadata(column) == in_find) {
+				return item;
 			}
-		}
-		return nullptr;
-	}
-
-	for (TreeItem *current = root; current; current = current->get_next_in_tree()) {
-		if (current->get_metadata(in_column) == in_find) {
-			return current;
 		}
 	}
 	return nullptr;
 }
 
 void Tree::_do_incr_search(const String &in_add) {
-	uint64_t time = OS::get_singleton()->get_ticks_usec() / 1000; // Convert to msec.
-	uint64_t diff = time - last_keypress;
-	if (diff > uint64_t(GET_PROJECT_SETTING_CACHED(uint64_t, "gui/timers/incremental_search_max_interval_msec"))) {
+	const uint64_t now = OS::get_singleton()->get_ticks_usec() / 1000;
+	const uint64_t window = uint64_t(GET_PROJECT_SETTING_CACHED(uint64_t, "gui/timers/incremental_search_max_interval_msec"));
+	// A pause starts over. Repeating the one letter typed so far keeps it, which steps through the matches.
+	if (now - last_keypress > window) {
 		incr_search = in_add;
 	} else if (incr_search != in_add) {
 		incr_search += in_add;
 	}
+	last_keypress = now;
 
-	last_keypress = time;
-	int col;
-	TreeItem *item = search_item_text(incr_search, &col, true);
-	if (!item) {
+	int column;
+	TreeItem *match = search_item_text(incr_search, &column, true);
+	if (!match) {
 		return;
 	}
-
 	if (select_mode == SELECT_MULTI) {
-		item->set_as_cursor(col);
+		match->set_as_cursor(column);
 	} else {
-		item->select(col);
+		match->select(column);
 	}
 	ensure_cursor_is_visible();
 }
@@ -3532,6 +3237,7 @@ RID Tree::_create_draw_layer() {
 void Tree::_create_edit_popup() {
 	popup_editor = heap_new(Popup);
 	add_child(popup_editor, false, INTERNAL_MODE_FRONT);
+	popup_editor->connect("popup_hide", member_callable(this, &Tree::_text_editor_popup_modal_close));
 
 	popup_editor_vb = heap_new(VBoxContainer);
 	popup_editor_vb->add_theme_constant_override("separation", 0);
@@ -3540,14 +3246,37 @@ void Tree::_create_edit_popup() {
 
 	line_editor = heap_new(LineEdit);
 	line_editor->set_theme_type_variation("TreeLineEdit");
-	line_editor->set_v_size_flags(SIZE_EXPAND_FILL);
-	line_editor->hide();
-	popup_editor_vb->add_child(line_editor);
-
+	line_editor->connect(SCENE_NAME(text_submitted), member_callable(this, &Tree::_line_editor_submit));
 	text_editor = heap_new(TextEdit);
-	text_editor->set_v_size_flags(SIZE_EXPAND_FILL);
-	text_editor->hide();
-	popup_editor_vb->add_child(text_editor);
+	text_editor->connect(SCENE_NAME(gui_input), member_callable(this, &Tree::_text_editor_gui_input));
+
+	// Both wait hidden until a cell asks for one.
+	for (Control *editor : { static_cast<Control *>(line_editor), static_cast<Control *>(text_editor) }) {
+		editor->set_v_size_flags(SIZE_EXPAND_FILL);
+		editor->hide();
+		popup_editor_vb->add_child(editor);
+	}
+}
+
+void Tree::_create_scroll_bars() {
+	h_scroll = heap_new(HScrollBar);
+	v_scroll = heap_new(VScrollBar);
+	for (ScrollBar *bar : { static_cast<ScrollBar *>(h_scroll), static_cast<ScrollBar *>(v_scroll) }) {
+		bar->set_use_parent_material(true);
+		add_child(bar, false, INTERNAL_MODE_FRONT);
+		bar->connect(SCENE_NAME(value_changed), member_callable(this, &Tree::_scroll_moved));
+	}
+}
+
+void Tree::_create_timers() {
+	range_click_timer = heap_new(Timer);
+	range_click_timer->connect("timeout", member_callable(this, &Tree::_range_click_timeout));
+	add_child(range_click_timer, false, INTERNAL_MODE_FRONT);
+
+	dropping_unfold_timer = heap_new(Timer);
+	dropping_unfold_timer->set_one_shot(true);
+	dropping_unfold_timer->connect("timeout", member_callable(this, &Tree::_on_dropping_unfold_timer_timeout));
+	add_child(dropping_unfold_timer);
 }
 
 Tree::Tree() {
@@ -3563,30 +3292,10 @@ Tree::Tree() {
 	drop_indicator_ci = _create_draw_layer();
 	last_sticky_ci = _create_draw_layer();
 
+	// The children are added in this order, which is the order they keep.
 	_create_edit_popup();
-
-	h_scroll = heap_new(HScrollBar);
-	h_scroll->set_use_parent_material(true);
-	v_scroll = heap_new(VScrollBar);
-	v_scroll->set_use_parent_material(true);
-
-	add_child(h_scroll, false, INTERNAL_MODE_FRONT);
-	add_child(v_scroll, false, INTERNAL_MODE_FRONT);
-
-	range_click_timer = heap_new(Timer);
-	range_click_timer->connect("timeout", member_callable(this, &Tree::_range_click_timeout));
-	add_child(range_click_timer, false, INTERNAL_MODE_FRONT);
-
-	dropping_unfold_timer = heap_new(Timer);
-	dropping_unfold_timer->set_one_shot(true);
-	dropping_unfold_timer->connect("timeout", member_callable(this, &Tree::_on_dropping_unfold_timer_timeout));
-	add_child(dropping_unfold_timer);
-
-	h_scroll->connect(SCENE_NAME(value_changed), member_callable(this, &Tree::_scroll_moved));
-	v_scroll->connect(SCENE_NAME(value_changed), member_callable(this, &Tree::_scroll_moved));
-	line_editor->connect(SCENE_NAME(text_submitted), member_callable(this, &Tree::_line_editor_submit));
-	text_editor->connect(SCENE_NAME(gui_input), member_callable(this, &Tree::_text_editor_gui_input));
-	popup_editor->connect("popup_hide", member_callable(this, &Tree::_text_editor_popup_modal_close));
+	_create_scroll_bars();
+	_create_timers();
 
 	set_notify_transform(true);
 	set_mouse_filter(MOUSE_FILTER_STOP);
@@ -3595,10 +3304,7 @@ Tree::Tree() {
 
 Tree::~Tree() {
 	heap_delete(root);
-	RenderingSystem::get_singleton()->free_rid(drop_indicator_ci);
-	RenderingSystem::get_singleton()->free_rid(content_ci);
-	RenderingSystem::get_singleton()->free_rid(custom_ci);
-	RenderingSystem::get_singleton()->free_rid(header_ci);
-	RenderingSystem::get_singleton()->free_rid(stylebox_ci);
-	RenderingSystem::get_singleton()->free_rid(last_sticky_ci);
+	for (const RID &layer : { drop_indicator_ci, content_ci, custom_ci, header_ci, stylebox_ci, last_sticky_ci }) {
+		RenderingSystem::get_singleton()->free_rid(layer);
+	}
 }

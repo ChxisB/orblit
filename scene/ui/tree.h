@@ -7,13 +7,15 @@
 #include "scene/ui/control.h"
 #include "systems/display/accessibility_system.h"
 
-class VBoxContainer;
-class HScrollBar;
+// The editors the tree opens over a cell.
 class HSlider;
 class LineEdit;
+class TextEdit;
 class Popup;
 class PopupMenu;
-class TextEdit;
+class VBoxContainer;
+
+class HScrollBar;
 class Timer;
 class Tree;
 class VScrollBar;
@@ -23,88 +25,99 @@ class TreeItem : public Object {
 
 public:
 	enum TreeCellMode {
-		CELL_MODE_STRING,
-		CELL_MODE_CHECK,
-		CELL_MODE_RANGE,
-		CELL_MODE_ICON,
-		CELL_MODE_CUSTOM,
+		CELL_MODE_STRING, // Text, edited in place.
+		CELL_MODE_CHECK, // A check box with a label.
+		CELL_MODE_RANGE, // A number, or a choice from comma separated text.
+		CELL_MODE_ICON, // An icon only.
+		CELL_MODE_CUSTOM, // Drawn and edited by the owner.
 	};
 
 private:
 	friend class Tree;
 
 	struct Cell {
-		mutable RID accessibility_cell_element;
-		TreeCellMode mode = TreeItem::CELL_MODE_STRING;
+		struct Button {
+			Ref<Texture2D> texture;
+			int id = 0;
+			bool disabled = false;
+			Color color = Color(1, 1, 1, 1);
+			String tooltip;
+			String description; // Read out in place of the texture.
+			mutable RID accessibility_button_element;
 
-		Ref<Texture2D> icon;
-		Ref<Texture2D> icon_overlay;
-		Rect2i icon_region;
+			void free_accessibility_element() const;
+		};
+
+		TreeCellMode mode = TreeItem::CELL_MODE_STRING;
+		mutable RID accessibility_cell_element;
+
+		// The text and how it is shaped.
 		String text;
-		String xl_text;
-		Entity::AutoTranslateMode auto_translate_mode = Entity::AUTO_TRANSLATE_MODE_INHERIT;
-		String description;
-		bool edit_multiline = false;
 		String suffix;
+		String xl_text; // `text` after translation.
+		Entity::AutoTranslateMode auto_translate_mode = Entity::AUTO_TRANSLATE_MODE_INHERIT;
 		Ref<TextParagraph> text_buf;
-		String language;
-		TextSystem::StructuredTextParser st_parser = TextSystem::STRUCTURED_TEXT_DEFAULT;
-		Array st_args;
+		bool dirty = true; // `text_buf` needs shaping again.
+		HorizontalAlignment text_alignment = HORIZONTAL_ALIGNMENT_LEFT;
 		Control::TextDirection text_direction = Control::TEXT_DIRECTION_INHERITED;
-		TextSystem::AutowrapMode autowrap_mode = TextSystem::AUTOWRAP_OFF;
+		String language;
+		Array st_args;
+		TextSystem::StructuredTextParser st_parser = TextSystem::STRUCTURED_TEXT_DEFAULT;
+		bool edit_multiline = false;
 		BitField<TextSystem::LineBreakFlag> autowrap_trim_flags = TextSystem::BREAK_TRIM_START_EDGE_SPACES | TextSystem::BREAK_TRIM_END_EDGE_SPACES;
-		bool dirty = true;
-		double min = 0.0;
-		double max = 100.0;
-		double step = 1.0;
-		double val = 0.0;
+		TextSystem::AutowrapMode autowrap_mode = TextSystem::AUTOWRAP_OFF;
+		Ref<Font> custom_font;
+		int custom_font_size = -1;
+
+		// The icon.
+		Ref<Texture2D> icon;
+		Rect2i icon_region;
+		Ref<Texture2D> icon_overlay;
+		Color icon_color = Color(1, 1, 1);
 		int icon_max_w = 0;
-		bool expr = false;
+
+		// Check and range values.
 		bool checked = false;
 		bool indeterminate = false;
+		double val = 0.0;
+		double step = 1.0;
+		double min = 0.0;
+		double max = 100.0;
+		bool expr = false; // The slider maps positions exponentially.
+
+		// What the user can do.
 		bool editable = false;
-		bool selected = false;
 		bool selectable = true;
-		bool custom_color = false;
+		bool selected = false;
+		bool expand_right = false;
+		bool custom_button = false;
+
+		// Drawing overrides. A `custom_*` flag says its color is set.
 		Color color;
+		bool custom_color = false;
+		Color bg_color;
 		bool custom_bg_color = false;
 		bool custom_bg_outline = false;
-		Color bg_color;
-		bool custom_button = false;
-		bool expand_right = false;
-		Color icon_color = Color(1, 1, 1);
 		Ref<StyleBox> custom_stylebox;
+		Callable custom_draw_callback;
 
+		// Layout cache.
 		Rect2 focus_rect;
 		Size2i cached_minimum_size;
 		bool cached_minimum_size_dirty = true;
 
-		HorizontalAlignment text_alignment = HORIZONTAL_ALIGNMENT_LEFT;
-
 		Variant meta;
 		String tooltip;
-
-		Callable custom_draw_callback;
-
-		struct Button {
-			mutable RID accessibility_button_element;
-			int id = 0;
-			bool disabled = false;
-			Ref<Texture2D> texture;
-			Color color = Color(1, 1, 1, 1);
-			String tooltip;
-			String description;
-		};
-
+		String description;
 		Vector<Button> buttons;
-
-		Ref<Font> custom_font;
-		int custom_font_size = -1;
 
 		Cell() {
 			text_buf.instantiate();
 			text_buf->set_text_overrun_behavior(TextSystem::OVERRUN_TRIM_ELLIPSIS);
 		}
+
+		// Drops what one cell mode holds, so the next mode starts from nothing.
+		void reset_content();
 
 		Size2 get_icon_size() const;
 		void draw_icon(const RID &in_where, const Point2 &in_pos_arg, const Size2 &in_size_arg = Size2(), const Rect2i &in_region_arg = Rect2i(), const Color &in_color = Color()) const;
@@ -113,30 +126,31 @@ private:
 	mutable RID accessibility_row_element;
 	mutable bool accessibility_row_dirty = true;
 
+	// Where the item sits.
+	Tree *tree = nullptr; // The control that shows it.
+	bool is_root = false;
+	TreeItem *parent = nullptr;
+	TreeItem *first_child = nullptr;
+	TreeItem *last_child = nullptr;
+	TreeItem *prev = nullptr; // Previous sibling, found on demand.
+	TreeItem *next = nullptr; // Next sibling.
+	LocalVector<TreeItem *> children_cache; // For indexed access. Empty means not built.
+
 	Vector<Cell> cells;
 
-	Rect2 focus_rect;
-	bool collapsed = false; // Won't show children.
 	bool visible = true;
 	bool parent_visible_in_tree = true;
+	bool collapsed = false; // Hides the children.
 	bool disable_folding = false;
 	bool accepts_children = true;
 	int custom_min_height = 0;
 
-	TreeItem *parent = nullptr; // Parent item.
-	TreeItem *prev = nullptr; // Previous in list.
-	TreeItem *next = nullptr; // Next in list.
-	TreeItem *first_child = nullptr;
-	TreeItem *last_child = nullptr;
-
-	int cached_start = 0;
+	// Left by the last draw.
 	int cached_label_height = 0;
+	int cached_start = 0;
 	int cached_total_end = 0;
 	Point2 sticky_offset;
-
-	LocalVector<TreeItem *> children_cache;
-	bool is_root = false; // For tree root.
-	Tree *tree = nullptr; // Tree (for reference).
+	Rect2 focus_rect;
 
 	TreeItem(Tree *in_tree_arg);
 
@@ -171,53 +185,65 @@ private:
 	Size2 _measure_cell(Tree *in_tree, int in_col);
 
 	_FORCE_INLINE_ void _create_children_cache() {
-		if (children_cache.is_empty()) {
-			TreeItem *c = first_child;
-			while (c) {
-				children_cache.push_back(c);
-				c = c->next;
-			}
+		if (!children_cache.is_empty()) {
+			return;
+		}
+		for (TreeItem *child = first_child; child; child = child->next) {
+			children_cache.push_back(child);
 		}
 	}
 
+	// Takes the item out of its sibling list and its parent. The item keeps its own links.
 	_FORCE_INLINE_ void _unlink_from_tree() {
 		_free_accessibility_elements();
-		TreeItem *p = get_prev();
-		if (p) {
-			p->next = next;
+		TreeItem *before = get_prev();
+		if (before) {
+			before->next = next;
 		}
 		if (next) {
-			next->prev = p;
+			next->prev = before;
 		}
-		if (parent) {
-			if (!parent->children_cache.is_empty()) {
-				parent->children_cache.erase(this);
-			}
-			if (parent->first_child == this) {
-				parent->first_child = next;
-			}
-			if (parent->last_child == this) {
-				parent->last_child = prev;
-			}
+		if (!parent) {
+			return;
+		}
+		if (!parent->children_cache.is_empty()) {
+			parent->children_cache.erase(this);
+		}
+		if (parent->first_child == this) {
+			parent->first_child = next;
+		}
+		if (parent->last_child == this) {
+			parent->last_child = before;
 		}
 	}
 
 	bool _is_any_collapsed(bool in_only_visible);
+	bool _can_show_fold(bool in_only_visible);
+	bool _contains(const TreeItem *in_item) const;
+	void _pull_cursor_here();
+	void _invalidate_cell_sizes();
+	TreeItem *_get_deepest_last(bool in_include_invisible);
+
+	// Puts an unlinked item between two siblings. Either may be null at an end of the list.
+	void _link_between(TreeItem *in_parent, TreeItem *in_prev, TreeItem *in_next);
+	void _move_beside(TreeItem *in_item, bool in_after);
 
 protected:
 	static void register_members();
 
-	// Bind helpers.
+	// The script form of get_range_config().
 	Dictionary _get_range_config(int in_column) {
-		Dictionary d;
-		double min = 0.0, max = 0.0, step = 0.0;
-		get_range_config(in_column, min, max, step);
-		d["min"] = min;
-		d["max"] = max;
-		d["step"] = step;
-		d["expr"] = false;
+		double range_min = 0.0;
+		double range_max = 0.0;
+		double range_step = 0.0;
+		get_range_config(in_column, range_min, range_max, range_step);
 
-		return d;
+		Dictionary config;
+		config["min"] = range_min;
+		config["max"] = range_max;
+		config["step"] = range_step;
+		config["expr"] = false;
+		return config;
 	}
 
 	void _call_recursive_bind(const Variant **in_args, int in_argcount, Callable::CallError &out_error_arg);
@@ -249,6 +275,8 @@ private:
 	// Check helpers.
 	void _propagate_check_through_children(int in_column, bool in_checked, bool in_emit_signal);
 	void _propagate_check_through_parents(int in_column, bool in_emit_signal);
+	void _take_check_state_of_children(int in_column);
+	void _emit_check_propagated(int in_column);
 
 	TreeItem *_get_prev_in_tree(bool in_wrap = false, bool in_include_invisible = false);
 	TreeItem *_get_next_in_tree(bool in_wrap = false, bool in_include_invisible = false);
@@ -331,20 +359,20 @@ public:
 	void set_custom_draw_callback(int in_column, const Callable &in_callback);
 	Callable get_custom_draw_callback(int in_column) const;
 
+	// Folding.
+	bool is_collapsed() { return collapsed; }
 	void set_collapsed(bool in_collapsed);
-	bool is_collapsed();
-
+	void uncollapse_tree();
 	void set_collapsed_recursive(bool in_collapsed);
 	bool is_any_collapsed(bool in_only_visible = false);
 
+	// Visibility.
+	bool is_visible_in_tree() const { return visible && parent_visible_in_tree; }
+	bool is_visible() { return visible; }
 	void set_visible(bool in_visible);
-	bool is_visible();
-	bool is_visible_in_tree() const;
-
-	void uncollapse_tree();
 
 	void set_custom_minimum_height(int in_height_arg);
-	int get_custom_minimum_height() const;
+	int get_custom_minimum_height() const { return custom_min_height; }
 
 	void set_custom_stylebox(int in_column, const Ref<StyleBox> &in_stylebox);
 	Ref<StyleBox> get_custom_stylebox(int in_column) const;
@@ -388,7 +416,7 @@ public:
 	bool get_expand_right(int in_column) const;
 
 	void set_disable_folding(bool in_disable);
-	bool is_folding_disabled() const;
+	bool is_folding_disabled() const { return disable_folding; }
 
 	void set_accept_children(bool in_allowed);
 	bool is_accepting_children() const;
@@ -400,29 +428,29 @@ public:
 	void add_child(TreeItem *in_item);
 	void remove_child(TreeItem *in_item);
 
-	Tree *get_tree() const;
-
+	// Walking the tree.
+	TreeItem *get_parent() const { return parent; }
+	TreeItem *get_next() const { return next; }
 	TreeItem *get_prev();
-	TreeItem *get_next() const;
-	TreeItem *get_parent() const;
-	TreeItem *get_first_child() const;
-	TreeItem *get_last_child() const;
+	Tree *get_tree() const { return tree; }
+	TreeItem *get_first_child() const { return first_child; }
+	TreeItem *get_last_child() const { return last_child; }
 
-	TreeItem *get_prev_in_tree(bool in_wrap = false);
-	TreeItem *get_next_in_tree(bool in_wrap = false);
-
-	TreeItem *get_prev_visible(bool in_wrap = false);
 	TreeItem *get_next_visible(bool in_wrap = false);
+	TreeItem *get_prev_visible(bool in_wrap = false);
+	TreeItem *get_next_in_tree(bool in_wrap = false);
+	TreeItem *get_prev_in_tree(bool in_wrap = false);
 
-	TreeItem *get_child(int in_index);
-	int get_visible_child_count();
+	// Children.
 	int get_child_count();
+	TreeItem *get_child(int in_index);
+	int get_index();
+	int get_visible_child_count();
 	TypedArray<TreeItem> get_children();
 	void clear_children();
-	int get_index();
 
 #ifdef DEV_ENABLED
-	// This debugging code can be removed once the current refactoring of this class is complete.
+	// Checks `children_cache` against the sibling list.
 	void validate_cache() const;
 #else
 	void validate_cache() const {}
@@ -443,15 +471,15 @@ class Tree : public Control {
 
 public:
 	enum SelectMode {
-		SELECT_SINGLE,
-		SELECT_ROW,
-		SELECT_MULTI
+		SELECT_SINGLE, // One cell.
+		SELECT_ROW, // One whole row.
+		SELECT_MULTI // Any number of cells.
 	};
 
 	enum DropModeFlags {
 		DROP_MODE_DISABLED = 0,
-		DROP_MODE_ON_ITEM = 1,
-		DROP_MODE_INBETWEEN = 2
+		DROP_MODE_ON_ITEM = 1, // Drop onto a row.
+		DROP_MODE_INBETWEEN = 2 // Drop between rows.
 	};
 
 	enum ScrollHintMode {
@@ -464,103 +492,112 @@ public:
 private:
 	friend class TreeItem;
 
-	TreeItem *root = nullptr;
-	TreeItem *popup_edited_item = nullptr;
-	TreeItem *selected_item = nullptr;
-	TreeItem *edited_item = nullptr;
-	TreeItem *shift_anchor = nullptr;
-
-	TreeItem *popup_pressing_edited_item = nullptr; // Candidate.
-	int popup_pressing_edited_item_column = -1;
-
-	TreeItem *drop_mode_over = nullptr;
-	int drop_mode_section = 0;
-	bool drop_mode_unchanged = false;
-	bool dragging_within_self = false;
-
-	TreeItem *single_select_defer = nullptr;
-	int single_select_defer_column = 0;
-
-	int pressed_button = -1;
-	bool pressing_for_editor = false;
-	Vector2 pressing_pos;
-
-	Vector2 hovered_pos = Vector2(-1.0, -1.0);
-	bool is_mouse_hovering = false;
-
-	float range_drag_base = 0.0;
-	bool range_drag_enabled = false;
-	Vector2 range_drag_capture_pos;
-
-	bool propagate_mouse_activated = false;
-	float content_scale_factor = 0.0;
-
-	int sticky_stack_end = 0;
-	LocalVector<TreeItem *> sticky_candidates;
-	LocalVector<TreeItem *> sticky_list;
-
-	Rect2 custom_popup_rect;
-	int edited_col = -1;
-	int selected_col = -1;
-	int selected_button = -1;
-	int popup_edited_item_col = -1;
-	bool hide_root = false;
-	SelectMode select_mode = SELECT_SINGLE;
-
-	int blocked = 0;
-
-	int drop_mode_flags = 0;
 	static constexpr int COLUMN_NOT_FOUND = -100;
 
 	struct ColumnInfo {
-		mutable RID accessibility_col_element;
-		int custom_min_width = 0;
-		int expand_ratio = 1;
-		bool expand = true;
-		bool clip_content = false;
-		String title_tooltip;
+		// The title above the column.
 		String title;
-		String xl_title;
+		String xl_title; // `title` after translation.
+		String title_tooltip;
 		HorizontalAlignment title_alignment = HORIZONTAL_ALIGNMENT_CENTER;
-		Ref<TextParagraph> text_buf;
-		String language;
 		Control::TextDirection text_direction = Control::TEXT_DIRECTION_INHERITED;
+		String language;
+		Ref<TextParagraph> text_buf;
 
+		// Sizing.
+		bool expand = true;
+		int expand_ratio = 1;
+		int custom_min_width = 0;
+		bool clip_content = false;
 		mutable int cached_minimum_width = 0;
 		mutable bool cached_minimum_width_dirty = true;
+
+		mutable RID accessibility_col_element;
 
 		ColumnInfo() {
 			text_buf.instantiate();
 		}
 	};
 
+	Vector<ColumnInfo> columns;
 	bool show_column_titles = false;
 
+	TreeItem *root = nullptr;
+	bool hide_root = false;
+	int blocked = 0; // Above zero while a click is handled, so its signals cannot rebuild the tree.
+
+	// Selection and the cursor.
+	SelectMode select_mode = SELECT_SINGLE;
+	TreeItem *selected_item = nullptr;
+	int selected_col = -1;
+	int selected_button = -1;
+	TreeItem *shift_anchor = nullptr;
+	TreeItem *single_select_defer = nullptr; // Selected alone if the mouse is released without a drag.
+	int single_select_defer_column = 0;
+
+	// The cell being edited.
+	TreeItem *edited_item = nullptr;
+	int edited_col = -1;
+	TreeItem *popup_edited_item = nullptr;
+	int popup_edited_item_col = -1;
 	bool popup_edit_committed = true;
-	int scroll_pending = 0;
-	RID accessibility_scroll_element;
-	RID stylebox_ci; // Draw layer for the native styleboxes.
-	RID custom_ci; // Draw layer for custom cell content.
-	RID header_ci; // Draw layer for the column headers.
-	RID content_ci; // Draw layer for the rows.
-	RID last_sticky_ci; // Draw layer for the last sticky row, which can slide partly under the other sticky rows.
-	RID drop_indicator_ci;
+	Rect2 custom_popup_rect;
 
-	VBoxContainer *popup_editor_vb = nullptr;
-	Popup *popup_editor = nullptr;
-	LineEdit *line_editor = nullptr;
-	TextEdit *text_editor = nullptr;
-	HSlider *value_editor = nullptr;
-	bool updating_value_editor = false;
-	uint64_t focus_in_id = 0;
-	PopupMenu *popup_menu = nullptr;
+	// The press in progress.
+	TreeItem *popup_pressing_edited_item = nullptr; // Edited on release.
+	int popup_pressing_edited_item_column = -1;
+	bool pressing_for_editor = false;
+	int pressed_button = -1;
+	Vector2 pressing_pos;
+	bool propagate_mouse_activated = false;
 
-	Vector<ColumnInfo> columns;
+	bool is_mouse_hovering = false;
+	Vector2 hovered_pos = Vector2(-1.0, -1.0);
 
+	// Dragging a range value with the mouse.
+	bool range_drag_enabled = false;
+	float range_drag_base = 0.0;
+	Vector2 range_drag_capture_pos;
+
+	// Repeats a range step while an arrow is held.
 	Timer *range_click_timer = nullptr;
 	TreeItem *range_item_last = nullptr;
 	bool range_up_last = false;
 	void _range_click_timeout();
+
+	// Dropping onto the tree.
+	int drop_mode_flags = 0;
+	TreeItem *drop_mode_over = nullptr;
+	int drop_mode_section = 0;
+	bool drop_mode_unchanged = false;
+	bool dragging_within_self = false;
+
+	float content_scale_factor = 0.0;
+	int scroll_pending = 0;
+
+	// Rows pinned to the top while their children scroll past.
+	int sticky_stack_end = 0;
+	LocalVector<TreeItem *> sticky_candidates;
+	LocalVector<TreeItem *> sticky_list;
+
+	// Draw layers.
+	RID stylebox_ci; // Native styleboxes.
+	RID content_ci; // Rows.
+	RID custom_ci; // Custom cell content.
+	RID header_ci; // Column headers.
+	RID last_sticky_ci; // The last pinned row, which can slide partly under the others.
+	RID drop_indicator_ci;
+	RID accessibility_scroll_element;
+
+	// The editors opened over a cell.
+	Popup *popup_editor = nullptr;
+	VBoxContainer *popup_editor_vb = nullptr;
+	LineEdit *line_editor = nullptr;
+	TextEdit *text_editor = nullptr;
+	HSlider *value_editor = nullptr;
+	bool updating_value_editor = false;
+	PopupMenu *popup_menu = nullptr;
+	uint64_t focus_in_id = 0;
 
 	int compute_item_height(TreeItem *in_item) const;
 	int get_item_height(TreeItem *in_item) const;
@@ -717,6 +754,8 @@ private:
 
 	int _count_ancestors(const TreeItem *in_item) const;
 	int _get_item_depth(const TreeItem *in_item) const;
+	int _widen_for_title(int in_column, int in_width) const;
+	int _widen_for_rows(int in_column, int in_width) const;
 	FrameLayout _get_frame_layout() const;
 	void _reset_layer(const RID &in_layer, const Rect2 &in_clip_rect) const;
 	void _reset_layers(const FrameLayout &in_layout) const;
@@ -911,11 +950,32 @@ private:
 	void _forget_item(TreeItem *in_item);
 	RID _create_draw_layer();
 	void _create_edit_popup();
+	void _create_scroll_bars();
+	void _create_timers();
+	TreeItem *_create_root();
 
+	// What has to happen after a change.
+	void _queue_refresh();
+	void _row_changed(TreeItem *in_item);
+	void _column_sizing_changed(int in_column);
+	void _reshape_column_title(int in_column);
+	void _set_cursor(TreeItem *in_item, int in_column);
+
+	// Notification handlers.
+	void _on_mouse_exit();
+	void _on_drag_begin();
+	void _on_drag_end();
+	void _follow_with_popup_editor();
+	void _repeat_range_click(const Point2 &in_pos);
+
+	// The editors a cell opens.
 	void value_editor_changed(double in_value);
+	void _create_popup_menu();
 	void _update_popup_menu(const TreeItem::Cell &in_cell);
+	void _create_value_editor();
 	void _update_value_editor(const TreeItem::Cell &in_cell);
 	String _get_range_cell_text(const TreeItem::Cell &in_cell) const;
+	String _get_cell_display_text(TreeItem *in_item, int in_col) const;
 
 	void popup_select(int in_option);
 
@@ -928,101 +988,114 @@ private:
 	void propagate_set_columns(TreeItem *in_item);
 
 	struct ThemeCache {
+		// The control itself.
 		Ref<StyleBox> panel_style;
-		Ref<StyleBox> focus_style;
-
-		Ref<Font> font;
-		Ref<Font> tb_font;
-		int font_size = 0;
-		int tb_font_size = 0;
-
-		Ref<StyleBox> hovered;
-		Ref<StyleBox> hovered_dimmed;
-		Ref<StyleBox> hovered_selected;
-		Ref<StyleBox> hovered_selected_focus;
-		Ref<StyleBox> selected;
-		Ref<StyleBox> selected_focus;
-		Ref<StyleBox> cursor;
-		Ref<StyleBox> cursor_unfocus;
-		Ref<StyleBox> button_hover;
-		Ref<StyleBox> button_pressed;
-		Ref<StyleBox> title_button;
-		Ref<StyleBox> title_button_hover;
-		Ref<StyleBox> title_button_pressed;
-		Ref<StyleBox> custom_button;
-		Ref<StyleBox> custom_button_hover;
-		Ref<StyleBox> custom_button_pressed;
-
-		Color title_button_color;
-
-		Ref<Texture2D> checked;
-		Ref<Texture2D> unchecked;
-		Ref<Texture2D> checked_disabled;
-		Ref<Texture2D> unchecked_disabled;
-		Ref<Texture2D> indeterminate;
-		Ref<Texture2D> indeterminate_disabled;
-		Ref<Texture2D> arrow;
-		Ref<Texture2D> arrow_collapsed;
-		Ref<Texture2D> arrow_collapsed_mirrored;
-		Ref<Texture2D> select_arrow;
-		Ref<Texture2D> updown;
-		Ref<Texture2D> scroll_hint;
-
-		Color font_color;
-		Color font_hovered_color;
-		Color font_hovered_dimmed_color;
-		Color font_hovered_selected_color;
-		Color font_selected_color;
-		Color font_disabled_color;
-		Color guide_color;
-		Color drop_on_item_color;
-		Color drop_position_color;
-		Color relationship_line_color;
-		Color parent_hl_line_color;
-		Color children_hl_line_color;
-		Color custom_button_font_highlight;
-		Color font_outline_color;
-		Color scroll_hint_color;
-
 		float base_scale = 1.0;
+		Ref<StyleBox> focus_style;
+		Ref<AudioStream> focus_sound;
+
+		// Row text.
+		Ref<Font> font;
+		int font_size = 0;
+		Color font_color;
+		Color font_disabled_color;
+		Color font_outline_color;
 		int font_outline_size = 0;
 
-		int h_separation = 0;
-		int v_separation = 0;
-		int inner_item_margin_bottom = 0;
-		int inner_item_margin_left = 0;
-		int inner_item_margin_right = 0;
-		int inner_item_margin_top = 0;
-		int item_margin = 0;
-		int check_h_separation = 0;
-		int icon_h_separation = 0;
+		// Hovered rows.
+		Ref<StyleBox> hovered;
+		Color font_hovered_color;
+		Ref<StyleBox> hovered_dimmed;
+		Color font_hovered_dimmed_color;
+		Ref<AudioStream> item_hovered_sound;
+
+		// Selected rows and the cursor.
+		Ref<StyleBox> selected;
+		Color font_selected_color;
+		Ref<StyleBox> selected_focus;
+		Ref<StyleBox> hovered_selected;
+		Color font_hovered_selected_color;
+		Ref<StyleBox> hovered_selected_focus;
+		Ref<StyleBox> cursor;
+		Ref<StyleBox> cursor_unfocus;
+		Ref<AudioStream> item_selected_sound;
+
+		// Column titles.
+		Ref<Font> tb_font;
+		int tb_font_size = 0;
+		Color title_button_color;
+		Ref<StyleBox> title_button_pressed;
+		Ref<StyleBox> title_button_hover;
+		Ref<StyleBox> title_button;
+
+		// Buttons in custom cells.
+		Ref<StyleBox> custom_button;
+		Color custom_button_font_highlight;
+		Ref<StyleBox> custom_button_hover;
+		Ref<StyleBox> custom_button_pressed;
+		Ref<StyleBox> button_hover;
 		int button_margin = 0;
-		int icon_max_width = 0;
-		Point2 offset;
+		Ref<StyleBox> button_pressed;
 
+		// Check cells, enabled then disabled.
+		Ref<Texture2D> checked;
+		Ref<Texture2D> unchecked;
+		Ref<Texture2D> indeterminate;
+		Ref<Texture2D> checked_disabled;
+		Ref<Texture2D> unchecked_disabled;
+		Ref<Texture2D> indeterminate_disabled;
+
+		// Choice and range cells.
+		Ref<Texture2D> select_arrow;
+		Ref<Texture2D> updown;
+
+		// Folding arrows.
+		Ref<Texture2D> arrow_collapsed_mirrored;
+		Ref<Texture2D> arrow_collapsed;
+		Ref<Texture2D> arrow;
+
+		// Lines that join parents to children, and row guides.
 		int draw_relationship_lines = 0;
+		Color relationship_line_color;
 		int relationship_line_width = 0;
+		Color parent_hl_line_color;
 		int parent_hl_line_width = 0;
-		int children_hl_line_width = 0;
 		int parent_hl_line_margin = 0;
+		Color children_hl_line_color;
+		int children_hl_line_width = 0;
 		int draw_guides = 0;
+		Color guide_color;
 
+		// Dropping.
+		Color drop_position_color;
+		Color drop_on_item_color;
 		int dragging_unfold_wait_msec = 500;
 
+		// Spacing inside a row.
+		int item_margin = 0;
+		int h_separation = 0;
+		int v_separation = 0;
+		int inner_item_margin_top = 0;
+		int inner_item_margin_right = 0;
+		int inner_item_margin_bottom = 0;
+		int inner_item_margin_left = 0;
+		int check_h_separation = 0;
+		int icon_h_separation = 0;
+		int icon_max_width = 0;
+		Point2 offset; // The scroll position.
+
+		// Scrolling.
+		Ref<Texture2D> scroll_hint;
+		Color scroll_hint_color;
+		int scroll_max_sticky_items = 5;
 		int scroll_border = 0;
 		int scroll_speed = 0;
-		int scroll_max_sticky_items = 5;
-
+		int scrollbar_h_separation = 0;
+		int scrollbar_v_separation = 0;
+		int scrollbar_margin_left = -1;
 		int scrollbar_margin_top = -1;
 		int scrollbar_margin_right = -1;
 		int scrollbar_margin_bottom = -1;
-		int scrollbar_margin_left = -1;
-		int scrollbar_h_separation = 0;
-		int scrollbar_v_separation = 0;
-
-		Ref<AudioStream> focus_sound;
-		Ref<AudioStream> item_hovered_sound;
-		Ref<AudioStream> item_selected_sound;
 	} theme_cache;
 
 	struct Cache {
@@ -1032,41 +1105,43 @@ private:
 			CLICK_BUTTON,
 		};
 
+		// What was pressed, kept until release.
 		ClickType click_type = Cache::CLICK_NONE;
-		int click_index = -1;
-		int click_id = -1;
+		Point2 click_pos;
 		TreeItem *click_item = nullptr;
 		int click_column = 0;
-		int hover_header_column = -1;
-		bool hover_header_row = false;
-		Point2 click_pos;
+		int click_index = -1;
+		int click_id = -1;
 
+		// What is under the mouse.
 		TreeItem *hover_item = nullptr;
 		int hover_column = -1;
 		int hover_button_index_in_column = -1;
+		bool hover_header_row = false;
+		int hover_header_column = -1;
 
-		bool rtl = false;
 		int font_height = -1;
+		bool rtl = false;
 	} cache;
 
 	int _get_title_button_height() const;
 	int _get_offset_below_sticky(const TreeItem *in_item, int in_y_offset) const;
 	Size2 _get_cell_icon_size(const TreeItem::Cell &in_cell) const;
 
-	void _scroll_moved(float in_value);
+	// Scrolling.
 	HScrollBar *h_scroll = nullptr;
-	VScrollBar *v_scroll = nullptr;
-
 	bool h_scroll_enabled = true;
+	VScrollBar *v_scroll = nullptr;
 	bool v_scroll_enabled = true;
 
-	Size2 get_internal_min_size() const;
+	void _scroll_moved(float in_value);
 	void update_scrollbars();
+	Size2 get_internal_min_size() const;
 
-	Rect2 search_item_rect(TreeItem *in_from, TreeItem *in_item);
+	// Keyboard search.
+	bool cursor_can_exit_tree = true;
 	uint64_t last_keypress = 0;
 	String incr_search;
-	bool cursor_can_exit_tree = true;
 	void _do_incr_search(const String &in_add);
 	void _incr_search_as_needed(const Ref<InputEventKey> &in_event_key);
 
@@ -1137,46 +1212,45 @@ private:
 	const Rect2 &_get_focus_rect(const TreeItem *in_item, int in_col) const;
 	void _set_focus_rect(TreeItem *in_item, int in_col, const Rect2 &in_rect);
 
-	float drag_speed = 0.0;
-	float drag_from = 0.0;
-	float drag_accum = 0.0;
+	// Touch scrolling, which keeps moving after the finger lifts.
+	bool using_native_touch = true;
 	bool drag_touching = false;
 	bool drag_touching_deaccel = false;
+	float drag_from = 0.0;
+	float drag_accum = 0.0;
+	float drag_speed = 0.0;
+	bool scrolling = false; // The middle of a drag that may scroll.
 	bool click_handled = false;
-	bool allow_rmb_select = false;
-	bool scrolling = false;
-	bool using_native_touch = true;
 
+	// Behavior set by the owner.
+	bool hide_folding = false;
+	bool enable_recursive_folding = true;
+	bool enable_drag_unfolding = true;
+	bool enable_auto_tooltip = true;
+	bool allow_reselect = false;
+	bool allow_rmb_select = false;
+	bool allow_search = true;
+	bool force_edit_checkbox_only_on_checkbox = false;
 	ScrollHintMode scroll_hint_mode = SCROLL_HINT_MODE_DISABLED;
 	bool tile_scroll_hint = false;
 
-	bool allow_reselect = false;
-	bool allow_search = true;
-
-	bool force_edit_checkbox_only_on_checkbox = false;
-
-	bool hide_folding = false;
-
-	bool enable_recursive_folding = true;
-
-	bool enable_drag_unfolding = true;
+	// Unfolds a folded row that a drag rests on.
 	Timer *dropping_unfold_timer = nullptr;
 	void _on_dropping_unfold_timer_timeout();
 	void _reset_drop_mode_over();
 
-	bool enable_auto_tooltip = true;
-
+	// Hover is worked out once per frame, however many changes ask for it.
 	bool hovered_update_queued = false;
 	void _determine_hovered_item();
 	void _queue_update_hovered_item();
 
-	int _count_selected_items(TreeItem *in_from) const;
 	bool _is_branch_selected(TreeItem *in_from) const;
 	bool _is_sibling_branch_selected(TreeItem *in_from) const;
+	int _count_selected_items(TreeItem *in_from) const;
 	void _go_left();
 	void _go_right();
-	void _go_down();
 	void _go_up();
+	void _go_down();
 	void _shift_select_range(TreeItem *new_item);
 
 	/* Scrolling, in tree_scroll.cpp. */
@@ -1273,70 +1347,65 @@ public:
 	int get_drop_section_at_position(const Point2 &in_pos_arg) const;
 	int get_button_id_at_position(const Point2 &in_pos_arg) const;
 
+	// Items.
 	void clear();
-
 	TreeItem *create_item(TreeItem *in_parent = nullptr, int in_index = -1);
-	TreeItem *get_root() const;
+	TreeItem *get_root() const { return root; }
 	TreeItem *get_last_item() const;
-
-	void set_column_custom_minimum_width(int in_column, int in_min_width);
-	void set_column_expand(int in_column, bool in_expand);
-	void set_column_expand_ratio(int in_column, int in_ratio);
-	void set_column_clip_content(int in_column, bool in_fit);
-	int get_column_minimum_width(int in_column) const;
-	int get_column_width(int in_column) const;
-	int get_column_expand_ratio(int in_column) const;
-
-	bool is_column_expanding(int in_column) const;
-	bool is_column_clipping_content(int in_column) const;
-
 	void set_hide_root(bool in_enabled);
 	bool is_root_hidden() const;
-	TreeItem *get_next_selected(TreeItem *in_item);
-	TreeItem *get_selected() const;
-	void set_selected(TreeItem *in_item, int in_column = 0);
-	int get_selected_column() const;
-	int get_pressed_button() const;
+
+	// Selection and the cursor.
 	void set_select_mode(SelectMode in_mode);
 	SelectMode get_select_mode() const;
-	void deselect_all();
+	void set_selected(TreeItem *in_item, int in_column = 0);
+	TreeItem *get_selected() const { return selected_item; }
+	TreeItem *get_next_selected(TreeItem *in_item);
+	int get_selected_column() const { return selected_col; }
 	bool is_anything_selected();
-
-	void set_columns(int in_columns);
-	int get_columns() const;
-
-	void set_column_title(int in_column, const String &in_title);
-	String get_column_title(int in_column) const;
-
-	void set_column_title_tooltip_text(int in_column, const String &in_tooltip);
-	String get_column_title_tooltip_text(int in_column) const;
-
-	void set_column_title_alignment(int in_column, HorizontalAlignment in_alignment);
-	HorizontalAlignment get_column_title_alignment(int in_column) const;
-
-	void set_column_title_direction(int in_column, Control::TextDirection in_text_direction);
-	Control::TextDirection get_column_title_direction(int in_column) const;
-
-	void set_column_title_language(int in_column, const String &in_language);
-	String get_column_title_language(int in_column) const;
-
-	void set_column_titles_visible(bool in_show);
-	bool are_column_titles_visible() const;
-
-	RID get_custom_drawing_canvas_item() const { return custom_ci; }
-
-	TreeItem *get_edited() const;
-	int get_edited_column() const;
-
+	void deselect_all();
+	int get_pressed_button() const { return pressed_button; }
+	void set_cursor_can_exit_tree(bool in_enable);
 	void ensure_cursor_is_visible();
 
-	Rect2 get_custom_popup_rect() const;
+	// Columns.
+	int get_columns() const { return columns.size(); }
+	void set_columns(int in_columns);
+	int get_column_width(int in_column) const;
+	int get_column_minimum_width(int in_column) const;
+	void set_column_custom_minimum_width(int in_column, int in_min_width);
+	bool is_column_expanding(int in_column) const;
+	void set_column_expand(int in_column, bool in_expand);
+	int get_column_expand_ratio(int in_column) const;
+	void set_column_expand_ratio(int in_column, int in_ratio);
+	bool is_column_clipping_content(int in_column) const;
+	void set_column_clip_content(int in_column, bool in_fit);
 
-	int get_item_offset(TreeItem *in_item) const;
-	Rect2 get_item_rect(TreeItem *in_item, int in_column = -1, int in_button = -1) const;
+	// Column titles.
+	void set_column_titles_visible(bool in_show);
+	bool are_column_titles_visible() const;
+	String get_column_title(int in_column) const;
+	void set_column_title(int in_column, const String &in_title);
+	String get_column_title_tooltip_text(int in_column) const;
+	void set_column_title_tooltip_text(int in_column, const String &in_tooltip);
+	HorizontalAlignment get_column_title_alignment(int in_column) const;
+	void set_column_title_alignment(int in_column, HorizontalAlignment in_alignment);
+	Control::TextDirection get_column_title_direction(int in_column) const;
+	void set_column_title_direction(int in_column, Control::TextDirection in_text_direction);
+	String get_column_title_language(int in_column) const;
+	void set_column_title_language(int in_column, const String &in_language);
+
+	// Editing.
 	bool edit_selected(bool in_force_edit = false);
 	bool is_editing();
+	TreeItem *get_edited() const { return edited_item; }
+	int get_edited_column() const { return edited_col; }
+	Rect2 get_custom_popup_rect() const;
+	RID get_custom_drawing_canvas_item() const { return custom_ci; }
 	void set_editor_selection(int in_from_line, int in_to_line, int in_from_column = -1, int in_to_column = -1, int in_caret = 0);
+
+	Rect2 get_item_rect(TreeItem *in_item, int in_column = -1, int in_button = -1) const;
+	int get_item_offset(TreeItem *in_item) const;
 
 	// First item that starts with the text, from the current focused item down and wraps around.
 	TreeItem *search_item_text(const String &in_find, int *out_col = nullptr, bool in_selectable = false);
@@ -1344,22 +1413,18 @@ public:
 	TreeItem *get_item_with_text(const String &in_find) const;
 	TreeItem *get_item_with_metadata(const Variant &in_find, int in_column = -1) const;
 
+	// Scrolling.
 	Point2 get_scroll() const;
 	void scroll_to_item(TreeItem *in_item, bool in_center_on_item = false);
-	void set_h_scroll_enabled(bool in_enable);
-	bool is_h_scroll_enabled() const;
-	void set_v_scroll_enabled(bool in_enable);
-	bool is_v_scroll_enabled() const;
-
-	void set_scroll_hint_mode(ScrollHintMode in_mode);
-	ScrollHintMode get_scroll_hint_mode() const;
-
-	void set_tile_scroll_hint(bool in_enable);
-	bool is_scroll_hint_tiled();
-
-	void set_cursor_can_exit_tree(bool in_enable);
-
 	VScrollBar *get_vscroll_bar() { return v_scroll; }
+	bool is_h_scroll_enabled() const;
+	void set_h_scroll_enabled(bool in_enable);
+	bool is_v_scroll_enabled() const;
+	void set_v_scroll_enabled(bool in_enable);
+	ScrollHintMode get_scroll_hint_mode() const;
+	void set_scroll_hint_mode(ScrollHintMode in_mode);
+	bool is_scroll_hint_tiled();
+	void set_tile_scroll_hint(bool in_enable);
 
 	void set_hide_folding(bool in_hide);
 	bool is_folding_hidden() const;

@@ -331,6 +331,52 @@ TEST_CASE("[Stage][Tree] Hit testing skips the columns a cell runs over") {
 	UNMUTE_ERROR_PRINTING;
 }
 
+TEST_CASE("[Stage][Tree] A walk for a visible row ends when nothing is visible") {
+	FlatTree flat;
+	flat.root->set_visible(false);
+
+	for (const bool hide_root : { false, true }) {
+		flat.tree->set_hide_root(hide_root);
+		for (TreeItem *from : { flat.root, flat.first, flat.second, flat.third }) {
+			CHECK(from->get_next_visible(true) == nullptr);
+			CHECK(from->get_prev_visible(true) == nullptr);
+		}
+	}
+}
+
+TEST_CASE("[Stage][Tree] A removed branch can still be walked and checked") {
+	NestedTree nested;
+	nested.root->remove_child(nested.second);
+
+	CHECK(nested.inner_third->get_next_in_tree(true) == nullptr);
+	CHECK(nested.second->get_prev_in_tree() == nullptr);
+	CHECK(nested.second->get_prev_in_tree(true) == nested.inner_third);
+
+	nested.inner_first->set_checked(0, true);
+	nested.inner_first->propagate_check(0);
+	CHECK(nested.second->is_indeterminate(0));
+	nested.second->set_checked(0, true);
+	nested.second->propagate_check(0);
+	CHECK(nested.inner_third->is_checked(0));
+
+	nested.root->add_child(nested.second); // The tree frees it again.
+}
+
+TEST_CASE("[Stage][Tree] A choice list takes its limits from the values it names") {
+	TreeOwner owner;
+	TreeItem *item = owner.tree->create_item();
+	item->set_cell_mode(0, TreeItem::CELL_MODE_RANGE);
+	item->set_text(0, "x,y:7,z,w:-3");
+
+	double min = 0.0;
+	double max = 0.0;
+	double step = 1.0;
+	item->get_range_config(0, min, max, step);
+	CHECK(min == -3.0);
+	CHECK(max == 7.0);
+	CHECK(step == 0.0);
+}
+
 } // namespace TestTree
 
 #endif // ADVANCED_GUI_DISABLED
