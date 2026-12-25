@@ -55,6 +55,13 @@
 				Returns [code]true[/code] while the sun is above the horizon.
 			</description>
 		</method>
+		<method name="strike_lightning">
+			<return type="void" />
+			<param index="0" name="position" type="Vector3" />
+			<description>
+				Strikes [param position] now. A bolt comes down from the cloud, the world and the sky flash, [signal lightning_struck] is emitted and [signal thunder] follows. It does nothing in the editor, outside the tree or when [param position] is not finite. [member lightning] does not have to be above [code]0[/code].
+			</description>
+		</method>
 	</methods>
 	<members>
 		<member name="air_thickness" type="float" setter="set_air_thickness" getter="get_air_thickness" default="1.0">
@@ -98,6 +105,9 @@
 		</member>
 		<member name="latitude" type="float" setter="set_latitude" getter="get_latitude" default="45.0">
 			The latitude in degrees, north positive. It is clamped from [code]-90[/code] to [code]90[/code].
+		</member>
+		<member name="lightning" type="float" setter="set_lightning" getter="get_lightning" default="0.0">
+			How many times a minute lightning strikes, on average. Strikes come at random, from [code]150[/code] to [code]2000[/code] meters around the camera of the sky's viewport, and take the highest collider there. A strike does not damage anything. Connect [signal lightning_struck] to do that. Nothing is made while it is [code]0[/code], and nothing strikes in the editor. It is clamped from [code]0[/code] to [code]60[/code].
 		</member>
 		<member name="longitude" type="float" setter="set_longitude" getter="get_longitude" default="0.0">
 			The longitude in degrees, east positive. It wraps into the range from [code]-180[/code] up to [code]180[/code].
@@ -166,4 +176,18 @@
 			The year, from [code]1[/code] to [code]9999[/code].
 		</member>
 	</members>
+	<signals>
+		<signal name="lightning_struck">
+			<param index="0" name="position" type="Vector3" />
+			<description>
+				Emitted when lightning strikes [param position], at the moment of the flash.
+			</description>
+		</signal>
+		<signal name="thunder">
+			<param index="0" name="distance" type="float" />
+			<description>
+				Emitted when the sound of a strike reaches the camera, at [code]343[/code] meters a second. [param distance] is how far off the strike was, in meters. The sky makes no sound of its own, so play one here and make it quieter and duller as [param distance] grows.
+			</description>
+		</signal>
+	</signals>
 </class>

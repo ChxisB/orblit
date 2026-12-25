@@ -100,6 +100,8 @@ void set_surface(real_t in_wetness, real_t in_snow_cover);
 // The roof grid's heights, one meter a texel. An invalid texture means no roofs.
 void set_shelter(const RID &in_heights);
 void set_shelter_corner(const Vector2 &in_low);
+// A lightning flash the sky shader adds: the direction to it and how bright.
+void set_flash(const Vector4 &in_flash);
 
 // What the shaders read: wetness, snow cover, roof grid corner.
 Vector4 get_values();

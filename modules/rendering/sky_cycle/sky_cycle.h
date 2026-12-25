@@ -12,6 +12,7 @@
 #include "scene/spatial/world_environment.h"
 
 class DirectionalLight3D;
+class SkyLightning;
 class SkyPrecipitation;
 struct SkyScatterState;
 
@@ -90,7 +91,9 @@ class SkyCycle final : public WorldEnvironment {
 	real_t snow = 0.0;
 	real_t wetness = 0.0;
 	real_t snow_cover = 0.0;
+	real_t lightning = 0.0;
 	SkyPrecipitation *precipitation = nullptr;
+	SkyLightning *bolts = nullptr;
 	SkyWeatherChange weather_change;
 
 	DirectionalLight3D *sun_light = nullptr;
@@ -116,6 +119,8 @@ class SkyCycle final : public WorldEnvironment {
 	void write_clouds();
 	void write_surface();
 	void write_precipitation(const Color &in_light);
+	void write_lightning();
+	void make_bolts();
 	void drift_clouds(double in_seconds);
 	SkyWeatherValues get_weather_values() const;
 	void apply_weather(const SkyWeatherValues &in_values);
@@ -209,6 +214,11 @@ public:
 	real_t get_wetness() const;
 	void set_snow_cover(real_t in_cover);
 	real_t get_snow_cover() const;
+	void set_lightning(real_t in_per_minute);
+	real_t get_lightning() const;
+
+	// Strikes a point now, with a bolt, a flash and thunder to follow.
+	void strike_lightning(const Vector3 &in_at);
 
 	void change_weather(const Ref<SkyWeather> &in_weather, double in_seconds);
 

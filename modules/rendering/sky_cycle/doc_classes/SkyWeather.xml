@@ -28,6 +28,9 @@
 		<member name="haze" type="float" setter="set_haze" getter="get_haze" default="1.0">
 			How hazy the air is. [code]1[/code] is a clear day.
 		</member>
+		<member name="lightning" type="float" setter="set_lightning" getter="get_lightning" default="0.0">
+			How many times a minute lightning strikes, from [code]0[/code] to [code]60[/code]. See [member SkyCycle.lightning].
+		</member>
 		<member name="overcast" type="float" setter="set_overcast" getter="get_overcast" default="0.0">
 			How much the cloud covers the whole sky, from [code]0[/code] to [code]1[/code]. See [member SkyCycle.overcast].
 		</member>

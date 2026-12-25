@@ -4,6 +4,7 @@
 #include "sky_cycle.h"
 
 #include "sky_lighting.h"
+#include "sky_lightning.h"
 #include "sky_noise.h"
 #include "sky_precipitation.h"
 #include "sky_scatter.h"
@@ -210,6 +211,7 @@ void SkyCycle::write_lighting(const SkyScatterState &in_state_arg) {
 	active_environment->set_fog_aerial_perspective(lighting.fog_aerial_perspective);
 	active_environment->set_fog_sky_affect(0.0);
 	write_precipitation(lighting.fog_color);
+	write_lightning();
 }
 
 // Only a sky in the stage writes the world, and only one of them at a time.
@@ -237,6 +239,29 @@ void SkyCycle::write_precipitation(const Color &in_light) {
 		add_child(precipitation, false, INTERNAL_MODE_FRONT);
 	}
 	precipitation->set_weather(get_weather_values(), in_light);
+}
+
+void SkyCycle::make_bolts() {
+	if (!bolts) {
+		bolts = heap_new(SkyLightning);
+		bolts->set_name(CACHED_NAME("Lightning"));
+		add_child(bolts, false, INTERNAL_MODE_FRONT);
+	}
+}
+
+void SkyCycle::write_lightning() {
+	if (lightning > 0.0) {
+		make_bolts();
+	}
+	if (bolts) {
+		bolts->set_weather(lightning, cloud_altitude);
+	}
+}
+
+void SkyCycle::strike_lightning(const Vector3 &in_at) {
+	make_bolts();
+	bolts->set_weather(lightning, cloud_altitude);
+	bolts->strike(in_at);
 }
 
 void SkyCycle::write_clouds() {
@@ -659,6 +684,16 @@ real_t SkyCycle::get_snow_cover() const {
 	return snow_cover;
 }
 
+void SkyCycle::set_lightning(real_t in_per_minute) {
+	RETURN_IF(!Math::is_finite(in_per_minute));
+	lightning = CLAMP(in_per_minute, real_t(0), real_t(60));
+	update_sky();
+}
+
+real_t SkyCycle::get_lightning() const {
+	return lightning;
+}
+
 SkyWeatherValues SkyCycle::get_weather_values() const {
 	SkyWeatherValues values;
 	values.cloud_coverage = cloud_coverage;
@@ -672,6 +707,7 @@ SkyWeatherValues SkyCycle::get_weather_values() const {
 	values.snow = snow;
 	values.wetness = wetness;
 	values.snow_cover = snow_cover;
+	values.lightning = lightning;
 	return values;
 }
 
@@ -689,6 +725,7 @@ void SkyCycle::apply_weather(const SkyWeatherValues &in_values) {
 	snow = in_values.snow;
 	wetness = in_values.wetness;
 	snow_cover = in_values.snow_cover;
+	lightning = in_values.lightning;
 	update_frame_processing();
 	update_sky();
 }
@@ -844,6 +881,9 @@ void SkyCycle::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_wetness"), &SkyCycle::get_wetness);
 	ClassRegistry::bind_method(D_METHOD("set_snow_cover", "cover"), &SkyCycle::set_snow_cover);
 	ClassRegistry::bind_method(D_METHOD("get_snow_cover"), &SkyCycle::get_snow_cover);
+	ClassRegistry::bind_method(D_METHOD("set_lightning", "per_minute"), &SkyCycle::set_lightning);
+	ClassRegistry::bind_method(D_METHOD("get_lightning"), &SkyCycle::get_lightning);
+	ClassRegistry::bind_method(D_METHOD("strike_lightning", "position"), &SkyCycle::strike_lightning);
 	ClassRegistry::bind_method(D_METHOD("change_weather", "weather", "seconds"), &SkyCycle::change_weather);
 
 	ClassRegistry::bind_method(D_METHOD("advance_clock", "seconds"), &SkyCycle::advance_clock);
@@ -896,6 +936,10 @@ void SkyCycle::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "snow", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_snow", "get_snow");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "wetness", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_wetness", "get_wetness");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "snow_cover", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_snow_cover", "get_snow_cover");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "lightning", PROPERTY_HINT_RANGE, "0,60,0.1,suffix:/min"), "set_lightning", "get_lightning");
+
+	ADD_SIGNAL(MethodInfo("lightning_struck", PropertyInfo(Variant::VECTOR3, "position")));
+	ADD_SIGNAL(MethodInfo("thunder", PropertyInfo(Variant::FLOAT, "distance", PROPERTY_HINT_NONE, "suffix:m")));
 
 	ADD_GROUP("Lighting", "");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sun_energy", PROPERTY_HINT_RANGE, "0,16,0.01,or_greater"), "set_sun_energy", "get_sun_energy");

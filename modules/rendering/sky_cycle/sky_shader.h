@@ -42,6 +42,8 @@ uniform float star_level = 0.0;
 uniform float star_twinkle = 0.0;
 uniform float star_map_level = 0.0;
 uniform float overcast = 0.0;
+// The direction to a lightning strike and how bright its flash is.
+global uniform vec4 orblit_sky_flash;
 uniform sampler2D star_map : source_color, hint_default_black, filter_linear;
 
 // The star field has this many cells from pole to pole. One star sits in the
@@ -294,6 +296,15 @@ vec3 gray_by_overcast(vec3 color, float height) {
 	return mix(color, vec3(gray), overcast * smoothstep(-0.08, 0.0, height));
 }
 
+// A strike lights the cloud around it more than the rest of the sky.
+vec3 flash_light(vec3 dir, float cloud) {
+	if (orblit_sky_flash.w <= 0.0) {
+		return vec3(0.0);
+	}
+	float toward = pow(max(dot(dir, orblit_sky_flash.xyz), 0.0), 8.0);
+	return vec3(0.6, 0.65, 0.85) * orblit_sky_flash.w * (0.06 + 0.5 * toward) * (0.25 + 0.75 * cloud) * smoothstep(-0.02, 0.15, dir.y);
+}
+
 void sky() {
 #ifdef CLOUDS
 #ifdef HALF_RES_CLOUDS
@@ -309,10 +320,13 @@ void sky() {
 		vec4 clouds = AT_CUBEMAP_PASS ? cloud_veil(EYEDIR) : cloud_layers(EYEDIR);
 #endif
 		// The clouds hide what is behind them, the discs and the stars too.
-		COLOR = linear_to_output(gray_by_overcast(sky_color(EYEDIR) * (1.0 - clouds.a) + clouds.rgb, EYEDIR.y));
+		vec3 color = gray_by_overcast(sky_color(EYEDIR) * (1.0 - clouds.a) + clouds.rgb, EYEDIR.y);
+		// The reflection map is not redrawn for a flash, so it leaves the flash out.
+		COLOR = linear_to_output(AT_CUBEMAP_PASS ? color : color + flash_light(EYEDIR, max(clouds.a, overcast)));
 	}
 #else
-	COLOR = linear_to_output(gray_by_overcast(sky_color(EYEDIR), EYEDIR.y));
+	vec3 color = gray_by_overcast(sky_color(EYEDIR), EYEDIR.y);
+	COLOR = linear_to_output(AT_CUBEMAP_PASS ? color : color + flash_light(EYEDIR, overcast));
 #endif
 }
 )GLSL";

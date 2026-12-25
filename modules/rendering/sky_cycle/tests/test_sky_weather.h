@@ -161,7 +161,7 @@ TEST_CASE("[Sky][SkyCycle][Stage] Time already waiting does not count toward a n
 TEST_CASE("[Sky][SkyWeather] The editor undoes a preset with the values it fills") {
 	List<StringName> linked;
 	ClassRegistry::get_linked_properties_info("SkyWeather", "preset", &linked);
-	CHECK(linked.size() == 11);
+	CHECK(linked.size() == 12);
 }
 
 #endif // TOOLS_ENABLED
