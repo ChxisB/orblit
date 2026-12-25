@@ -545,9 +545,11 @@ void EditorDockManager::load_docks_from_config(Ref<ConfigFile> in_layout, const 
 				continue;
 			}
 
-			if (allow_floating_docks && floating_docks_dump.has(name)) {
+			const int slot = dock->get_load_slot(i);
+
+			if (allow_floating_docks && !dock->is_pinned() && floating_docks_dump.has(name)) {
 				_restore_dock_to_saved_window(dock, floating_docks_dump[name]);
-			} else if (i >= 0 && !(dock->transient && !dock->is_open)) {
+			} else if (slot >= 0 && !(dock->transient && !dock->is_open)) {
 				// Safe to include transient open docks here because they won't be in the closed dock dump.
 				if (closed_docks.has(name)) {
 					dock->is_open = false;
@@ -556,15 +558,16 @@ void EditorDockManager::load_docks_from_config(Ref<ConfigFile> in_layout, const 
 					_move_dock(dock, closed_dock_parent);
 				} else {
 					dock->is_open = true;
-					_move_dock(dock, dock_slots[i], 0, false);
+					_move_dock(dock, dock_slots[slot], 0, false);
 				}
 			}
 			dock->load_layout_from_config(in_layout, section_name);
 
-			dock->dock_slot_index = i;
-			dock->previous_tab_index = i >= 0 ? j : 0;
+			dock->dock_slot_index = slot;
+			dock->previous_tab_index = slot >= 0 ? j : 0;
 		}
 	}
+	_restore_pinned_order();
 
 	// Set the selected tabs.
 	for (int i = 0; i < EditorDock::DOCK_SLOT_MAX; i++) {
@@ -676,6 +679,9 @@ void EditorDockManager::open_dock(EditorDock *in_dock, bool in_set_current) {
 		}
 
 		_move_dock(in_dock, slot, tab_index, in_set_current && slot->can_switch_dock());
+		if (in_dock->is_pinned()) {
+			_restore_pinned_order();
+		}
 	} else {
 		_open_dock_in_window(in_dock, true, true);
 		return;
@@ -690,6 +696,18 @@ void EditorDockManager::make_dock_floating(EditorDock *in_dock) {
 
 	if (!in_dock->dock_window) {
 		_open_dock_in_window(in_dock);
+	}
+}
+
+// Pinned tabs stay in the order their docks were added, whatever a layout or a reopen asks for.
+void EditorDockManager::_restore_pinned_order() {
+	const DockTabContainer *bottom = dock_slots[EditorDock::DOCK_SLOT_BOTTOM];
+	int tab_index = 0;
+	for (EditorDock *dock : all_docks) {
+		if (dock->is_pinned() && dock->get_parent_container() == bottom) {
+			dock->set_tab_index(tab_index, false);
+			tab_index++;
+		}
 	}
 }
 
@@ -911,6 +929,8 @@ void DockContextPopup::_float_dock() {
 }
 
 void DockContextPopup::_update_buttons() {
+	position_controls->set_visible(!context_dock->is_pinned());
+
 	if (context_dock->global || context_dock->closable) {
 		close_button->set_tooltip_text(TTRC("Close this dock."));
 		close_button->set_disabled(false);
@@ -959,6 +979,9 @@ DockContextPopup::DockContextPopup() {
 	dock_select_popup_vb = heap_new(VBoxContainer);
 	add_child(dock_select_popup_vb);
 
+	position_controls = heap_new(VBoxContainer);
+	dock_select_popup_vb->add_child(position_controls);
+
 	HBoxContainer *header_hb = heap_new(HBoxContainer);
 	tab_move_left_button = heap_new(Button);
 	tab_move_left_button->set_accessibility_name(TTRC("Move Tab Left"));
@@ -980,15 +1003,15 @@ DockContextPopup::DockContextPopup() {
 	tab_move_right_button->connect(SCENE_NAME(pressed), member_callable(this, &DockContextPopup::_tab_move_right));
 
 	header_hb->add_child(tab_move_right_button);
-	dock_select_popup_vb->add_child(header_hb);
+	position_controls->add_child(header_hb);
 
 	dock_select = heap_new(DockSlotGrid);
-	dock_select_popup_vb->add_child(dock_select);
+	position_controls->add_child(dock_select);
 	dock_select->connect("slot_clicked", member_callable(this, &DockContextPopup::_slot_clicked));
 
 	Control *separator = heap_new(Control);
 	separator->set_custom_minimum_size(Vector2(0, 8 * EDSCALE));
-	dock_select_popup_vb->add_child(separator);
+	position_controls->add_child(separator);
 
 	make_float_button = heap_new(Button);
 	make_float_button->set_text(TTRC("Make Floating"));
@@ -999,7 +1022,7 @@ DockContextPopup::DockContextPopup() {
 	make_float_button->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
 	make_float_button->set_h_size_flags(Control::SIZE_EXPAND_FILL);
 	make_float_button->connect(SCENE_NAME(pressed), member_callable(this, &DockContextPopup::_float_dock));
-	dock_select_popup_vb->add_child(make_float_button);
+	position_controls->add_child(make_float_button);
 
 	close_button = heap_new(Button);
 	close_button->set_text(TTRC("Close"));
@@ -1081,7 +1104,7 @@ void DockSlotGrid::_notification(int in_what) {
 
 				DockTabContainer *dock_slot = EditorDockManager::get_singleton()->dock_slots[i];
 				bool is_context_slot = context_tab_container == dock_slot;
-				bool is_slot_available = context_dock->available_layouts & dock_slot->layout;
+				bool is_slot_available = context_dock->can_move_to(dock_slot);
 				int tabs_to_draw = MIN(max_tabs, dock_slot->get_tab_count());
 
 				if (i == context_dock->dock_slot_index) {
@@ -1144,7 +1167,7 @@ void DockSlotGrid::gui_input(const Ref<InputEvent> &in_event) {
 			}
 			hovered_slot = over_dock_slot;
 			if (hovered_slot != -1 && hovered_slot != context_dock->dock_slot_index &&
-					context_dock->available_layouts & EditorDockManager::get_singleton()->dock_slots[hovered_slot]->layout) {
+					context_dock->can_move_to(EditorDockManager::get_singleton()->dock_slots[hovered_slot])) {
 				EditorDockManager::get_singleton()->set_dock_slot_highlighted(hovered_slot, true);
 			}
 			queue_redraw();
@@ -1160,7 +1183,7 @@ void DockSlotGrid::gui_input(const Ref<InputEvent> &in_event) {
 			return;
 		}
 
-		if (!(context_dock->available_layouts & target_tab_container->layout)) {
+		if (!context_dock->can_move_to(target_tab_container)) {
 			return;
 		}
 

@@ -39,7 +39,7 @@ EditorAbout::EditorAbout() {
 	HBoxContainer *hbc = heap_new(HBoxContainer);
 	hbc->set_h_size_flags(Control::SIZE_EXPAND_FILL);
 	hbc->set_alignment(BoxContainer::ALIGNMENT_CENTER);
-	hbc->add_theme_constant_override("separation", 30 * EDSCALE);
+	hbc->add_theme_constant_override("separation", 32 * EDSCALE);
 	vbc->add_child(hbc);
 
 	_logo = heap_new(TextureRect);

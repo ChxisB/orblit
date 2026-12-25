@@ -125,6 +125,19 @@ private:
 
 	bool do_autoscroll_to_bottom = false;
 
+protected:
+	// The parts of one item of a grid, in the list's own coordinates.
+	struct ItemTile {
+		int index = -1;
+		Rect2 icon_box;
+		Rect2 label_box;
+	};
+
+	// A subclass draws behind an item of a grid, and places its tag.
+	virtual void _draw_tile_backdrop(const ItemTile &in_tile) {}
+	virtual void _draw_tile_badge(const ItemTile &in_tile, const Ref<Texture2D> &in_tag, const Rect2 &in_default) { draw_texture_rect(in_tag, in_default); }
+
+private:
 	// What one redraw needs about the view.
 	struct DrawFrame {
 		Size2 size;
@@ -212,9 +225,15 @@ private:
 	Ref<StyleBox> _item_style(int in_idx_arg) const;
 	Color _item_text_color(int in_idx_arg) const;
 	Size2 _shown_icon_size(const Item &in_item) const;
+	Rect2 _mirrored(const DrawFrame &in_frame, Rect2 in_rect) const;
+	Rect2 _icon_box(const DrawFrame &in_frame, const Item &in_item, const Size2 &in_icon_size) const;
+	Vector2 _label_offset(const Item &in_item, const Size2 &in_icon_size) const;
+	Rect2 _label_box_below(const DrawFrame &in_frame, const Item &in_item, Vector2 in_offset) const;
+	ItemTile _item_tile(const DrawFrame &in_frame, int in_idx_arg, const Size2 &in_icon_size) const;
+	void _draw_item_art(const DrawFrame &in_frame, int in_idx_arg, const Size2 &in_icon_size);
 	Rect2 _icon_target(const DrawFrame &in_frame, const Item &in_item, const Size2 &in_icon_size) const;
 	void _draw_item_icon(const DrawFrame &in_frame, const Item &in_item, const Size2 &in_icon_size);
-	void _draw_tag_icon(const DrawFrame &in_frame, const Item &in_item);
+	Rect2 _tag_target(const DrawFrame &in_frame, const Item &in_item) const;
 	void _draw_item_text(const DrawFrame &in_frame, int in_idx_arg, const Size2 &in_icon_size);
 	void _draw_text_below_icon(const DrawFrame &in_frame, const Item &in_item, Vector2 in_offset, const Color &in_color);
 	void _draw_text_beside_icon(const DrawFrame &in_frame, const Item &in_item, Vector2 in_offset, const Size2 &in_icon_size, const Color &in_color);

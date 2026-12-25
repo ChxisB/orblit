@@ -99,6 +99,7 @@ void EditorNode::_layout_menu_option(int in_id_arg) {
 		if (err == OK && layouts->has_section("Default")) {
 			editor_dock_manager->load_docks_from_config(layouts, "Default");
 		} else {
+			bottom_panel->load_layout_from_config(default_layout, NODE_SECTION);
 			editor_dock_manager->load_docks_from_config(default_layout, "docks");
 		}
 		_save_editor_layout();
@@ -201,6 +202,7 @@ void EditorNode::_load_editor_layout() {
 		} else {
 			progress.step(TTR("Loading docks..."), 1, true);
 			bottom_panel->load_layout_from_config(default_layout, NODE_SECTION);
+			editor_dock_manager->focus_dock(FileSystemDock::get_singleton());
 		}
 	} else {
 		progress.step(TTR("Loading docks..."), 1, true);

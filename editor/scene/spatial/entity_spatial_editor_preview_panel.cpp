@@ -124,7 +124,7 @@ void Entity3DEditor::_build_sun_column(HBoxContainer *in_row) {
 
 	HBoxContainer *angles = heap_new(HBoxContainer);
 	angles->set_h_size_flags(SIZE_EXPAND_FILL);
-	angles->add_theme_constant_override("separation", 10);
+	angles->add_theme_constant_override("separation", 8);
 	angles->add_child(make_angle_column(TTRC("Angular Altitude"), sun_angle_altitude));
 	VBoxContainer *azimuth_column = make_angle_column(TTRC("Azimuth"), sun_angle_azimuth);
 	azimuth_column->set_custom_minimum_size(Vector2(100, 0));

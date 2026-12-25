@@ -6,7 +6,7 @@
 #include "core/containers/vector.h"
 #include "core/math/color.h"
 #include "core/math/quaternion.h"
-#include "core/math/rect2.h"
+#include "core/math/vector2.h"
 #include "core/math/vector3.h"
 #include "core/string/ustring.h"
 #include "editor/inspector/editor_properties.h"
@@ -44,17 +44,6 @@ bool can_drop_paths(const Vector<String> &in_files, bool in_folder, const Vector
 // Layer cells. A plain click flips one cell. The replace mode keeps only that cell,
 // or inverts the whole mask when that cell is already the only one set.
 uint32_t toggle_layer_cell(uint32_t in_mask, uint32_t in_cell, bool in_replace);
-
-struct LayersGridLayout {
-	Vector<Rect2> cells;
-	int expansion_rows = 0;
-	Point2 arrow_position;
-	uint32_t laid_out = 0;
-};
-
-// Places the layer cells in blocks of two rows. A block that no longer fits starts a new
-// row of blocks when the grid is expanded, and ends the layout otherwise.
-LayersGridLayout layout_layers_grid(const Size2 &in_size, int in_group_size, uint32_t in_count, bool in_expanded);
 
 // Moves an easing exponent along a base 2 scale. The result is never exactly zero.
 float drag_easing_exponent(float in_exponent, float in_delta_x, bool in_flip);

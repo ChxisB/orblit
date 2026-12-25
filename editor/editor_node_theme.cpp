@@ -174,6 +174,7 @@ void EditorNode::_update_chrome_theme() {
 	editor_main_screen->add_theme_style_override(SCENE_NAME(panel), theme->get_stylebox(CACHED_NAME("Content"), EditorStringName(EditorStyles)));
 	bottom_panel->_theme_changed();
 	distraction_free->set_button_icon(theme->get_icon(CACHED_NAME("DistractionFree"), EditorStringName(EditorIcons)));
+	todo_button->set_button_icon(theme->get_icon(CACHED_NAME("ListSelect"), EditorStringName(EditorIcons)));
 	assistant_button->set_button_icon(theme->get_icon(CACHED_NAME("Assistant"), EditorStringName(EditorIcons)));
 	update_distraction_free_button_theme();
 

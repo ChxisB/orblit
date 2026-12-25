@@ -219,6 +219,7 @@ class PopupMenu : public Popup {
 		// Menu body, highlight and search bar.
 		Ref<StyleBox> panel_style;
 		Ref<StyleBox> hover_style;
+		Ref<StyleBox> checked_row_style;
 		Ref<Texture2D> search;
 		int search_bar_separation = 0;
 

@@ -374,7 +374,7 @@ void FileSystemDock::_rename_operation_confirm(bool in_from_tree) {
 
 	if (edited) {
 		current_path = new_path;
-		current_path_line_edit->set_text(current_path);
+		_update_path_row();
 	}
 	print_verbose("FileSystem: calling rescan.");
 	_rescan();
@@ -524,7 +524,7 @@ void FileSystemDock::_move_items_to(const String &in_to_path, const Vector<Strin
 	print_verbose("FileSystem: calling rescan.");
 	_rescan();
 	current_path = in_to_path;
-	current_path_line_edit->set_text(current_path);
+	_update_path_row();
 }
 
 void FileSystemDock::_move_operation_confirm(const String &in_to_path, bool in_copy, Overwrite in_overwrite) {

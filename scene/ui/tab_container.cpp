@@ -776,6 +776,7 @@ void TabContainer::_forward_theme_styles() {
 		{ StringName("tab_selected", true), &ThemeCache::tab_selected_style },
 		{ StringName("tab_disabled", true), &ThemeCache::tab_disabled_style },
 		{ StringName("tab_focus", true), &ThemeCache::tab_focus_style },
+		{ StringName("tab_group", true), &ThemeCache::tab_group_style },
 	};
 	for (const TabBarForward<Ref<StyleBox>, ThemeCache> &forward : styles) {
 		tab_bar->add_theme_style_override(forward.item, theme_cache.*forward.value);
@@ -956,6 +957,7 @@ void TabContainer::_register_theme_items() {
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_STYLEBOX, TabContainer, tab_selected_style, "tab_selected");
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_STYLEBOX, TabContainer, tab_disabled_style, "tab_disabled");
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_STYLEBOX, TabContainer, tab_focus_style, "tab_focus");
+	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_STYLEBOX, TabContainer, tab_group_style, "tab_group");
 
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_ICON, TabContainer, increment_icon, "increment");
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_ICON, TabContainer, increment_hl_icon, "increment_highlight");

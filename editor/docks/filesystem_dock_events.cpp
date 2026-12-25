@@ -2,7 +2,9 @@
 /*  filesystem_dock_events.cpp                                            */
 
 #include "core/object/callable_mp.h"
+#include "editor/docks/filesystem_breadcrumbs.h"
 #include "editor/docks/filesystem_dock.h"
+#include "editor/docks/filesystem_foot.h"
 #include "editor/editor_node.h"
 #include "editor/inspector/editor_resource_preview.h"
 #include "editor/settings/editor_feature_profile.h"
@@ -38,7 +40,7 @@ void FileSystemDock::_connect_start_signals() {
 	connect_signal_links(button_hist_prev, { { SCENE_NAME(pressed), member_callable(this, &FileSystemDock::_bw_history) } });
 	connect_signal_links(file_list_popup, { { SCENE_NAME(id_pressed), member_callable(this, &FileSystemDock::_file_list_rmb_option) } });
 	connect_signal_links(tree_popup, { { SCENE_NAME(id_pressed), member_callable(this, &FileSystemDock::_tree_rmb_option) } });
-	connect_signal_links(current_path_line_edit, { { SCENE_NAME(text_submitted), member_callable(this, &FileSystemDock::_navigate_to_path).bind(false, true) } });
+	connect_signal_links(breadcrumbs, { { "path_chosen", member_callable(this, &FileSystemDock::_navigate_to_path).bind(false, true) } });
 }
 
 void FileSystemDock::_on_start() {
@@ -48,7 +50,6 @@ void FileSystemDock::_on_start() {
 	thumbnail_size_setting = GET_EDITOR_SETTING("docks/filesystem/thumbnail_size");
 	thumbnail_size_slider->set_value(thumbnail_size_setting);
 
-	set_file_list_display_mode(FileSystemDock::FILE_LIST_DISPLAY_LIST);
 	_update_display_mode();
 
 	if (EditorFileSystem::get_singleton()->is_scanning()) {
@@ -101,6 +102,7 @@ void FileSystemDock::_update_theme_icons() {
 	button_toggle_display_mode->set_button_icon(get_editor_theme_icon(mode_icon));
 	button_file_list_display_mode->set_button_icon(get_editor_theme_icon(file_list_display_mode == FILE_LIST_DISPLAY_LIST ? "FileThumbnail" : "FileList"));
 
+	button_new->set_button_icon(get_editor_theme_icon("Add"));
 	for (LineEdit *search_box : { tree_search_box, file_list_search_box }) {
 		search_box->set_right_icon(get_editor_theme_icon("Search"));
 	}
@@ -175,6 +177,7 @@ void FileSystemDock::_fs_changed() {
 	_update_history_buttons();
 	scanning_vb->hide();
 	split_box->show();
+	foot->set_visible(display_mode != DISPLAY_MODE_TREE_ONLY);
 	update_all();
 
 	if (!select_after_scan.is_empty()) {
@@ -194,6 +197,7 @@ void FileSystemDock::_set_scanning_mode() {
 	button_hist_prev->set_disabled(true);
 	button_hist_next->set_disabled(true);
 	split_box->hide();
+	foot->hide();
 	scanning_vb->show();
 	set_frame_enabled(true);
 	const bool is_scanning = EditorFileSystem::get_singleton()->is_scanning();
@@ -202,7 +206,7 @@ void FileSystemDock::_set_scanning_mode() {
 
 void FileSystemDock::_update_history() {
 	current_path = history[history_pos];
-	_set_current_path_line_edit_text(current_path);
+	_update_path_row();
 
 	file_list_search_box->clear();
 	tree_search_box->clear();

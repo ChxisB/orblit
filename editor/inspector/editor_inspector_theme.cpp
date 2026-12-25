@@ -69,17 +69,12 @@ void EditorInspector::initialize_section_theme(EditorInspectorSection::ThemeCach
 	cache.icon_copy = editor.editor_icon(CACHED_NAME("ActionCopy"));
 	cache.icon_copy_path = editor.editor_icon(CACHED_NAME("CopyEntityPath"));
 	cache.icon_gui_animation_key = editor.editor_icon(CACHED_NAME("Key"));
-	cache.icon_gui_checked = editor.editor_icon(CACHED_NAME("GuiChecked"));
 	cache.icon_gui_revert = editor.editor_icon(CACHED_NAME("ReloadSmall"));
-	cache.icon_gui_unchecked = editor.editor_icon(CACHED_NAME("GuiUnchecked"));
 	cache.icon_paste = editor.editor_icon(CACHED_NAME("ActionPaste"));
 
 	cache.font_color = editor.color(SCENE_NAME(font_color));
 	cache.font_disabled_color = editor.color(CACHED_NAME("font_disabled_color"));
-	cache.font_hover_color = editor.color(CACHED_NAME("font_hover_color"));
 	cache.font_hover_mono_color = editor.color(CACHED_NAME("mono_color")) * Color(1, 1, 1, 0.925);
-	cache.font_hover_pressed_color = editor.color(CACHED_NAME("font_hover_pressed_color"));
-	cache.font_pressed_color = editor.color(CACHED_NAME("font_pressed_color"));
 	cache.prop_subsection = editor.color(CACHED_NAME("prop_subsection"));
 	cache.warning_color = editor.color(CACHED_NAME("warning_color"));
 
@@ -88,6 +83,12 @@ void EditorInspector::initialize_section_theme(EditorInspectorSection::ThemeCach
 	cache.inspector_margin = editor.constant(CACHED_NAME("inspector_margin"));
 	cache.padding_size = base_spacing_padding();
 	cache.vertical_separation = container.constant(CACHED_NAME("separation"));
+
+	const ThemeReader check_button(in_control, CACHED_NAME("CheckButton"));
+	cache.switch_on = check_button.icon(CACHED_NAME("checked"));
+	cache.switch_off = check_button.icon(CACHED_NAME("unchecked"));
+	cache.switch_on_mirrored = check_button.icon(CACHED_NAME("checked_mirrored"));
+	cache.switch_off_mirrored = check_button.icon(CACHED_NAME("unchecked_mirrored"));
 
 	cache.indent_box = section.style(CACHED_NAME("indent_box"));
 	cache.icon_hover = flat_button.style(SCENE_NAME(hover));
@@ -123,6 +124,15 @@ void EditorInspector::initialize_category_theme(EditorInspectorCategory::ThemeCa
 	cache.icon_help = editor.editor_icon(CACHED_NAME("Help"));
 	cache.icon_copy = editor.editor_icon(CACHED_NAME("ActionCopy"));
 	cache.icon_paste = editor.editor_icon(CACHED_NAME("ActionPaste"));
+
+	cache.class_font = fonts.font(CACHED_NAME("source"));
+	cache.class_font_size = fonts.font_size(CACHED_NAME("source_size"));
+	cache.class_color = category.color(CACHED_NAME("class_color"));
+	cache.changed_color = category.color(CACHED_NAME("changed_color"));
+	cache.icon_open = tree.icon(CACHED_NAME("arrow"));
+	cache.icon_folded = tree.icon(CACHED_NAME("arrow_collapsed"));
+	cache.icon_chip = category.style(CACHED_NAME("icon_chip"));
+	cache.changed_pill = category.style(CACHED_NAME("changed_pill"));
 
 	if (in_control != parent_inspector) {
 		return;
@@ -188,6 +198,7 @@ void EditorInspector::initialize_property_theme(EditorProperty::ThemeCache &in_c
 	cache.property_color_y = editor.color(CACHED_NAME("property_color_y"));
 	cache.property_color_z = editor.color(CACHED_NAME("property_color_z"));
 	cache.sub_inspector_property_color = styles.color(CACHED_NAME("sub_inspector_property_color"));
+	cache.changed_color = editor.color(CACHED_NAME("accent_color"));
 
 	if (in_control != parent_inspector) {
 		return;

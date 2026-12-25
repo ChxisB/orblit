@@ -75,7 +75,7 @@ static HBoxContainer *_fill_with_row(Control *in_host, int in_pad) {
 
 	HBoxContainer *row = heap_new(HBoxContainer);
 	row->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
-	row->add_theme_constant_override("separation", EDSCALE_RND(10));
+	row->add_theme_constant_override("separation", EDSCALE_RND(8));
 	margin->add_child(row);
 	return row;
 }
@@ -373,7 +373,7 @@ EditorSwitcher::EditorSwitcher(TabContainer *in_tabs) :
 	set_shortcut_input_enabled(true);
 
 	HBoxContainer *content = _fill_with_row(this, 14);
-	content->add_theme_constant_override("separation", EDSCALE_RND(6));
+	content->add_theme_constant_override("separation", EDSCALE_RND(8));
 	place_icon = _make_icon(Ref<Texture2D>(), Color(1, 1, 1));
 	place_title = _make_label(String(), "SwitcherPlace");
 	mode_title = _make_label(String(), "SwitcherMode");

@@ -44,8 +44,10 @@ void EditorBottomPanel::_theme_changed() {
 	if (get_current_tab() == -1) {
 		// Hide panel when not showing anything.
 		remove_theme_style_override(SCENE_NAME(panel));
+		remove_theme_style_override(CACHED_NAME("tabbar_background"));
 	} else {
 		add_theme_style_override(SCENE_NAME(panel), get_theme_stylebox(CACHED_NAME("BottomPanel"), EditorStringName(EditorStyles)));
+		add_theme_style_override(CACHED_NAME("tabbar_background"), get_theme_stylebox(CACHED_NAME("BottomPanelOpenBar"), EditorStringName(EditorStyles)));
 	}
 }
 
@@ -272,6 +274,8 @@ EditorBottomPanel::EditorBottomPanel() :
 	set_tabs_position(TabPosition::POSITION_BOTTOM);
 	set_deselect_enabled(true);
 	set_theme_type_variation("BottomPanel");
+	// Its docks are pinned, so its tabs neither reorder nor drag away.
+	set_drag_to_rearrange_enabled(false);
 
 	add_margin_valid_drop(SIDE_BOTTOM, EditorDock::DOCK_SLOT_BOTTOM_L);
 

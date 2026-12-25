@@ -77,7 +77,10 @@ void Tree::_draw_cell_label(const RID &in_ci, const TreeItem::Cell &in_cell, con
 			icon_region.size.width = icon_region.size.width * rect.size.width / icon_size.width;
 			icon_size.width = rect.size.width;
 		}
-		in_cell.draw_icon(in_ci, icon_pos, icon_size, icon_region, in_ink.icon);
+		const Ref<StyleBox> &chip = in_cell.selected ? theme_cache.icon_chip_selected : theme_cache.icon_chip;
+		chip->draw(in_ci, Rect2(icon_pos, icon_size));
+		const Color tint = in_cell.selected ? in_ink.icon * theme_cache.icon_chip_selected_modulate : in_ink.icon;
+		in_cell.draw_icon(in_ci, icon_pos, icon_size, icon_region, tint);
 		rect.position.x += icon_size.x + theme_cache.icon_h_separation;
 	}
 
@@ -212,6 +215,7 @@ void Tree::_draw_item_cells(ItemPaint &io_paint) {
 	int ofs = io_paint.pos.x + ((item->disable_folding || hide_folding) ? theme_cache.h_separation : theme_cache.item_margin);
 	int columns_to_skip = 0;
 	bool row_highlight_pending = select_mode == SELECT_ROW;
+	const int tail_width = _get_row_tail_width(item);
 
 	for (int col = 0; col < columns.size(); col++) {
 		if (columns_to_skip > 0) {
@@ -229,7 +233,8 @@ void Tree::_draw_item_cells(ItemPaint &io_paint) {
 		ofs = slot.x;
 		columns_to_skip = slot.merged_columns;
 
-		item->cells.write[col].text_buf->set_width(slot.text_width);
+		const int text_width = col == 0 && tail_width > 0 ? MAX(slot.text_width - tail_width, 1) : slot.text_width;
+		item->cells.write[col].text_buf->set_width(text_width);
 		_update_row_height(io_paint);
 
 		// A row that ends above the visible area needs no drawing.
@@ -246,6 +251,12 @@ void Tree::_draw_item_cells(ItemPaint &io_paint) {
 
 		// The next cell starts after the columns this one ran on over.
 		ofs = col == 0 ? get_column_width(0) + slot.merged_width : ofs + slot.width + slot.buttons_width;
+	}
+
+	if (tail_width > 0 && _get_row_bottom(io_paint) >= 0.0f) {
+		const Rect2i content_rect = _get_content_rect();
+		const int top = io_paint.pos.y - theme_cache.offset.y + io_paint.draw_ofs.y;
+		_draw_row_tail(item, io_paint.ci, convert_rtl_rect(Rect2i(content_rect.position.x, top, content_rect.size.x, io_paint.label_h)));
 	}
 }
 

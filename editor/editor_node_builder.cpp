@@ -150,9 +150,10 @@ void EditorNodeBuilder::build() {
 	create_menu_bar();
 	create_header_controls();
 	create_header_widgets();
-	create_docks();
 	create_bottom_panel();
-	create_chat_island();
+	create_docks();
+	create_bottom_docks();
+	create_side_islands();
 
 	create_confirmation_dialogs();
 	create_android_dialogs();

@@ -14,6 +14,9 @@
 #include "editor/themes/editor_scale.h"
 #include "scene/theme/theme_db.h"
 
+// The axis chip is a disc this wide.
+static constexpr int LABEL_CHIP_SIZE = 20;
+
 String EditorSpinSlider::get_tooltip(const Point2 &in_position) const {
 	const String value = get_text_value() + suffix;
 	if (read_only || !grabber->is_visible()) {
@@ -382,9 +385,18 @@ void EditorSpinSlider::_update_value_input_stylebox() {
 	}
 
 	Ref<StyleBox> box = theme_cache.normal->duplicate();
-	const int margin = label.is_empty() ? theme_cache.line_edit_margin_empty : theme_cache.line_edit_margin;
+	int margin = label.is_empty() ? theme_cache.line_edit_margin_empty : theme_cache.line_edit_margin;
+	if (label_chip) {
+		// The typed text starts where the drawn number does, past the chip.
+		margin = box->get_offset().x * 2 + _get_label_width() + int(4 * EDSCALE);
+	}
 	box->set_content_margin(is_layout_rtl() ? SIDE_RIGHT : SIDE_LEFT, margin);
 	value_input->add_theme_style_override(CoreStringName(normal), box);
+}
+
+int EditorSpinSlider::_get_label_width() const {
+	const int width = theme_cache.font->get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, theme_cache.font_size).width;
+	return label_chip ? MAX(width, EDSCALE_RND(LABEL_CHIP_SIZE)) : width;
 }
 
 void EditorSpinSlider::_refresh_value_input() {
@@ -407,7 +419,7 @@ EditorSpinSlider::DrawLayout EditorSpinSlider::_draw_layout() const {
 	const float margin = layout.box->get_offset().x;
 	// The gap after the label matches the margin before it.
 	const int gap = int(4 * EDSCALE) + margin;
-	layout.label_width = font->get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).width;
+	layout.label_width = _get_label_width();
 	layout.number_left = Math::round(layout.rtl ? margin : margin + layout.label_width + gap);
 	layout.number_width = layout.size.width - layout.box->get_minimum_size().width - layout.label_width - gap;
 	layout.baseline = (layout.size.height - font->get_height(font_size)) / 2 + font->get_ascent(font_size);
@@ -444,12 +456,19 @@ void EditorSpinSlider::_draw_background(const DrawLayout &in_layout) {
 	}
 }
 
+// An axis letter on its chip reads at a glance which field of a vector is which.
 void EditorSpinSlider::_draw_label(const DrawLayout &in_layout) {
-	const Color color = (read_only ? theme_cache.read_only_label_color : theme_cache.label_color) * Color(1, 1, 1, 0.5);
+	const Color color = read_only ? theme_cache.read_only_label_color : theme_cache.label_color;
+	const int width = in_layout.label_width;
 	const float margin = in_layout.box->get_offset().x;
-	const float left = Math::round(in_layout.rtl ? in_layout.size.width - margin - in_layout.label_width : margin);
-	const HorizontalAlignment alignment = in_layout.rtl ? HORIZONTAL_ALIGNMENT_RIGHT : HORIZONTAL_ALIGNMENT_LEFT;
-	draw_string(theme_cache.font, Vector2(left, in_layout.baseline), label, alignment, -1, theme_cache.font_size, color);
+	const Point2 at(Math::round(in_layout.rtl ? in_layout.size.width - margin - width : margin), in_layout.baseline);
+	if (!label_chip) {
+		draw_string(theme_cache.font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, theme_cache.font_size, color * Color(1, 1, 1, 0.5));
+		return;
+	}
+	const Point2 center(at.x + width / 2.0, in_layout.size.height / 2);
+	draw_circle(center, width / 2.0, color * Color(1, 1, 1, 0.16), true, -1.0, true);
+	draw_string(theme_cache.font, at, label.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, width, theme_cache.font_size, color);
 }
 
 // The suffix is drawn faded, and a glyph that does not fit is left out whole.
@@ -636,6 +655,15 @@ void EditorSpinSlider::set_label(const String &in_label) {
 
 String EditorSpinSlider::get_label() const {
 	return label;
+}
+
+void EditorSpinSlider::set_label_chip(bool in_label_chip) {
+	label_chip = in_label_chip;
+	queue_redraw();
+}
+
+bool EditorSpinSlider::has_label_chip() const {
+	return label_chip;
 }
 
 void EditorSpinSlider::set_suffix(const String &in_suffix) {

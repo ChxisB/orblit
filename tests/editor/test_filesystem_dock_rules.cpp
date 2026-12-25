@@ -138,14 +138,6 @@ TEST_CASE("[Editor][FileSystemDock] A drop on a tree row goes to the folder that
 	CHECK(Drag::tree_drop_target(false, false, -1, "res://").folder == "");
 }
 
-TEST_CASE("[Editor][FileSystemDock] The tree row of the parent folder shows the folder name") {
-	CHECK(Drag::parent_row_text("res://a/b.txt") == "a");
-	CHECK(Drag::parent_row_text("res://a/b/c.txt") == "b");
-	CHECK(Drag::parent_row_text("res://a/") == "a");
-	CHECK(Drag::parent_row_text("res://b.txt") == "res://");
-	CHECK(Drag::parent_row_text("res://") == "res://");
-}
-
 TEST_CASE("[Editor][FileSystemDock] The menu reads files, folders and scenes from the selection") {
 	const auto is_scene = [](const String &in_path) { return in_path.ends_with(".tscn"); };
 

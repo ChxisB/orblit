@@ -9,6 +9,7 @@ TEST_FORCE_LINK(test_editor_header)
 
 #include "editor/editor_string_names.h"
 #include "editor/settings/editor_settings.h"
+#include "editor/themes/editor_metrics.h"
 #include "editor/themes/editor_palette.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
@@ -29,7 +30,7 @@ static Ref<StyleBoxFlat> menu_box(const Ref<EditorTheme> &in_theme, const String
 	return in_theme->get_stylebox(in_state_arg, "MainMenuBar");
 }
 
-TEST_CASE("[Editor][EditorHeader] A menu is a button with field corners, lit by the palette") {
+TEST_CASE("[Editor][EditorHeader] A menu is a rounded box, lit by the palette") {
 	EditorThemeManager::initialize();
 	const Variant old_preset = GET_EDITOR_SETTING("interface/theme/color_preset");
 
@@ -51,17 +52,17 @@ TEST_CASE("[Editor][EditorHeader] A menu is a button with field corners, lit by 
 		CHECK_MESSAGE(open->get_bg_color() == palette->accent_tint_fill, name);
 		CHECK_MESSAGE(menu_box(theme, "hover_pressed")->get_bg_color() == palette->accent_tint_fill, name);
 
-		// The corners match the input fields, so a menu and a field line up.
-		CHECK_MESSAGE(normal->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
-		CHECK_MESSAGE(open->get_corner_radius(CORNER_BOTTOM_RIGHT) == EDSCALE_RND(10), name);
+		// The corners match the header's buttons, so the bar has one shape.
+		CHECK_MESSAGE(normal->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(EditorMetrics::HEADER_RADIUS), name);
+		CHECK_MESSAGE(open->get_corner_radius(CORNER_BOTTOM_RIGHT) == EDSCALE_RND(EditorMetrics::HEADER_RADIUS), name);
 
-		CHECK_MESSAGE(normal->get_content_margin(SIDE_LEFT) == EDSCALE_RND(10), name);
-		CHECK_MESSAGE(normal->get_content_margin(SIDE_RIGHT) == EDSCALE_RND(10), name);
+		CHECK_MESSAGE(normal->get_content_margin(SIDE_LEFT) == EDSCALE_RND(8), name);
+		CHECK_MESSAGE(normal->get_content_margin(SIDE_RIGHT) == EDSCALE_RND(8), name);
 
 		const Ref<Font> font = theme->get_font(SCENE_NAME(font), "MainMenuBar");
 		const int font_size = theme->get_font_size(SCENE_NAME(font_size), "MainMenuBar");
 		const real_t height = font->get_height(font_size) + normal->get_minimum_size().y;
-		CHECK_MESSAGE(Math::abs(height - EDSCALE_RND(30)) <= 1, name);
+		CHECK_MESSAGE(Math::abs(height - EDSCALE_RND(34)) <= 1, name);
 
 		CHECK_MESSAGE(theme->get_constant("h_separation", "MainMenuBar") == EDSCALE_RND(4), name);
 	}
@@ -114,7 +115,7 @@ TEST_CASE("[Editor][EditorHeader] The header is one row of the panel colour over
 		CHECK_MESSAGE(search->get_bg_color() == palette->field, name);
 		CHECK_MESSAGE(search->get_border_color() == palette->control_edge_lit, name);
 		for (const Ref<StyleBoxFlat> &box : { switcher, search }) {
-			CHECK_MESSAGE(box->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
+			CHECK_MESSAGE(box->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(EditorMetrics::HEADER_RADIUS), name);
 		}
 	}
 
@@ -142,7 +143,7 @@ TEST_CASE("[Stage][Editor][EditorHeader] The switcher and Search are 36 px high 
 	}
 }
 
-TEST_CASE("[Editor][EditorHeader] The assistant button has no fill until it is hovered") {
+TEST_CASE("[Editor][EditorHeader] The panel buttons have no fill until they are hovered") {
 	EditorThemeManager::initialize();
 	const Variant old_preset = GET_EDITOR_SETTING("interface/theme/color_preset");
 
@@ -152,25 +153,26 @@ TEST_CASE("[Editor][EditorHeader] The assistant button has no fill until it is h
 		EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", name);
 		const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
 
-		const Ref<StyleBoxFlat> normal = theme->get_stylebox("normal", "HeaderAssistantButton");
-		const Ref<StyleBoxFlat> hover = theme->get_stylebox("hover", "HeaderAssistantButton");
+		const Ref<StyleBoxFlat> normal = theme->get_stylebox("normal", "HeaderPanelButton");
+		const Ref<StyleBoxFlat> hover = theme->get_stylebox("hover", "HeaderPanelButton");
 		REQUIRE(normal.is_valid());
 		REQUIRE(hover.is_valid());
 
 		CHECK_MESSAGE(normal->get_bg_color().a == 0, name);
 		CHECK_MESSAGE(normal->get_border_width(SIDE_TOP) == 0, name);
 		CHECK_MESSAGE(hover->get_bg_color() == palette->raised, name);
-		CHECK_MESSAGE(normal->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(9), name);
-		CHECK_MESSAGE(theme->get_color("icon_normal_color", "HeaderAssistantButton") == palette->text_soft, name);
-		CHECK_MESSAGE(theme->get_color("icon_hover_color", "HeaderAssistantButton") == palette->text, name);
+		CHECK_MESSAGE(normal->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(EditorMetrics::HEADER_RADIUS), name);
+		CHECK_MESSAGE(theme->get_color("icon_normal_color", "HeaderPanelButton") == palette->text_soft, name);
+		CHECK_MESSAGE(theme->get_color("icon_hover_color", "HeaderPanelButton") == palette->text, name);
 		CHECK_MESSAGE(theme->has_icon("Assistant", EditorStringName(EditorIcons)), name);
+		CHECK_MESSAGE(theme->has_icon("ListSelect", EditorStringName(EditorIcons)), name);
 	}
 
 	EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", old_preset);
 	EditorThemeManager::finalize();
 }
 
-TEST_CASE("[Editor][EditorHeader] Play is one pill in two halves that tint together") {
+TEST_CASE("[Editor][EditorHeader] Play is one button in two halves that tint together") {
 	EditorThemeManager::initialize();
 	const Variant old_preset = GET_EDITOR_SETTING("interface/theme/color_preset");
 
@@ -187,7 +189,7 @@ TEST_CASE("[Editor][EditorHeader] Play is one pill in two halves that tint toget
 		REQUIRE(menu.is_valid());
 		REQUIRE(playing.is_valid());
 
-		const int radius = EDSCALE_RND(10);
+		const int radius = EDSCALE_RND(EditorMetrics::HEADER_RADIUS);
 		CHECK_MESSAGE(button->get_corner_radius(CORNER_TOP_LEFT) == radius, name);
 		CHECK_MESSAGE(button->get_corner_radius(CORNER_TOP_RIGHT) == 0, name);
 		CHECK_MESSAGE(menu->get_corner_radius(CORNER_TOP_LEFT) == 0, name);

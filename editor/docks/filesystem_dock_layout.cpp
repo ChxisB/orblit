@@ -4,8 +4,11 @@
 #include "core/containers/local_vector.h"
 #include "core/io/config_file.h"
 #include "core/io/dir_access.h"
+#include "editor/docks/filesystem_breadcrumbs.h"
 #include "editor/docks/filesystem_dock.h"
 #include "editor/themes/editor_scale.h"
+#include "scene/ui/box_container.h"
+#include "scene/ui/button.h"
 #include "scene/ui/line_edit.h"
 
 namespace {
@@ -33,6 +36,14 @@ void swap_display_memory(FileSystemDock &io_dock, const DisplayMemory &in_save_t
 
 } // namespace
 
+// A tall dock gives the path a row of its own, so folder names are not cut off.
+void FileSystemDock::_place_breadcrumbs() {
+	Entity *row = horizontal ? toolbar_hbc : toolbar_hbc->get_parent();
+	breadcrumbs->reparent(row);
+	row->move_child(breadcrumbs, horizontal ? 2 : 1);
+	button_toggle_display_mode->set_h_size_flags(horizontal ? SIZE_FILL : SIZE_EXPAND | SIZE_SHRINK_END);
+}
+
 void FileSystemDock::update_layout(EditorDock::DockLayout in_layout, int in_slot) {
 	const bool new_horizontal = in_layout == EditorDock::DOCK_LAYOUT_HORIZONTAL;
 	const bool new_touches_bottom = in_slot != EditorDock::DOCK_SLOT_BOTTOM;
@@ -42,9 +53,11 @@ void FileSystemDock::update_layout(EditorDock::DockLayout in_layout, int in_slot
 	horizontal = new_horizontal;
 	touches_bottom = new_touches_bottom;
 
+	_place_breadcrumbs();
+
 	if (horizontal) {
 		path_hb->reparent(toolbar_hbc);
-		toolbar_hbc->move_child(path_hb, 2);
+		toolbar_hbc->move_child(path_hb, 3);
 		swap_display_memory(*this, SIDE_MEMORY, BOTTOM_MEMORY);
 		set_custom_minimum_size(Size2(0, 200) * EDSCALE);
 	} else {
@@ -183,7 +196,7 @@ void FileSystemDock::_restore_multiple_selection(const PackedStringArray &in_pat
 			}
 		}
 	}
-	current_path_line_edit->set_text(current_path);
+	_update_path_row();
 }
 
 void FileSystemDock::load_layout_from_config(const Ref<ConfigFile> &in_layout, const String &in_section) {

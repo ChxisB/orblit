@@ -13,6 +13,7 @@
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/theme_classic.h"
 #include "editor/themes/theme_modern.h"
+#include "scene/scene_string_names.h"
 #include "scene/resources/style_box_flat.h"
 #include "scene/resources/style_box_line.h"
 #include "scene/resources/style_box_texture.h"
@@ -174,6 +175,27 @@ static bool _theme_settings_changed() {
 		}
 	}
 	return false;
+}
+
+void EditorThemeManager::set_inspector_styles(const Ref<EditorTheme> &in_theme, const Color &in_class_color, const Color &in_changed_color) {
+	for (const char *card : { "EditorInspectorCard", "EditorInspectorSubCard" }) {
+		in_theme->set_type_variation(card, "PanelContainer");
+		in_theme->set_stylebox(SCENE_NAME(panel), card, make_empty_stylebox(0, 0, 0, 0));
+	}
+	in_theme->set_type_variation("ObjectSelectorChip", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "ObjectSelectorChip", make_empty_stylebox(0, 0, 0, 0));
+	in_theme->set_color("icon_color", "ObjectSelectorChip", Color(1, 1, 1));
+	in_theme->set_stylebox("icon_chip", "EditorInspectorCategory", make_empty_stylebox(0, 0, 0, 0));
+	in_theme->set_stylebox("changed_pill", "EditorInspectorCategory", make_empty_stylebox(0, 0, 0, 0));
+	in_theme->set_color("class_color", "EditorInspectorCategory", in_class_color);
+	in_theme->set_color("changed_color", "EditorInspectorCategory", in_changed_color);
+
+	in_theme->set_type_variation("LayerChip", "Button");
+	in_theme->set_type_variation("EditorLayerNote", "Label");
+	in_theme->set_color("on_fill", "EditorLayerDisc", in_changed_color);
+	in_theme->set_color("on_text", "EditorLayerDisc", Color(0, 0, 0));
+	in_theme->set_color("off_fill", "EditorLayerDisc", Color(0.5, 0.5, 0.5, 0.25));
+	in_theme->set_color("off_text", "EditorLayerDisc", in_class_color);
 }
 
 void EditorThemeManager::_reset_dirty_flag() {

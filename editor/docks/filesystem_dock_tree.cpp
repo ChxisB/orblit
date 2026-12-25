@@ -5,10 +5,13 @@
 #include "core/io/file_access.h"
 #include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
+#include "editor/docks/filesystem_breadcrumbs.h"
 #include "editor/docks/filesystem_dock.h"
+#include "editor/docks/filesystem_foot.h"
 #include "editor/editor_string_names.h"
 #include "editor/inspector/editor_resource_preview.h"
 #include "editor/settings/editor_settings.h"
+#include "scene/ui/slider.h"
 
 namespace {
 
@@ -131,7 +134,13 @@ void FileSystemDock::_color_folder_item(TreeItem *in_item, const String &in_path
 
 void FileSystemDock::_describe_folder_item(TreeItem *in_item, EditorFileSystemDirectory *in_dir, DirAccess *in_access) {
 	const String path = in_dir->get_path();
-	in_item->set_text(0, in_dir->get_name().is_empty() ? String("res://") : in_dir->get_name());
+	if (in_dir->get_name().is_empty()) {
+		project_label = FileSystemBreadcrumbs::get_project_label();
+		in_item->set_text(0, project_label);
+	} else {
+		in_item->set_text(0, in_dir->get_name());
+	}
+	FileSystemTree::set_file_count(in_item, in_dir->get_file_count());
 	in_item->set_structured_text_bidi_override(0, TextSystem::STRUCTURED_TEXT_FILE);
 	in_item->set_icon(0, get_editor_theme_icon(CACHED_NAME("Folder")));
 	if (in_access->is_link(path)) {
@@ -266,7 +275,7 @@ FileSystemDock::FavoriteLook FileSystemDock::_get_favorite_look(const String &in
 
 	FavoriteLook look;
 	if (in_favorite == "res://") {
-		look.text = "/";
+		look.text = FileSystemBreadcrumbs::get_project_label();
 		look.icon = folder_icon;
 		look.color = default_color;
 	} else if (in_favorite.ends_with("/")) {
@@ -290,7 +299,7 @@ void FileSystemDock::_add_favorite_item(const String &in_favorite) {
 	item->set_icon(0, look.icon);
 	item->set_icon_modulate(0, look.color);
 	item->set_icon_max_width(0, get_theme_constant(CACHED_NAME("class_icon_size"), EditorStringName(Editor)));
-	item->set_tooltip_text(0, in_favorite);
+	item->set_tooltip_text(0, in_favorite == "res://" ? look.text : FileSystemBreadcrumbs::get_shown_path(in_favorite));
 	item->set_selectable(0, true);
 	item->set_metadata(0, in_favorite);
 	item->set_accept_children(false);
@@ -382,6 +391,8 @@ void FileSystemDock::_show_tree_only_mode(const Vector<String> &in_selected_path
 		tree_mc->set_theme_type_variation("NoBorderBottomPanel");
 	}
 	button_file_list_display_mode->hide();
+	thumbnail_size_slider->hide();
+	foot->hide();
 
 	_update_tree(get_uncollapsed_paths(), false, true, in_selected_paths);
 	file_list_vb->hide();
@@ -398,12 +409,12 @@ void FileSystemDock::_show_split_mode(const Vector<String> &in_selected_paths) {
 	tree->set_theme_type_variation("TreeSecondary");
 	tree->set_scroll_hint_mode(Tree::SCROLL_HINT_MODE_DISABLED);
 	tree_mc->set_theme_type_variation("");
-	files->set_theme_type_variation("ItemListSecondary");
 	files->set_scroll_hint_mode(ItemList::SCROLL_HINT_MODE_DISABLED);
 
 	toolbar2_hbc->hide();
 	button_file_list_display_mode->show();
 	file_list_vb->show();
+	foot->show();
 
 	if (old_display_mode != DISPLAY_MODE_TREE_ONLY) {
 		tree->ensure_cursor_is_visible();
@@ -442,7 +453,7 @@ void FileSystemDock::_navigate_to_path(const String &in_path, bool in_select_in_
 	}
 
 	current_path = target.path;
-	_set_current_path_line_edit_text(current_path);
+	_update_path_row();
 	_push_to_history();
 
 	String folder_key = target.path.get_base_dir();

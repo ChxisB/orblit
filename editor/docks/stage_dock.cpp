@@ -19,6 +19,7 @@
 #include "editor/settings/editor_feature_profile.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/widgets/editor_file_dialog.h"
+#include "scene/ui/label.h"
 #include "scene/ui/line_edit.h"
 #include "scene/ui/menu_button.h"
 #include "scene/ui/panel_container.h"
@@ -327,6 +328,12 @@ void StageDock::_local_tree_selected() {
 		remote_tree->hide();
 	}
 	_update_create_root_dialog_visibility();
+}
+
+void StageDock::_update_thing_count() {
+	thing_count->set_text(StageEditor::describe_rows(scene_tree->get_scene_tree()));
+	// A count of the edited stage has no place under the remote tree or the first pick of a root.
+	thing_count->set_visible(scene_tree->is_visible());
 }
 
 void StageDock::_update_create_root_dialog_visibility() {

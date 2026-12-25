@@ -33,7 +33,7 @@ EditorQuickOpenDialog::EditorQuickOpenDialog() {
 void EditorQuickOpenDialog::_build_search_box(Control *in_parent) {
 	MarginContainer *margins = heap_new(MarginContainer);
 	for (const char *side : { "margin_top", "margin_bottom" }) {
-		margins->add_theme_constant_override(side, 6);
+		margins->add_theme_constant_override(side, 8);
 	}
 	for (const char *side : { "margin_left", "margin_right" }) {
 		margins->add_theme_constant_override(side, 1);

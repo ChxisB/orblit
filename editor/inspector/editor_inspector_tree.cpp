@@ -8,6 +8,7 @@
 #include "editor/doc/editor_help.h"
 #include "editor/editor_node.h"
 #include "editor/inspector/editor_inspector.h"
+#include "editor/inspector/editor_plain_names.h"
 #include "editor/inspector/editor_properties.h"
 #include "editor/inspector/multi_entity_edit.h"
 #include "editor/inspector/property_array_logic.h"
@@ -16,6 +17,7 @@
 #include "scene/property_utils.h"
 #include "scene/resources/prefab.h"
 #include "scene/ui/line_edit.h"
+#include "scene/ui/panel_container.h"
 #include "scene/ui/separator.h"
 #include "systems/rendering/rendering_system.h"
 
@@ -142,6 +144,43 @@ void translate_group_title(const String &in_name, EditorPropertyNameProcessor::S
 	out_tooltip = localized ? in_name : translated;
 }
 
+// The plain words for a setting where there are some, or the engine's name.
+String get_property_label(const StringName &in_class, const String &in_property, const String &in_name, EditorPropertyNameProcessor::Style in_style) {
+	if (in_style != EditorPropertyNameProcessor::STYLE_RAW) {
+		const String plain = EditorPlainNames::get_property_name(in_class, in_property);
+		if (!plain.is_empty()) {
+			return plain;
+		}
+	}
+	return EditorPropertyNameProcessor::get_singleton()->process_name(in_name, in_style, in_property, in_class);
+}
+
+// A heading with plain words keeps the engine's name as its tooltip.
+void set_plain_heading(String &r_label, String &r_tooltip, const StringName &in_class, const String &in_group) {
+	const String plain = EditorPlainNames::get_group_name(in_class, in_group);
+	if (!plain.is_empty()) {
+		r_label = plain;
+		r_tooltip = in_group;
+	}
+}
+
+// The search also finds a setting by the plain words on screen.
+bool matches_shown_words(const String &in_filter, const StringName &in_class, const Vector<String> &in_groups, const String &in_label) {
+	for (const String &group_name : in_groups) {
+		if (in_filter.is_subsequence_ofn(EditorPlainNames::get_group_name(in_class, group_name))) {
+			return true;
+		}
+	}
+	return in_filter.is_subsequence_ofn(in_label);
+}
+
+// A layer setting says under its chips what picking a layer does.
+void set_layer_note(EditorProperty *in_editor, const StringName &in_class, const String &in_property) {
+	if (EditorPropertyLayers *layers = Object::cast_to<EditorPropertyLayers>(in_editor)) {
+		layers->set_note(EditorPlainNames::get_property_note(in_class, in_property));
+	}
+}
+
 } // namespace
 
 struct EditorInspector::TreeState {
@@ -158,10 +197,15 @@ struct EditorInspector::TreeState {
 	StringName doc_name;
 	GroupScope scope;
 
+	// Rows go into the card of the class they belong to.
+	VBoxContainer *card_rows = nullptr;
+	EditorInspectorCategory *card = nullptr;
 	VBoxContainer *category_vbox = nullptr;
 	HashMap<VBoxContainer *, HashMap<String, VBoxContainer *>> vbox_per_path;
 	HashMap<String, EditorInspectorArray *> arrays_per_prefix;
 	HashMap<String, HashMap<String, LocalVector<EditorProperty *>>> favorites_to_add;
+	// The class behind each favorite heading, for its plain words.
+	HashMap<String, StringName> favorite_heading_classes;
 	HashMap<String, EditorInspectorSection *> toggle_sections;
 };
 
@@ -224,6 +268,7 @@ bool EditorInspector::_resource_properties_matches(const Ref<Resource> &in_resou
 
 	// This is a lighter version of the update_tree() property listing.
 	GroupScope scope;
+	StringName declaring_class;
 	for (const PropertyInfo &p : properties) {
 		if (p.usage & PROPERTY_USAGE_SUBGROUP) {
 			scope.enter_subgroup(p);
@@ -234,6 +279,10 @@ bool EditorInspector::_resource_properties_matches(const Ref<Resource> &in_resou
 			continue;
 		}
 		if (p.usage & PROPERTY_USAGE_CATEGORY) {
+			// A custom category has no hint and does not change the class.
+			if (!p.hint_string.is_empty()) {
+				declaring_class = p.name;
+			}
 			scope.leave_all();
 			continue;
 		}
@@ -257,7 +306,8 @@ bool EditorInspector::_resource_properties_matches(const Ref<Resource> &in_resou
 		path = last_slash > -1 ? path.left(last_slash) : "";
 
 		const String property_path = (path.is_empty() ? "" : path + "/") + name_override;
-		if (_property_path_matches(property_path, in_filter, property_name_style)) {
+		const String label = get_property_label(declaring_class, p.name, name_override, property_name_style);
+		if (_property_path_matches(property_path, in_filter, property_name_style) || matches_shown_words(in_filter, declaring_class, { scope.group, scope.subgroup }, label)) {
 			return true;
 		}
 
@@ -291,6 +341,7 @@ void EditorInspector::update_tree() {
 
 	TreeState state;
 	state.object = object;
+	state.card_rows = main_vbox;
 	state.selected = property_selected;
 	state.focusable = _get_focusable_to_restore();
 
@@ -303,7 +354,7 @@ void EditorInspector::update_tree() {
 	state.filter = search_box ? search_box->get_text() : "";
 	// A filter unfolds everything.
 	const bool old_use_folding = use_folding;
-	if (!state.filter.is_empty()) {
+	if (!state.filter.is_empty() || show_only_changed) {
 		use_folding = false;
 	}
 
@@ -394,12 +445,13 @@ void EditorInspector::_tree_parse_begin(TreeState &io_state) {
 void EditorInspector::_tree_finish(TreeState &io_state) {
 	Object *object = io_state.object;
 	if (!hide_metadata && !object->call(CACHED_NAME("_hide_metadata_from_inspector"))) {
-		// A small gap separates the "Add Metadata" button from the content above it.
+		// A small gap separates the Note button from the content above it.
 		Control *spacer = heap_new(Control);
 		spacer->set_custom_minimum_size(Size2(0, 4) * EDSCALE);
 		main_vbox->add_child(spacer);
 
-		Button *add_metadata = heap_new(EditorInspectorActionButton(TTRC("Add Metadata"), CACHED_NAME("Add")));
+		Button *add_metadata = heap_new(EditorInspectorActionButton(TTRC("Note"), CACHED_NAME("Add")));
+		add_metadata->set_tooltip_text(TTRC("Add a metadata value to this object."));
 		add_metadata->connect(SCENE_NAME(pressed), member_callable(this, &EditorInspector::_show_add_meta_dialog));
 		main_vbox->add_child(add_metadata);
 		add_metadata->set_disabled(io_state.all_read_only);
@@ -420,16 +472,54 @@ void EditorInspector::_tree_visit(TreeState &io_state, List<PropertyInfo>::Eleme
 	} else if (p.usage & PROPERTY_USAGE_CATEGORY) {
 		_tree_enter_category(io_state, in_element);
 	} else if (!_is_property_skipped(p, io_state.filter)) {
-		_tree_add_property(io_state, p);
+		const GroupScope &scope = io_state.scope;
+		const bool in_subgroup = !scope.subgroup.is_empty();
+		// A switch covers settings up to the next header of its level or higher.
+		const uint32_t ends = PROPERTY_USAGE_CATEGORY | PROPERTY_USAGE_GROUP | (in_subgroup ? PROPERTY_USAGE_SUBGROUP : 0);
+		if (!_is_filtered_unchanged(io_state.object, p.name) || _is_needed_switch(io_state.object, in_element, in_subgroup ? scope.subgroup_base : scope.group_base, ends)) {
+			_tree_add_property(io_state, p);
+		}
 	}
 }
 
-bool EditorInspector::_is_category_empty(const List<PropertyInfo>::Element *in_category, const String &in_filter) const {
+// The Changed filter lists a setting only once it differs from its default.
+bool EditorInspector::_is_filtered_unchanged(Object *in_object, const StringName &in_property) const {
+	return show_only_changed && !EditorPropertyRevert::can_property_revert(in_object, in_property);
+}
+
+// A group's on/off switch is listed whenever a setting it covers is. The
+// group ends at the next header of a kind in the given flags.
+bool EditorInspector::_is_needed_switch(Object *in_object, const List<PropertyInfo>::Element *in_switch, const String &in_prefix, uint32_t in_ends) const {
+	if (in_switch->get().hint != PROPERTY_HINT_GROUP_ENABLE) {
+		return false;
+	}
+	for (const List<PropertyInfo>::Element *next = in_switch->next(); next; next = next->next()) {
+		const PropertyInfo &property = next->get();
+		if ((property.usage & in_ends) || !property.name.begins_with(in_prefix)) {
+			break;
+		}
+		if ((property.usage & PROPERTY_USAGE_EDITOR) && !_is_filtered_unchanged(in_object, property.name)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+void EditorInspector::set_show_only_changed(bool in_only_changed) {
+	if (show_only_changed == in_only_changed) {
+		return;
+	}
+	show_only_changed = in_only_changed;
+	update_tree();
+}
+
+bool EditorInspector::_is_category_empty(Object *in_object, const List<PropertyInfo>::Element *in_category, const String &in_filter) const {
 	const bool is_custom = in_category->get().hint_string.is_empty();
 	for (const List<PropertyInfo>::Element *next = in_category->next(); next; next = next->next()) {
 		const PropertyInfo &after = next->get();
 		const bool is_shown = !after.name.begins_with("metadata/_") && (after.usage & PROPERTY_USAGE_EDITOR) && (!in_filter.is_empty() || !restrict_to_basic || (after.usage & PROPERTY_USAGE_EDITOR_BASIC_SETTING));
-		if (is_shown) {
+		// The script sits outside the cards, so it fills none of them.
+		if (is_shown && !(show_only_changed && after.name == "script") && !_is_filtered_unchanged(in_object, after.name)) {
 			return false;
 		}
 		// A custom category counts as a second level one, so a normal category followed by a custom one stays.
@@ -438,14 +528,15 @@ bool EditorInspector::_is_category_empty(const List<PropertyInfo>::Element *in_c
 			return true;
 		}
 	}
-	return false;
+	// The Changed filter also drops a last category that lists nothing.
+	return show_only_changed;
 }
 
 String EditorInspector::_describe_class_category(TreeState &io_state, const PropertyInfo &in_info) {
 	io_state.doc_name = in_info.name;
 
 	// The script that owns the category can give the class another name for the docs.
-	if (!EditorNode::get_editor_data().is_type_recognized(in_info.name) && ResourceLoader::exists(in_info.hint_string, "Script")) {
+	if (ResourceLoader::exists(in_info.hint_string, "Script") && !EditorNode::get_editor_data().is_type_recognized(in_info.name)) {
 		const Ref<Script> script = ResourceLoader::load(in_info.hint_string, "Script");
 		if (script.is_valid()) {
 			io_state.doc_name = script->get_doc_class_name();
@@ -467,7 +558,7 @@ void EditorInspector::_tree_enter_category(TreeState &io_state, const List<Prope
 	io_state.vbox_per_path.clear();
 	io_state.arrays_per_prefix.clear();
 
-	if (_is_category_empty(in_element, io_state.filter)) {
+	if (_is_category_empty(io_state.object, in_element, io_state.filter)) {
 		return;
 	}
 
@@ -481,10 +572,14 @@ void EditorInspector::_tree_enter_category(TreeState &io_state, const List<Prope
 		return;
 	}
 
+	// Each class gets a card with the category as its head.
 	EditorInspectorCategory *category = heap_new(EditorInspectorCategory);
 	category->set_property_info(p);
 	category->set_color_level(category_color_level);
-	main_vbox->add_child(category);
+	io_state.card_rows = _add_card(main_vbox, category);
+	category->set_card(io_state.object, io_state.card_rows, use_folding);
+	cards.push_back(category);
+	io_state.card = category;
 	io_state.category_vbox = nullptr;
 
 	category->set_tooltip_text(tooltip);
@@ -494,7 +589,7 @@ void EditorInspector::_tree_enter_category(TreeState &io_state, const List<Prope
 
 	for (Ref<EditorInspectorPlugin> &plugin : io_state.plugins) {
 		plugin->parse_category(io_state.object, p.name);
-		_parse_added_editors(main_vbox, nullptr, plugin);
+		_parse_added_editors(io_state.card_rows, nullptr, plugin);
 	}
 }
 
@@ -510,8 +605,10 @@ bool EditorInspector::_is_property_hidden(const TreeState &in_state, const Prope
 
 void EditorInspector::_tree_add_property(TreeState &io_state, const PropertyInfo &in_info) {
 	if (in_info.name == "script") {
-		// The script gets a category of its own.
+		// The script gets a box of its own, outside the cards.
 		io_state.category_vbox = nullptr;
+		io_state.card_rows = main_vbox;
+		io_state.card = nullptr;
 	}
 	if (_is_property_hidden(io_state, in_info)) {
 		return;
@@ -572,7 +669,7 @@ void EditorInspector::_tree_resolve_names(TreeState &io_state, TreeProperty &io_
 
 	// Metadata entries are looked up by their text, so the real key is shown.
 	const EditorPropertyNameProcessor::Style style = path.begins_with("metadata/") ? EditorPropertyNameProcessor::STYLE_RAW : script_safe_style(p, property_name_style);
-	io_prop.label = EditorPropertyNameProcessor::get_singleton()->process_name(name_override, style, p.name, io_state.doc_name) + feature_tag;
+	io_prop.label = get_property_label(io_state.doc_name, p.name, name_override, style) + feature_tag;
 	io_prop.name_override = name_override;
 
 	// What is left in the path are the folders.
@@ -587,7 +684,7 @@ bool EditorInspector::_tree_passes_filter(const TreeState &in_state, TreePropert
 
 	const PropertyInfo &p = *io_prop.info;
 	const String property_path = property_prefix + (io_prop.path.is_empty() ? "" : io_prop.path + "/") + io_prop.name_override;
-	if (_property_path_matches(property_path, in_state.filter, property_name_style)) {
+	if (_property_path_matches(property_path, in_state.filter, property_name_style) || matches_shown_words(in_state.filter, in_state.doc_name, { in_state.scope.group, in_state.scope.subgroup }, io_prop.label)) {
 		return true;
 	}
 
@@ -609,7 +706,7 @@ bool EditorInspector::_tree_resolve_vbox(TreeState &io_state, TreeProperty &io_p
 		io_state.category_vbox = heap_new(VBoxContainer);
 		io_state.category_vbox->set_theme_type_variation(CACHED_NAME("EditorPropertyContainer"));
 		io_state.category_vbox->hide();
-		main_vbox->add_child(io_state.category_vbox);
+		io_state.card_rows->add_child(io_state.category_vbox);
 	}
 
 	VBoxContainer *root_vbox = io_state.category_vbox;
@@ -669,6 +766,9 @@ EditorInspectorSection *EditorInspector::_tree_make_section(TreeState &io_state,
 	String tooltip;
 	if (is_group_title) {
 		translate_group_title(component, style, label, tooltip);
+		if (style != EditorPropertyNameProcessor::STYLE_RAW) {
+			set_plain_heading(label, tooltip, io_state.doc_name, component);
+		}
 	} else {
 		label = EditorPropertyNameProcessor::get_singleton()->process_name(component, style, p.name, io_state.doc_name);
 		tooltip = EditorPropertyNameProcessor::get_singleton()->process_name(component, EditorPropertyNameProcessor::get_tooltip_style(style), p.name, io_state.doc_name);
@@ -927,6 +1027,7 @@ void EditorInspector::_tree_add_editors(TreeState &io_state, const TreeProperty 
 			// This is set before the control gets the ENTER_TREE notification.
 			ep->object = io_state.object;
 			_populate_property_map(ep, p, added, added.properties, in_prop.label);
+			set_layer_note(ep, io_state.doc_name, p.name);
 
 			bool disable_favorite = io_state.disable_favorite;
 			bool deletable = deletable_properties;
@@ -943,6 +1044,9 @@ void EditorInspector::_tree_add_editors(TreeState &io_state, const TreeProperty 
 			in_prop.vbox->add_child(added.property_editor);
 			if (ep) {
 				_search_and_connect_sections(ep, in_prop.vbox->get_parent());
+			}
+			if (ep && io_state.card) {
+				io_state.card->count_property(ep);
 			}
 		}
 		if (ep == nullptr) {
@@ -969,6 +1073,8 @@ void EditorInspector::_tree_add_favorite(TreeState &io_state, const TreeProperty
 
 	in_editor->favorited = true;
 	io_state.favorites_to_add[scope.group][scope.subgroup].push_back(in_editor);
+	io_state.favorite_heading_classes[scope.group] = io_state.doc_name;
+	io_state.favorite_heading_classes[scope.subgroup] = io_state.doc_name;
 	if (scope.group_toggle) {
 		io_state.toggle_sections[scope.group] = scope.group_toggle;
 	}
@@ -983,6 +1089,7 @@ void EditorInspector::_tree_add_favorite(TreeState &io_state, const TreeProperty
 	}
 	copy->object = io_state.object;
 	_populate_property_map(copy, p, in_added, in_added.properties, in_prop.label);
+	set_layer_note(copy, io_state.doc_name, p.name);
 	_apply_property_editor_flags(copy, in_prop.sub_inspector_filter, io_state.disable_favorite, in_prop.read_only, io_state.all_read_only, in_prop.checkable, in_prop.checked, io_state.draw_warning, deletable_properties);
 	copy->favorited = true;
 
@@ -990,18 +1097,25 @@ void EditorInspector::_tree_add_favorite(TreeState &io_state, const TreeProperty
 	_connect_property_editor_signals(copy, p.usage & PROPERTY_USAGE_UPDATE_ALL_IF_MODIFIED);
 	_apply_property_editor_doc(copy, p, in_prop.doc_tooltip, in_prop.doc_path);
 	_search_and_connect_sections(copy, in_prop.vbox->get_parent());
+	if (io_state.card) {
+		io_state.card->count_property(copy);
+	}
 	_update_property_editor(copy);
 }
 
 EditorInspectorSection *EditorInspector::_tree_make_favorite_section(const TreeState &in_state, VBoxContainer *in_parent, const String &in_name, const String &in_toggle_key) {
-	// The section shows the name as it is. The tooltip has the translated name, unless the names are localized already.
+	// Without plain words the section shows the name as it is. The tooltip has the translated name, unless the names are localized already.
 	const bool localized = property_name_style == EditorPropertyNameProcessor::STYLE_LOCALIZED;
-	const String tooltip = localized ? in_name : EditorPropertyNameProcessor::get_singleton()->translate_group_name(in_name);
+	String label = in_name;
+	String tooltip = localized ? in_name : EditorPropertyNameProcessor::get_singleton()->translate_group_name(in_name);
+	if (property_name_style != EditorPropertyNameProcessor::STYLE_RAW) {
+		set_plain_heading(label, tooltip, in_state.favorite_heading_classes[in_name], in_name);
+	}
 
 	EditorInspectorSection *section = heap_new(EditorInspectorSection);
 	get_root_inspector()->get_v_scroll_bar()->connect(SCENE_NAME(value_changed), member_callable(section, &EditorInspectorSection::reset_timer).unbind(1));
 	in_parent->add_child(section);
-	section->setup("", in_name, in_state.object, in_state.section_color, false);
+	section->setup("", label, in_state.object, in_state.section_color, false);
 	section->set_tooltip_text(tooltip);
 
 	// A favorite of a group that has a checkbox gets the checkbox as well.
@@ -1064,9 +1178,8 @@ void EditorInspector::_tree_add_favorites(TreeState &io_state) {
 		}
 	}
 
-	// A separator divides the properties when there is no category above them.
-	const EditorInspectorCategory *first_category = main_vbox->get_child_count() > 0 ? Object::cast_to<EditorInspectorCategory>(main_vbox->get_child(0)) : nullptr;
-	favorites_separator->set_visible(main_vbox->get_child_count() > 0 && first_category == nullptr);
+	// A separator divides the properties when there is no card above them.
+	favorites_separator->set_visible(main_vbox->get_child_count() > 0 && !Object::cast_to<PanelContainer>(main_vbox->get_child(0)));
 
 	// Sections that stayed empty are removed, starting from the last.
 	for (List<EditorInspectorSection *>::Element *item = sections.back(); item;) {

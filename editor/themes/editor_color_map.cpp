@@ -191,6 +191,8 @@ const char *const UNCONVERTED_ICONS[] = {
 	"GuiCloseCustomizable",
 	"GuiGraphNodePort",
 	"GuiResizer",
+	"GuiSliderKnob",
+	"GuiSliderKnobHl",
 	"GuiMiniCheckerboard",
 	"PickerCursorBg",
 	"CenterView",

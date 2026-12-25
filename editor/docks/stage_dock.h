@@ -8,6 +8,7 @@
 #include "editor/script/script_create_dialog.h"
 #include "scene/resources/animation.h"
 
+class Label;
 class MenuButton;
 class CheckBox;
 class PanelContainer;
@@ -153,6 +154,7 @@ class StageDock : public EditorDock {
 	Button *button_extend_script = nullptr;
 	Button *button_detach_script = nullptr;
 	Button *button_add = nullptr;
+	Label *thing_count = nullptr;
 	Button *button_instance = nullptr;
 	Button *button_clipboard = nullptr;
 
@@ -428,6 +430,7 @@ class StageDock : public EditorDock {
 	void _build_tree_switch(VBoxContainer *in_column);
 	Button *_make_switch_button(HBoxContainer *in_row, const String &in_text, const Callable &in_pressed);
 	void _build_tree_page(VBoxContainer *in_column);
+	void _build_thing_count(VBoxContainer *in_column);
 	void _build_dialogs();
 	void _build_delete_dialog();
 	ConfirmationDialog *_make_fixed_confirm(const Callable &in_confirmed);
@@ -443,6 +446,7 @@ class StageDock : public EditorDock {
 	void _local_tree_selected();
 	void _update_create_root_dialog(bool in_initializing = false);
 	void _update_create_root_dialog_visibility();
+	void _update_thing_count();
 	void _favorite_root_selected(const String &in_class);
 	bool _fill_favorite_buttons();
 	void _feature_profile_changed();

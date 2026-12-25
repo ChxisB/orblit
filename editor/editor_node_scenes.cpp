@@ -172,7 +172,7 @@ void EditorNode::_set_current_scene_nocheck(int in_idx_arg, bool in_ignore_state
 	changing_scene = false;
 
 	if (GET_EDITOR_SETTING("interface/scene_tabs/auto_select_current_scene_file")) {
-		FileSystemDock::get_singleton()->navigate_to_path(scene_path);
+		FileSystemDock::get_singleton()->select_path(scene_path);
 	}
 }
 
@@ -378,12 +378,13 @@ Error EditorNode::open_scene(const String &in_scene_arg, bool in_ignore_broken_d
 	const bool ignore_state = !editor_data.get_edited_scene_root();
 	const int scene_count = editor_data.get_edited_scene_count();
 	RETURN_IF_ERROR(load_scene(in_scene_arg, in_ignore_broken_deps, in_set_inherited, in_force_open_imported));
-	// An automatically imported scene waits for its dialog, and no tab was added.
-	if (editor_data.get_edited_scene_count() == scene_count) {
+	const bool added_tab = editor_data.get_edited_scene_count() > scene_count;
+	// A load adds a tab or fills the empty one. An imported scene does neither until its dialog is answered.
+	if (!added_tab && !(ignore_state && editor_data.get_edited_scene_root())) {
 		return OK;
 	}
 
-	const int new_index = editor_data.get_edited_scene_count() - 1;
+	const int new_index = added_tab ? editor_data.get_edited_scene_count() - 1 : editor_data.get_edited_scene();
 	Entity *new_scene = editor_data.get_edited_scene_root(new_index);
 	RETURN_VALUE_IF_NULL(new_scene, ERR_BUG);
 

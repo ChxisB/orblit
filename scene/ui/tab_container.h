@@ -67,6 +67,7 @@ private:
 		Color font_disabled_color;
 		Color icon_disabled_color;
 		Ref<StyleBox> tab_focus_style;
+		Ref<StyleBox> tab_group_style;
 
 		// Spacing inside and between tabs.
 		int icon_separation = 0;

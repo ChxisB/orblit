@@ -559,9 +559,10 @@ class ColorPickerButton : public Button {
 	void _update_picker();
 	void _place_popup(const Size2 &in_minimum_size);
 	void _focus_picker();
-	void _draw_color();
 
 protected:
+	// Draws the colour over the button. A subclass can show it another way.
+	virtual void _draw_color();
 	void _notification(int);
 	static void register_members();
 	virtual void gui_input(const Ref<InputEvent> &in_event) override;

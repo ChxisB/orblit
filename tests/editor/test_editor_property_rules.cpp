@@ -68,36 +68,6 @@ TEST_CASE("[Editor][PropertyRules] Clicking a layer cell flips it or replaces th
 	CHECK(toggle_layer_cell(0, 31, true) == 0x80000000u);
 }
 
-TEST_CASE("[Editor][PropertyRules] The layers grid folds into rows only when it is expanded") {
-	const Size2 size(200, 40);
-
-	SUBCASE("a folded grid stops at the first row of blocks") {
-		const LayersGridLayout layout = layout_layers_grid(size, 4, 32, false);
-		CHECK(layout.cells.size() == 16);
-		CHECK(layout.laid_out == 16);
-		CHECK(layout.expansion_rows == 1);
-		CHECK(layout.cells[0] == Rect2(4, 3, 16, 16));
-		CHECK(layout.cells[8] == Rect2(75, 3, 16, 16));
-		CHECK(layout.arrow_position == Point2(142, 36));
-	}
-
-	SUBCASE("an expanded grid starts a new row of blocks") {
-		const LayersGridLayout layout = layout_layers_grid(size, 4, 32, true);
-		CHECK(layout.cells.size() == 32);
-		CHECK(layout.laid_out == 32);
-		CHECK(layout.expansion_rows == 1);
-		CHECK(layout.cells[16] == Rect2(4, 40, 16, 16));
-		CHECK(layout.arrow_position == Point2(142, 36));
-	}
-
-	SUBCASE("a grid that fits has no expansion and the arrow follows the last cell") {
-		const LayersGridLayout layout = layout_layers_grid(size, 4, 8, false);
-		CHECK(layout.cells.size() == 8);
-		CHECK(layout.expansion_rows == 0);
-		CHECK(layout.arrow_position == Point2(71, 36));
-	}
-}
-
 TEST_CASE("[Editor][PropertyRules] Dragging an easing exponent moves it on a log scale") {
 	CHECK(drag_easing_exponent(1, 0, false) == doctest::Approx(1));
 	CHECK(drag_easing_exponent(2, 20, false) == doctest::Approx(4));

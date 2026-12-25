@@ -311,13 +311,30 @@ void EditorNodeBuilder::create_header_widgets() {
 	node.project_run_bar->connect("play_pressed", member_callable(&node, &EditorNode::_project_run_started));
 	node.project_run_bar->connect("stop_pressed", member_callable(&node, &EditorNode::_project_run_stopped));
 
-	// The chat panel is built with the docks below, and it listens to this button.
-	Button *assistant = make_child(node.right_menu_hb, heap_new(Button));
-	node.assistant_button = assistant;
-	assistant->set_theme_type_variation("HeaderAssistantButton");
-	assistant->set_custom_minimum_size(Size2(EDSCALE_RND(ASSISTANT_SIZE), EDSCALE_RND(ASSISTANT_SIZE)));
-	assistant->set_toggle_mode(true);
-	assistant->set_shortcut(ED_SHORTCUT_AND_COMMAND("editor/toggle_chat", TTRC("Toggle Chat")));
-	assistant->set_accessibility_name(TTRC("Chat"));
-	assistant->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
+	create_panel_buttons();
+}
+
+// The side panels are built with the docks below, and each listens to its button.
+Button *EditorNodeBuilder::make_panel_button(const Ref<Shortcut> &in_shortcut, const String &in_name) {
+	Button *button = make_child(node.right_menu_hb, heap_new(Button));
+	button->set_theme_type_variation("HeaderPanelButton");
+	button->set_custom_minimum_size(Size2(EDSCALE_RND(PANEL_BUTTON_SIZE), EDSCALE_RND(PANEL_BUTTON_SIZE)));
+	button->set_toggle_mode(true);
+	button->set_shortcut(in_shortcut);
+	button->set_tooltip_text(in_name);
+	button->set_accessibility_name(in_name);
+	button->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
+	return button;
+}
+
+void EditorNodeBuilder::create_panel_buttons() {
+	node.todo_button = make_panel_button(ED_SHORTCUT_AND_COMMAND("bottom_panels/toggle_todo_bottom_panel", TTRC("Toggle Todo")), TTRC("Todo"));
+	node.assistant_button = make_panel_button(ED_SHORTCUT_AND_COMMAND("editor/toggle_chat", TTRC("Toggle Chat")), TTRC("Chat"));
+
+	// The window has room for one side panel, so their buttons unpress each other.
+	Ref<ButtonGroup> side_panels;
+	side_panels.instantiate();
+	side_panels->set_allow_unpress(true);
+	node.todo_button->set_button_group(side_panels);
+	node.assistant_button->set_button_group(side_panels);
 }

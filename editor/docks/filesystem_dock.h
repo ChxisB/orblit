@@ -36,9 +36,20 @@ class Timer;
 class DirectoryCreateDialog;
 class EditorResourceTooltipPlugin;
 class VBoxContainer;
+class FileSystemBreadcrumbs;
+class FileSystemFoot;
 
 class FileSystemTree : public Tree {
-	virtual Control *make_custom_tooltip(const String &in_text) const;
+	virtual Control *make_custom_tooltip(const String &in_text) const override;
+
+protected:
+	virtual int _get_row_tail_width(const TreeItem *in_item) const override;
+	virtual void _draw_row_tail(const TreeItem *in_item, const RID &in_canvas_item, const Rect2 &in_row) const override;
+
+public:
+	static void set_file_count(TreeItem *in_item, int in_count);
+	// Empty when the folder holds no files of its own.
+	[[nodiscard]] static String get_count_text(const TreeItem *in_item);
 };
 
 class FileSystemList : public ItemList {
@@ -53,9 +64,12 @@ class FileSystemList : public ItemList {
 	void _line_editor_submit(const String &in_text);
 	void _text_editor_popup_modal_close();
 	Rect2 _get_edit_popup_rect(int in_item);
+	void _draw_name_pill(const ItemTile &in_tile);
 
 protected:
 	static void register_members();
+	virtual void _draw_tile_backdrop(const ItemTile &in_tile) override;
+	virtual void _draw_tile_badge(const ItemTile &in_tile, const Ref<Texture2D> &in_tag, const Rect2 &in_default) override;
 
 public:
 	bool edit_selected();
@@ -162,8 +176,10 @@ private:
 	// The toolbars.
 	HBoxContainer *toolbar_hbc = nullptr;
 	HBoxContainer *toolbar2_hbc = nullptr;
-	HBoxContainer *bottom_toolbar_hbc = nullptr;
-	LineEdit *current_path_line_edit = nullptr;
+	Button *button_new = nullptr;
+	FileSystemBreadcrumbs *breadcrumbs = nullptr;
+	FileSystemFoot *foot = nullptr;
+	String project_label;
 	Button *button_hist_prev = nullptr;
 	Button *button_hist_next = nullptr;
 	Button *button_toggle_display_mode = nullptr;
@@ -460,7 +476,7 @@ private:
 
 	void _folder_color_index_pressed(int in_index, PopupMenu *in_menu);
 	void _file_and_folders_fill_popup(PopupMenu *in_popup, const Vector<String> &in_paths, bool in_display_path_dependent_options = true, bool in_show_expand_options = true);
-	void _add_create_options(PopupMenu *in_popup, const String &in_base_folder);
+	void _add_create_options(PopupMenu *in_popup, const String &in_base_folder, const String &in_plugin_folder = "res://");
 	void _add_icon_item(PopupMenu *in_popup, const char *in_icon, const String &in_text, int in_id);
 	void _add_shortcut_item(PopupMenu *in_popup, const char *in_icon, const char *in_shortcut, int in_id);
 	void _add_open_items(PopupMenu *in_popup, const Vector<String> &in_files, bool in_all_scenes);
@@ -483,7 +499,10 @@ private:
 
 	void _search(EditorFileSystemDirectory *in_path, List<FileInfo> *matches, int in_max_items);
 
-	void _set_current_path_line_edit_text(const String &in_path);
+	void _update_path_row();
+	void _update_foot();
+	void _place_breadcrumbs();
+	void _open_new_menu();
 
 	Variant get_drag_data_fw(const Point2 &in_point, Control *in_from);
 	bool can_drop_data_fw(const Point2 &in_point, const Variant &in_data_arg, Control *in_from) const;
@@ -574,6 +593,8 @@ public:
 	String get_current_directory() const;
 	String get_folder_path_at_mouse_position() const;
 
+	// Selects a path without bringing the dock to the front.
+	void select_path(const String &in_path);
 	void navigate_to_path(const String &in_path);
 	void focus_on_path();
 	void focus_on_filter();

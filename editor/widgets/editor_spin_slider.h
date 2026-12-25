@@ -58,6 +58,7 @@ private:
 	} theme_cache;
 
 	String label;
+	bool label_chip = false;
 	String suffix;
 	ControlState control_state = CONTROL_STATE_DEFAULT;
 	bool flat = false;
@@ -118,6 +119,7 @@ private:
 	void _grabber_mouse_exited();
 
 	void _ensure_value_input();
+	int _get_label_width() const;
 	void _focus_entered(bool in_hide_focus = false);
 	void _open_on_focus_step();
 	void _update_value_input_stylebox();
@@ -155,6 +157,10 @@ public:
 	String get_text_value() const;
 	void set_label(const String &in_label);
 	String get_label() const;
+
+	// Draws the label as a capital on a disc of its own colour.
+	void set_label_chip(bool in_label_chip);
+	bool has_label_chip() const;
 
 	void set_suffix(const String &in_suffix);
 	String get_suffix() const;

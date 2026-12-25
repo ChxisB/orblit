@@ -223,11 +223,14 @@ Ref<Texture2D> EditorInspectorSection::_get_arrow() {
 	return is_layout_rtl() ? theme_cache.arrow_collapsed_mirrored : theme_cache.arrow_collapsed;
 }
 
-Ref<Texture2D> EditorInspectorSection::_get_checkbox() {
+Ref<Texture2D> EditorInspectorSection::_get_switch() const {
 	if (!checkable) {
 		return Ref<Texture2D>();
 	}
-	return checked ? theme_cache.icon_gui_checked : theme_cache.icon_gui_unchecked;
+	if (is_layout_rtl()) {
+		return checked ? theme_cache.switch_on_mirrored : theme_cache.switch_off_mirrored;
+	}
+	return checked ? theme_cache.switch_on : theme_cache.switch_off;
 }
 
 int EditorInspectorSection::_get_header_height() {
@@ -235,6 +238,10 @@ int EditorInspectorSection::_get_header_height() {
 	const Ref<Texture2D> arrow = _get_arrow();
 	if (arrow.is_valid()) {
 		height = MAX(height, arrow->get_height());
+	}
+	const Ref<Texture2D> toggle = _get_switch();
+	if (toggle.is_valid()) {
+		height = MAX(height, toggle->get_height());
 	}
 	return height + theme_cache.vertical_separation;
 }
@@ -291,7 +298,7 @@ void EditorInspectorSection::_draw_section() {
 	_draw_header_background(layout);
 	_draw_header_arrow(layout);
 	_draw_header_icon(keying ? theme_cache.icon_gui_animation_key : Ref<Texture2D>(), keying_hover, keying_rect, layout);
-	_draw_header_checkbox(layout);
+	_draw_header_switch(layout);
 	_draw_header_icon(can_revert ? theme_cache.icon_gui_revert : Ref<Texture2D>(), revert_hover, revert_rect, layout);
 
 	const int title_room = _draw_change_count(layout, get_size().width - (layout.start + layout.end));
@@ -344,44 +351,18 @@ void EditorInspectorSection::_draw_header_icon(const Ref<Texture2D> &in_icon, bo
 	io_layout.end += out_rect.size.width + theme_cache.horizontal_separation;
 }
 
-void EditorInspectorSection::_draw_header_checkbox(HeaderLayout &io_layout) {
-	const Ref<Texture2D> box = _get_checkbox();
-	if (box.is_null()) {
+void EditorInspectorSection::_draw_header_switch(HeaderLayout &io_layout) {
+	const Ref<Texture2D> toggle = _get_switch();
+	if (toggle.is_null()) {
 		check_rect = Rect2();
 		return;
 	}
 
-	const Ref<Font> &small_font = theme_cache.light_font;
-	const int small_size = theme_cache.light_font_size;
-	const String caption = TTR("On");
-	const Size2 caption_size = small_font->get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1.0f, small_size);
-	const float gap = 2 * EDSCALE;
-
-	Point2 box_at;
-	Point2 caption_at;
-	if (io_layout.rtl) {
-		caption_at.x = io_layout.end;
-		box_at.x = io_layout.end + caption_size.width + gap;
-	} else {
-		caption_at.x = get_size().width - (io_layout.end + caption_size.width);
-		box_at.x = caption_at.x - box->get_width() - gap;
-	}
-	box_at.y = (io_layout.height - box->get_height()) / 2;
-	caption_at.y = small_font->get_ascent(small_size) + (io_layout.height - small_font->get_height(small_size)) / 2;
-	check_rect = Rect2(box_at.x, 0, box->get_width() + caption_size.width + gap, io_layout.height);
-
-	Color caption_color = theme_cache.font_color;
-	Color box_tint(1, 1, 1);
-	if (check_hover) {
-		box_tint = HOVER_TINT;
-		caption_color = checked ? theme_cache.font_hover_pressed_color : theme_cache.font_hover_color;
-	} else if (checked) {
-		caption_color = theme_cache.font_pressed_color;
-	}
-
-	draw_texture(box, box_at, box_tint);
-	draw_string(small_font, caption_at, caption, HORIZONTAL_ALIGNMENT_LEFT, -1.0f, small_size, caption_color, TextSystem::JUSTIFICATION_NONE);
-	io_layout.end += caption_size.width + box->get_width() + 6 * EDSCALE;
+	const real_t x = io_layout.rtl ? io_layout.end : get_size().width - io_layout.end - toggle->get_width();
+	check_rect = Rect2(x, 0, toggle->get_width(), io_layout.height);
+	const Color tint = check_hover ? HOVER_TINT : Color(1, 1, 1);
+	draw_texture(toggle, Point2(x, (io_layout.height - toggle->get_height()) / 2).round(), tint);
+	io_layout.end += toggle->get_width() + 6 * EDSCALE;
 }
 
 int EditorInspectorSection::_draw_change_count(HeaderLayout &io_layout, int in_available) {

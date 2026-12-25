@@ -90,51 +90,6 @@ uint32_t toggle_layer_cell(uint32_t in_mask, uint32_t in_cell, bool in_replace) 
 	return in_mask == bit ? ~in_mask : bit;
 }
 
-LayersGridLayout layout_layers_grid(const Size2 &in_size, int in_group_size, uint32_t in_count, bool in_expanded) {
-	LayersGridLayout layout;
-	const int cell = int((in_size.height * 80 / 100) / 2);
-	const int top = int((in_size.height - (cell * 2 + 1)) / 2);
-	const int block_height = 2 * (cell + 1) + 3;
-
-	const auto remember_arrow = [&layout]() {
-		if (!layout.cells.is_empty() && layout.expansion_rows == 0) {
-			layout.arrow_position = layout.cells[layout.cells.size() - 1].get_end();
-		}
-	};
-
-	Point2 origin(4, top);
-	while (true) {
-		Point2 at = origin;
-		for (int row = 0; row < 2; row++) {
-			for (int column = 0; column < in_group_size; column++) {
-				layout.cells.push_back(Rect2(at, Size2(cell, cell)));
-				at.x += cell + 1;
-				layout.laid_out++;
-			}
-			at.x = origin.x;
-			at.y += cell + 1;
-		}
-
-		if (layout.laid_out >= in_count) {
-			remember_arrow();
-			break;
-		}
-
-		const int block_width = in_group_size * (cell + 1);
-		origin.x += block_width + 3;
-		if (origin.x + block_width + 12 > in_size.width) {
-			remember_arrow();
-			layout.expansion_rows++;
-			if (!in_expanded) {
-				break;
-			}
-			origin.x = 4;
-			origin.y += block_height;
-		}
-	}
-	return layout;
-}
-
 float drag_easing_exponent(float in_exponent, float in_delta_x, bool in_flip) {
 	const float delta = in_flip ? -in_delta_x : in_delta_x;
 	const bool negative = in_exponent < 0;

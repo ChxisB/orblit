@@ -300,7 +300,7 @@ void FileSystemDock::_file_and_folders_fill_popup(PopupMenu *in_popup, const Vec
 	}
 }
 
-void FileSystemDock::_add_create_options(PopupMenu *in_popup, const String &in_base_folder) {
+void FileSystemDock::_add_create_options(PopupMenu *in_popup, const String &in_base_folder, const String &in_plugin_folder) {
 	struct CreateOption {
 		const char *icon;
 		const char *label_with_prefix;
@@ -323,7 +323,7 @@ void FileSystemDock::_add_create_options(PopupMenu *in_popup, const String &in_b
 
 	EditorContextMenuPluginManager *plugins = EditorContextMenuPluginManager::get_singleton();
 	if (plugins->has_plugins_for_slot(EditorContextMenuPlugin::CONTEXT_SLOT_FILESYSTEM_CREATE)) {
-		const String base_directory = prefix_new ? "res://" : in_base_folder;
+		const String base_directory = prefix_new ? in_plugin_folder : in_base_folder;
 		plugins->add_options_from_plugins(in_popup, EditorContextMenuPlugin::CONTEXT_SLOT_FILESYSTEM_CREATE, FileSystemDock::_get_context_data_for_create(base_directory, prefix_new), CREATE_PLUGIN_ID_OFFSET);
 	}
 }

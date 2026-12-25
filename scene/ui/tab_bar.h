@@ -203,6 +203,7 @@ private:
 		Ref<StyleBox> tab_selected_style;
 		Ref<StyleBox> tab_disabled_style;
 		Ref<StyleBox> tab_focus_style;
+		Ref<StyleBox> tab_group_style;
 
 		Ref<Texture2D> increment_icon;
 		Ref<Texture2D> increment_hl_icon;
@@ -283,6 +284,7 @@ private:
 	void _draw_tab(int in_tab, float in_x, bool in_focused);
 	void _draw_scroll_arrow(const Ref<Texture2D> &in_texture, float in_x, bool in_enabled);
 	void _draw_scroll_buttons();
+	Rect2 _get_drawn_tabs_rect() const;
 	void _draw_tabs();
 
 	// Pointer, touch and keyboard input, in tab_bar_input.cpp.

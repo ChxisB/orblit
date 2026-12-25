@@ -92,8 +92,8 @@ static void add_quick_open_folder_highlights(HighlightedLabel &out_label, const 
 }
 
 QuickOpenResultListItem::QuickOpenResultListItem() {
-	add_theme_constant_override("margin_left", 6 * EDSCALE);
-	add_theme_constant_override("margin_right", 6 * EDSCALE);
+	add_theme_constant_override("margin_left", 8 * EDSCALE);
+	add_theme_constant_override("margin_right", 8 * EDSCALE);
 	set_h_size_flags(Control::SIZE_EXPAND_FILL);
 
 	HBoxContainer *row = heap_new(HBoxContainer);
@@ -107,7 +107,7 @@ QuickOpenResultListItem::QuickOpenResultListItem() {
 
 	// The name sits over its folder, pulled close so both fit beside the thumbnail.
 	VBoxContainer *lines = heap_new(VBoxContainer);
-	lines->add_theme_constant_override(CACHED_NAME("separation"), -7 * EDSCALE);
+	lines->add_theme_constant_override(CACHED_NAME("separation"), -8 * EDSCALE);
 	lines->set_v_size_flags(Control::SIZE_FILL);
 	lines->set_h_size_flags(Control::SIZE_EXPAND_FILL);
 	row->add_child(lines);
@@ -150,7 +150,7 @@ void QuickOpenResultListItem::_notification(int in_what) {
 }
 
 QuickOpenResultGridItem::QuickOpenResultGridItem() {
-	add_theme_constant_override("margin_top", 6 * EDSCALE);
+	add_theme_constant_override("margin_top", 8 * EDSCALE);
 	add_theme_constant_override("margin_left", 2 * EDSCALE);
 	add_theme_constant_override("margin_right", 2 * EDSCALE);
 	set_custom_minimum_size(Size2i(120 * EDSCALE, 0));

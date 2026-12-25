@@ -63,7 +63,7 @@ void Entity3DEditor::_build_textures_popup() {
 
 	VBoxContainer *content = heap_new(VBoxContainer);
 	content->set_custom_minimum_size(Size2(200 * EDSCALE, 0));
-	content->add_theme_constant_override("separation", 10);
+	content->add_theme_constant_override("separation", 8);
 	textures_popup->add_child(content);
 
 	HBoxContainer *preset_row = heap_new(HBoxContainer);

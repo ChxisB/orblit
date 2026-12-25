@@ -11,16 +11,15 @@
 void StageEditor::_update_filter(bool in_scroll_to_selected) {
 	filter_term_warning.clear();
 	TreeItem *root = tree->get_root();
-	if (!root) {
-		return;
+	if (root) {
+		TreeItem *last_selected = nullptr;
+		_filter_item(root, in_scroll_to_selected, last_selected);
+		if (in_scroll_to_selected && last_selected) {
+			// The first match scrolls into view from its own row. The last one then frames them all.
+			member_callable(this, &StageEditor::_tree_scroll_to_item).call_deferred(last_selected->get_instance_id(), false);
+		}
 	}
-
-	TreeItem *last_selected = nullptr;
-	_filter_item(root, in_scroll_to_selected, last_selected);
-	if (in_scroll_to_selected && last_selected) {
-		// The first match scrolls into view from its own row. The last one then frames them all.
-		member_callable(this, &StageEditor::_tree_scroll_to_item).call_deferred(last_selected->get_instance_id(), false);
-	}
+	emit_signal(CACHED_NAME("rows_changed"));
 }
 
 // Answers whether the row stays visible where it is, which keeps its parent.

@@ -540,6 +540,9 @@
 		<theme_item name="guide_color" data_type="color" type="Color" default="Color(0.7, 0.7, 0.7, 0.25)">
 			[Color] of the guideline.
 		</theme_item>
+		<theme_item name="icon_chip_selected_modulate" data_type="color" type="Color" default="Color(1, 1, 1, 1)">
+			The color a selected cell's icon is multiplied by, so that it reads against [theme_item icon_chip_selected].
+		</theme_item>
 		<theme_item name="parent_hl_line_color" data_type="color" type="Color" default="Color(0.27, 0.27, 0.27, 1)">
 			The [Color] of the relationship lines between the selected [TreeItem] and its parents.
 		</theme_item>
@@ -729,6 +732,12 @@
 		</theme_item>
 		<theme_item name="hovered_selected_focus" data_type="style" type="StyleBox">
 			[StyleBox] for the hovered and selected items, used when the [Tree] is being focused.
+		</theme_item>
+		<theme_item name="icon_chip" data_type="style" type="StyleBox">
+			Drawn behind the icon of a text cell. Its expand margins set how far it reaches past the icon.
+		</theme_item>
+		<theme_item name="icon_chip_selected" data_type="style" type="StyleBox">
+			Drawn behind the icon of a selected text cell, in place of [theme_item icon_chip].
 		</theme_item>
 		<theme_item name="panel" data_type="style" type="StyleBox">
 			The background style for the [Tree].

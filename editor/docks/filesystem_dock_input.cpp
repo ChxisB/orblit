@@ -76,13 +76,10 @@ void FileSystemDock::_select_tree_item_under_list_drag(const Ref<InputEventMouse
 	}
 
 	_deselect_tree_items();
-	// The row that has the text of the hovered item wins over the row of the folder around it.
-	TreeItem *row = index != -1 ? tree->get_item_with_text(files->get_item_text(index)) : nullptr;
-	if (!row) {
-		row = tree->get_item_with_text(FileSystemDockDrag::parent_row_text(path));
-	}
-	if (row) {
-		row->select(0);
+	// The hovered folder lights in the tree too, or else the folder on show does.
+	TreeItem **folder = folder_map.getptr(path.substr(0, path.rfind_char('/') + 1));
+	if (folder) {
+		(*folder)->select(0);
 	}
 }
 

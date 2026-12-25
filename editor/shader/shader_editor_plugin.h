@@ -11,14 +11,10 @@ class ShaderEditorPlugin : public EditorPlugin {
 	DocumentEditorContainer *shader_container = nullptr;
 
 	EditorDock *shader_dock = nullptr;
-	Ref<Shortcut> make_floating_shortcut;
 
 	const String config_section = "ShaderEditor";
 
 	static inline ShaderEditorPlugin *shader_editor_plugin = nullptr;
-
-protected:
-	virtual void shortcut_input(const Ref<InputEvent> &in_event) override;
 
 public:
 	static ShaderEditorPlugin *get_singleton() { return shader_editor_plugin; }

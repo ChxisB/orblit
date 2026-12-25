@@ -5,7 +5,7 @@
 
 #include "scene/resources/text_paragraph.h"
 #include "scene/ui/control.h"
-#include "systems/display/accessibility_system.h"
+#include "systems/display/accessibility_system.h" // IWYU pragma: keep. Tree's source files use it.
 
 // The editors the tree opens over a cell.
 class HSlider;
@@ -1020,6 +1020,11 @@ private:
 		Ref<StyleBox> cursor_unfocus;
 		Ref<AudioStream> item_selected_sound;
 
+		// The chip behind the icon of a row.
+		Ref<StyleBox> icon_chip;
+		Ref<StyleBox> icon_chip_selected;
+		Color icon_chip_selected_modulate;
+
 		// Column titles.
 		Ref<Font> tb_font;
 		int tb_font_size = 0;
@@ -1307,6 +1312,10 @@ private:
 
 protected:
 	virtual void _update_theme_item_cache() override;
+
+	// A subclass can keep room at the end of a row and draw there.
+	virtual int _get_row_tail_width(const TreeItem *in_item) const { return 0; }
+	virtual void _draw_row_tail(const TreeItem *in_item, const RID &in_canvas_item, const Rect2 &in_row) const {}
 
 	void _notification(int in_what);
 	static void register_members();

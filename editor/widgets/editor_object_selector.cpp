@@ -8,8 +8,11 @@
 #include "editor/editor_data.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
+#include "editor/inspector/editor_inspector.h"
+#include "editor/scene/stage_kind_names.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/margin_container.h"
+#include "scene/ui/panel_container.h"
 
 Size2 EditorObjectSelector::get_minimum_size() const {
 	return main_mc->get_minimum_size();
@@ -107,6 +110,7 @@ void EditorObjectSelector::update_path() {
 			const String name = InspectorDock::get_object_display_name(obj);
 			current_object_label->set_text(name);
 			set_tooltip_text(name + "\n" + vformat(TTR("Type: %s"), obj->get_class()) + "\n" + TTR("Click to open a list of sub-resources."));
+			_show_kind(obj);
 		}
 	}
 }
@@ -117,12 +121,41 @@ void EditorObjectSelector::clear_path() {
 
 	current_object_label->set_text("");
 	current_object_icon->set_texture(nullptr);
+	icon_chip->hide();
+	kind_row->hide();
 	sub_objects_icon->hide();
 }
 
 void EditorObjectSelector::enable_path() {
 	set_disabled(false);
+	icon_chip->show();
 	sub_objects_icon->show();
+}
+
+// Under the name: what the thing is in plain words, then its class. Several
+// entities edited together share neither.
+void EditorObjectSelector::_show_kind(const Object *in_object) {
+	kind_row->set_visible(!in_object->is_class("MultiEntityEdit"));
+	const String class_name = in_object->get_class();
+	const String kind = StageKindNames::get_plain_name(class_name);
+	kind_label->set_text(kind.is_empty() ? EditorInspectorCategory::get_plain_name(class_name) : kind);
+	class_label->set_text(class_name);
+}
+
+void EditorObjectSelector::_apply_theme() {
+	const int icon_size = get_theme_constant(CACHED_NAME("class_icon_size"), EditorStringName(Editor));
+	current_object_icon->set_custom_minimum_size(Size2(icon_size, icon_size));
+	current_object_icon->set_self_modulate(get_theme_color(CACHED_NAME("icon_color"), CACHED_NAME("ObjectSelectorChip")));
+	current_object_label->add_theme_font_override(SCENE_NAME(font), get_theme_font(CACHED_NAME("bold"), EditorStringName(EditorFonts)));
+
+	const Color dim = get_theme_color(CACHED_NAME("class_color"), CACHED_NAME("EditorInspectorCategory"));
+	kind_label->add_theme_color_override(SCENE_NAME(font_color), dim);
+	class_label->add_theme_color_override(SCENE_NAME(font_color), dim);
+	class_label->add_theme_font_override(SCENE_NAME(font), get_theme_font(CACHED_NAME("source"), EditorStringName(EditorFonts)));
+	class_label->add_theme_font_size_override(SCENE_NAME(font_size), get_theme_font_size(CACHED_NAME("source_size"), EditorStringName(EditorFonts)));
+
+	sub_objects_icon->set_texture(get_theme_icon(CACHED_NAME("arrow"), CACHED_NAME("OptionButton")));
+	sub_objects_menu->add_theme_constant_override("icon_max_width", icon_size);
 }
 
 void EditorObjectSelector::_id_pressed(int in_idx_arg) {
@@ -140,13 +173,7 @@ void EditorObjectSelector::_notification(int in_what) {
 	switch (in_what) {
 		case NOTIFICATION_THEME_CHANGED: {
 			update_path();
-
-			int icon_size = get_theme_constant(CACHED_NAME("class_icon_size"), EditorStringName(Editor));
-
-			current_object_icon->set_custom_minimum_size(Size2(icon_size, icon_size));
-			current_object_label->add_theme_font_override(SCENE_NAME(font), get_theme_font(CACHED_NAME("bold"), EditorStringName(EditorFonts)));
-			sub_objects_icon->set_texture(get_theme_icon(CACHED_NAME("arrow"), CACHED_NAME("OptionButton")));
-			sub_objects_menu->add_theme_constant_override("icon_max_width", icon_size);
+			_apply_theme();
 		} break;
 
 		case NOTIFICATION_TRANSLATION_CHANGED: {
@@ -157,6 +184,38 @@ void EditorObjectSelector::_notification(int in_what) {
 			connect(SCENE_NAME(pressed), member_callable(this, &EditorObjectSelector::_show_popup));
 		} break;
 	}
+}
+
+// The object's name, with its kind and class on a second line.
+void EditorObjectSelector::_add_names(HBoxContainer *in_parent) {
+	VBoxContainer *names = heap_new(VBoxContainer);
+	names->set_h_size_flags(SIZE_EXPAND_FILL);
+	names->set_v_size_flags(SIZE_SHRINK_CENTER);
+	names->add_theme_constant_override("separation", 0);
+	in_parent->add_child(names);
+
+	current_object_label = heap_new(Label);
+	current_object_label->set_focus_mode(FOCUS_ACCESSIBILITY);
+	current_object_label->set_text_overrun_behavior(TextSystem::OVERRUN_TRIM_ELLIPSIS_FORCE);
+	names->add_child(current_object_label);
+
+	kind_row = heap_new(HBoxContainer);
+	kind_row->hide();
+	names->add_child(kind_row);
+	kind_label = heap_new(Label);
+	kind_row->add_child(kind_label);
+	class_label = heap_new(Label);
+	class_label->set_h_size_flags(SIZE_EXPAND_FILL);
+	class_label->set_text_overrun_behavior(TextSystem::OVERRUN_TRIM_ELLIPSIS_FORCE);
+	class_label->connect(SCENE_NAME(resized), member_callable(this, &EditorObjectSelector::_fit_class));
+	kind_row->add_child(class_label);
+}
+
+// Room for only a letter or two of the class says nothing, so it is not drawn.
+// Hiding the label would stop the row measuring it again.
+void EditorObjectSelector::_fit_class() {
+	const float room = class_label->get_theme_font_size(SCENE_NAME(font_size)) * 3;
+	class_label->set_self_modulate(Color(1, 1, 1, class_label->get_size().width < room ? 0 : 1));
 }
 
 EditorObjectSelector::EditorObjectSelector(EditorSelectionHistory *in_history_arg) {
@@ -170,18 +229,19 @@ EditorObjectSelector::EditorObjectSelector(EditorSelectionHistory *in_history_ar
 	HBoxContainer *main_hb = heap_new(HBoxContainer);
 	main_mc->add_child(main_hb);
 
+	icon_chip = heap_new(PanelContainer);
+	icon_chip->set_theme_type_variation("ObjectSelectorChip");
+	icon_chip->set_v_size_flags(SIZE_SHRINK_CENTER);
+	icon_chip->set_mouse_filter(MOUSE_FILTER_IGNORE);
+	icon_chip->hide();
+	main_hb->add_child(icon_chip);
+
 	current_object_icon = heap_new(TextureRect);
 	current_object_icon->set_stretch_mode(TextureRect::STRETCH_KEEP_ASPECT_CENTERED);
 	current_object_icon->set_expand_mode(TextureRect::EXPAND_IGNORE_SIZE);
-	current_object_icon->set_v_size_flags(SIZE_SHRINK_CENTER);
-	main_hb->add_child(current_object_icon);
+	icon_chip->add_child(current_object_icon);
 
-	current_object_label = heap_new(Label);
-	current_object_label->set_focus_mode(FOCUS_ACCESSIBILITY);
-	current_object_label->set_text_overrun_behavior(TextSystem::OVERRUN_TRIM_ELLIPSIS);
-	current_object_label->set_h_size_flags(SIZE_EXPAND_FILL);
-	current_object_label->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
-	main_hb->add_child(current_object_label);
+	_add_names(main_hb);
 
 	sub_objects_icon = heap_new(TextureRect);
 	sub_objects_icon->hide();

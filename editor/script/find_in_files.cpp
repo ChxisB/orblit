@@ -283,7 +283,7 @@ void FindInFilesContainer::_notification(int p_what) {
 
 // Pulls the dock out to the edges of the bottom panel that frames it.
 void FindInFilesContainer::_on_theme_changed() {
-	const Ref<StyleBox> frame = EditorNode::get_singleton()->get_editor_theme()->get_stylebox(CACHED_NAME("BottomPanel"), EditorStringName(EditorStyles));
+	const Ref<StyleBox> frame = EditorNode::get_singleton()->get_editor_theme()->get_stylebox(CACHED_NAME("DockBleed"), EditorStringName(EditorStyles));
 	if (frame.is_valid()) {
 		begin_bulk_theme_override();
 		add_theme_constant_override("margin_top", -frame->get_margin(SIDE_TOP));

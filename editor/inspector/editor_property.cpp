@@ -553,6 +553,9 @@ void EditorProperty::_draw_row() {
 	const int left_width = left_container->get_combined_minimum_size().x;
 	cursor.offset += left_width;
 	cursor.text_limit -= left_width;
+	if (can_revert && !is_read_only() && !label.is_empty()) {
+		_draw_changed_dot(left_width, size.height);
+	}
 	_draw_check_box(size, cursor);
 	_draw_revert_button(size, cursor);
 	_draw_pin(size, color, cursor);
@@ -1213,6 +1216,14 @@ void EditorProperty::collapse_all_folding() {
 }
 
 void EditorProperty::expand_revertable() {
+}
+
+// A changed setting is marked in the gutter before its name. Every row keeps
+// that gutter, so names stay in line.
+void EditorProperty::_draw_changed_dot(float in_from, float in_height) {
+	const float x = in_from + theme_cache.font_offset / 2.0f;
+	const Point2 center = Point2(is_layout_rtl() ? get_size().width - x : x, in_height / 2);
+	draw_circle(center, 3 * EDSCALE, theme_cache.changed_color, true, -1.0f, true);
 }
 
 void EditorProperty::_update_flags() {

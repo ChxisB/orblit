@@ -10,7 +10,10 @@
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "editor/docks/editor_dock_manager.h"
+#include "editor/docks/filesystem_breadcrumbs.h"
+#include "editor/docks/filesystem_foot.h"
 #include "editor/editor_node.h"
+#include "editor/inspector/editor_inspector.h"
 #include "editor/inspector/editor_resource_preview.h"
 #include "editor/inspector/editor_resource_tooltip_plugins.h"
 #include "editor/scene/scene_create_dialog.h"
@@ -32,20 +35,54 @@ String FileSystemDock::get_current_directory() const {
 	return current_path.ends_with("/") ? current_path : current_path.get_base_dir();
 }
 
-void FileSystemDock::_set_current_path_line_edit_text(const String &in_path) {
-	if (in_path == "Favorites") {
-		current_path_line_edit->set_text(TTR("Favorites"));
-	} else {
-		current_path_line_edit->set_text(current_path);
+// The path row names a folder, so a picked file shows the folder it is in.
+void FileSystemDock::_update_path_row() {
+	const bool is_file = current_path != "Favorites" && !current_path.ends_with("/") && FileAccess::exists(current_path);
+	breadcrumbs->set_folder(is_file ? current_path.get_base_dir() : current_path);
+}
+
+void FileSystemDock::_update_foot() {
+	const bool lists_parent = files->get_item_count() > 0 && files->get_item_text(0) == "..";
+	foot->set_item_count(files->get_item_count() - (lists_parent ? 1 : 0));
+
+	const Vector<String> selected = _file_list_get_selected();
+	if (selected.is_empty()) {
+		foot->set_file(String(), String());
+		return;
 	}
+	const String path = selected[0];
+	if (path.ends_with("/")) {
+		foot->set_file(path, TTR("Folder"), get_editor_theme_icon(CACHED_NAME("Folder")));
+		return;
+	}
+	const String type = EditorFileSystem::get_singleton()->get_file_type(path);
+	const String kind = type.is_empty() ? TTR("File") : EditorInspectorCategory::get_plain_name(type);
+	foot->set_file(path, kind, _get_tree_item_icon(true, type, String()));
+}
+
+// The choices a right click on empty space gives, for the folder on show.
+void FileSystemDock::_open_new_menu() {
+	// Neither Favorites nor a click on empty tree space names a folder.
+	if (current_path.is_empty() || current_path == "Favorites") {
+		_navigate_to_path("res://");
+	}
+	file_list_popup->clear();
+	_add_create_options(file_list_popup, String(), current_path.get_base_dir());
+	file_list_popup->set_position(button_new->get_screen_position() + Point2(0, button_new->get_size().y));
+	file_list_popup->reset_size();
+	file_list_popup->popup();
+}
+
+void FileSystemDock::select_path(const String &in_path) {
+	file_list_search_box->clear();
+	_navigate_to_path(in_path, false, is_visible_in_stage());
+	_refresh_import_dock();
 }
 
 void FileSystemDock::navigate_to_path(const String &in_path) {
-	file_list_search_box->clear();
-	// Try to set the FileSystem dock visible.
-	EditorDockManager::get_singleton()->focus_dock(this);
-	_navigate_to_path(in_path, false, is_visible_in_stage());
-	_refresh_import_dock();
+	// The user asked to see the path, so a pinned bottom panel gives way.
+	EditorDockManager::get_singleton()->force_focus_dock(this);
+	select_path(in_path);
 }
 
 void FileSystemDock::_file_list_thumbnail_done(const String &in_path, const Ref<Texture2D> &in_preview, const Ref<Texture2D> &in_small_preview, int in_index, const String &in_filename) {
@@ -285,11 +322,13 @@ void FileSystemDock::update_all() {
 }
 
 void FileSystemDock::focus_on_path() {
-	current_path_line_edit->grab_focus();
-	current_path_line_edit->select_all();
+	breadcrumbs->start_typing();
 }
 
 void FileSystemDock::focus_on_filter() {
+	// Typing must not go to a search box behind another tab.
+	EditorDockManager::get_singleton()->force_focus_dock(this);
+
 	LineEdit *search_box = display_mode == DISPLAY_MODE_TREE_ONLY ? tree_search_box : file_list_search_box;
 	if (search_box) {
 		search_box->grab_focus();
@@ -405,7 +444,7 @@ void FileSystemDock::_project_settings_changed() {
 	assigned_folder_colors = ProjectSettings::get_singleton()->get_setting("file_customization/folder_colors");
 
 	const String &current_main_scene_path = ResourceUID::ensure_path(GET_PROJECT_SETTING("application/run/main_scene"));
-	if (main_scene_path != current_main_scene_path) {
+	if (main_scene_path != current_main_scene_path || project_label != FileSystemBreadcrumbs::get_project_label()) {
 		main_scene_path = current_main_scene_path;
 		update_all();
 	}

@@ -24,11 +24,9 @@ namespace {
 
 // The kind is a little smaller than the name, so it reads as a note on it.
 constexpr int KIND_NAME_SIZE_STEP = 2;
-// Pixels at 100 percent scale. The indent is a guess at what the tree draws
-// for one level plus the icon, enough to keep the kind off a long name.
+// Pixels at 100 percent scale.
 constexpr int KIND_NAME_EDGE = 6;
 constexpr int KIND_NAME_GAP = 6;
-constexpr int KIND_NAME_INDENT = 32;
 constexpr int KIND_NAME_NAME_ROOM = 12;
 
 // A function, because a StringName built at load time runs before the name table exists.
@@ -391,6 +389,19 @@ void StageEditor::_set_item_custom_color(TreeItem *in_item, Color in_color) {
 
 // The kind sits at the right of the row, before its buttons, because the tree
 // draws a cell as one run of text in one color and offers no spot after the name.
+String StageEditor::describe_rows(const Tree *in_tree) {
+	int count = 0;
+	TreeItem *item = in_tree->get_root();
+	// A hidden root is still a visible item, but it has no row.
+	if (item && in_tree->is_root_hidden()) {
+		item = item->get_next_in_tree();
+	}
+	for (; item; item = item->get_next_in_tree()) {
+		count += item->is_visible_in_tree();
+	}
+	return vformat(TTRN("%d thing", "%d things", count), count);
+}
+
 void StageEditor::_draw_kind_names() {
 	TreeItem *item = tree->get_item_at_position(Point2(1, 1));
 	if (item == nullptr) {
@@ -412,8 +423,9 @@ void StageEditor::_draw_kind_names() {
 		const int buttons = item->get_button_count(0);
 		const float right = buttons > 0 ? tree->get_item_rect(item, 0, 0).position.x - EDSCALE_RND(KIND_NAME_GAP) : edge;
 		const float width = font->get_string_size(kind, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x;
-		const float name_end = EDSCALE_RND(KIND_NAME_INDENT) * _stage_row_depth(item) + font->get_string_size(item->get_text(0), HORIZONTAL_ALIGNMENT_LEFT, -1, tree->get_theme_font_size(SCENE_NAME(font_size), CACHED_NAME("Tree"))).x;
-		if (right - width < name_end + name_room) {
+		// The tree measures the icon, name and buttons. The indent is one margin for each level.
+		const float used = (_stage_row_depth(item) + 1) * tree->get_theme_constant(CACHED_NAME("item_margin")) + item->get_minimum_size(0).x;
+		if (used + width + name_room > edge) {
 			continue;
 		}
 		const float baseline = row_top + (row_step - font->get_height(font_size)) * 0.5 + font->get_ascent(font_size);

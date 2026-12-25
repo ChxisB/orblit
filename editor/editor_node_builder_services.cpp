@@ -472,7 +472,8 @@ void EditorNodeBuilder::create_default_layout() {
 		}
 	};
 	set_tabs(EditorDock::DOCK_SLOT_LEFT_UR, join_layout_keys(StageDock::get_singleton(), ImportDock::get_singleton()), true);
-	set_tabs(EditorDock::DOCK_SLOT_LEFT_BR, join_layout_keys(filesystem_dock, node.history_dock), true);
+	// The bottom docks are named once every plugin has added its own. FileSystem is the first.
+	layout->set_value("docks", DockTabContainer::get_config_key(EditorDock::DOCK_SLOT_BOTTOM) + "_selected_tab_idx", 0);
 	set_tabs(EditorDock::DOCK_SLOT_RIGHT_UL, join_layout_keys(InspectorDock::get_singleton(), SignalsDock::get_singleton(), GroupsDock::get_singleton()), true);
 	set_tabs(EditorDock::DOCK_SLOT_MAIN_SCREEN, join_layout_keys(CanvasItemEditor::get_singleton(), Entity3DEditor::get_singleton(), ScriptEditor::get_singleton(), GameView::get_dock()), false);
 
@@ -484,8 +485,12 @@ void EditorNodeBuilder::create_default_layout() {
 		layout->set_value("docks", "dock_split_" + itos(i + 1), 0);
 	}
 
+	// The first three tabs share a height, so the viewport holds still between them.
+	const int browser_offset = -300;
 	Dictionary offsets;
-	offsets[node.log->get_effective_layout_key()] = -270;
+	offsets[filesystem_dock->get_effective_layout_key()] = browser_offset;
+	offsets[node.history_dock->get_effective_layout_key()] = browser_offset;
+	offsets[node.log->get_effective_layout_key()] = browser_offset;
 	offsets[audio_bus_editor->get_effective_layout_key()] = -450;
 	offsets[ShaderEditorPlugin::get_singleton()->get_shader_dock()->get_effective_layout_key()] = -348;
 	layout->set_value(LAYOUT_SECTION, "bottom_panel_offsets", offsets);

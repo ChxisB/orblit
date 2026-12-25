@@ -112,7 +112,7 @@ void QuickOpenResultContainer::_build_path_line() {
 
 void QuickOpenResultContainer::_build_options_bar() {
 	HBoxContainer *bar = heap_new(HBoxContainer);
-	bar->add_theme_constant_override("separation", 3);
+	bar->add_theme_constant_override("separation", 4);
 	bar->set_alignment(ALIGNMENT_END);
 	bar->set_h_size_flags(Control::SIZE_EXPAND_FILL);
 	add_child(bar);

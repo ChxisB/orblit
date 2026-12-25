@@ -19,6 +19,7 @@ class Button;
 class MenuButton;
 class OptionButton;
 class ItemList;
+class TextureButton;
 class Tree;
 class TreeItem;
 class LineEdit;

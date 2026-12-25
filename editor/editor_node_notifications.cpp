@@ -259,6 +259,8 @@ void EditorNode::_save_project_after_open() {
 
 void EditorNode::_on_start() {
 	_record_default_bottom_docks();
+	// A tab styled before its dock entered the stage holds a placeholder icon.
+	editor_dock_manager->update_tab_styles();
 
 	RenderingSystem *rendering = RenderingSystem::get_singleton();
 	rendering->viewport_set_disable_planar(get_scene_root()->get_viewport_rid(), true);

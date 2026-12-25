@@ -799,6 +799,7 @@ void ThemeClassic::populate_standard_styles(const Ref<EditorTheme> &in_theme, Ed
 		style_tabbar_background->set_corner_radius(CORNER_BOTTOM_LEFT, 0);
 		style_tabbar_background->set_corner_radius(CORNER_BOTTOM_RIGHT, 0);
 		in_theme->set_stylebox("tabbar_background", "TabContainer", style_tabbar_background);
+		in_theme->set_stylebox("SceneTabsBackground", EditorStringName(EditorStyles), style_tabbar_background);
 		in_theme->set_stylebox(SCENE_NAME(panel), "TabContainer", in_config.tab_container_style);
 
 		in_theme->set_stylebox("tab_selected", "TabContainer", style_tab_selected);
@@ -1603,6 +1604,10 @@ void ThemeClassic::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edit
 		style_content_panel_vp->set_content_margin_individual(in_config.border_width * 2, EDSCALE_RND(in_config.base_margin), in_config.border_width * 2, in_config.border_width * 2);
 		in_theme->set_stylebox("Content", EditorStringName(EditorStyles), style_content_panel_vp);
 
+		// Only the modern theme rounds the main screen.
+		in_theme->set_type_variation("IslandRing", "Panel");
+		in_theme->set_stylebox(SCENE_NAME(panel), "IslandRing", EditorThemeManager::make_empty_stylebox());
+
 		// 3D/Spatial editor.
 		Ref<StyleBoxFlat> style_info_3d_viewport = in_config.base_style->duplicate();
 		Color bg_color = style_info_3d_viewport->get_bg_color() * Color(1, 1, 1, 0.5);
@@ -1713,9 +1718,11 @@ void ThemeClassic::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edit
 		style_bottom_tab_hover->set_bg_color(in_config.button_style_hover->get_bg_color());
 
 		in_theme->set_stylebox("BottomPanel", EditorStringName(EditorStyles), style_bottom_panel);
+		in_theme->set_stylebox("DockBleed", EditorStringName(EditorStyles), style_bottom_panel);
 		in_theme->set_type_variation("BottomPanel", "TabContainer");
 		in_theme->set_stylebox(SCENE_NAME(panel), "BottomPanel", style_bottom_panel_hidden);
 		in_theme->set_stylebox("tabbar_background", "BottomPanel", style_bottom_panel_tabbar);
+		in_theme->set_stylebox("BottomPanelOpenBar", EditorStringName(EditorStyles), style_bottom_panel_tabbar);
 		in_theme->set_stylebox("tab_selected", "BottomPanel", style_bottom_tab_selected);
 		in_theme->set_stylebox("tab_hovered", "BottomPanel", style_bottom_tab_hover);
 		in_theme->set_stylebox("tab_unselected", "BottomPanel", style_bottom_tab);
@@ -2116,7 +2123,7 @@ void ThemeClassic::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edit
 		in_theme->set_stylebox("bg", "EditorProperty", heap_new(StyleBoxEmpty));
 		in_theme->set_stylebox("bg_selected", "EditorProperty", style_property_bg);
 		in_theme->set_stylebox("child_bg", "EditorProperty", style_property_child_bg);
-		in_theme->set_constant("font_offset", "EditorProperty", EDSCALE_RND(8));
+		in_theme->set_constant("font_offset", "EditorProperty", EDSCALE_RND(12));
 
 		const Color property_color = in_config.font_color.lerp(Color(0.5, 0.5, 0.5), 0.5);
 		const Color readonly_color = property_color.lerp(in_config.dark_icon_and_font ? Color(0, 0, 0) : Color(1, 1, 1), 0.25);
@@ -2170,8 +2177,9 @@ void ThemeClassic::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edit
 		Ref<StyleBoxFlat> category_bg = in_config.base_style->duplicate();
 		category_bg->set_bg_color(prop_category_color);
 		category_bg->set_border_color(prop_category_color);
-		category_bg->set_content_margin_all(0);
+		category_bg->set_content_margin_individual(EDSCALE_RND(4), 0, EDSCALE_RND(4), 0);
 		in_theme->set_stylebox("bg", "EditorInspectorCategory", category_bg);
+		EditorThemeManager::set_inspector_styles(in_theme, in_config.font_disabled_color, in_config.accent_color);
 
 		// EditorInspectorArray.
 		in_theme->set_color("bg", "EditorInspectorArray", in_config.dark_color_1);

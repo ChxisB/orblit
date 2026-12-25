@@ -166,8 +166,8 @@ void SpriteFramesEditor::_build_sheet_view(VBoxContainer *column) {
 	panel->add_child(zoom_margin);
 	zoom_margin->set_h_size_flags(SIZE_SHRINK_BEGIN);
 	zoom_margin->set_v_size_flags(SIZE_SHRINK_BEGIN);
-	zoom_margin->add_theme_constant_override("margin_top", 5);
-	zoom_margin->add_theme_constant_override("margin_left", 5);
+	zoom_margin->add_theme_constant_override("margin_top", 4);
+	zoom_margin->add_theme_constant_override("margin_left", 4);
 
 	HBoxContainer *zoom_row = heap_new(HBoxContainer);
 	zoom_margin->add_child(zoom_row);

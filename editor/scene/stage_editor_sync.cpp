@@ -47,6 +47,8 @@ void StageEditor::_update_tree(bool in_scroll_to_selected) {
 
 	if (!filter.strip_edges().is_empty() || !show_all_nodes) {
 		_update_filter(in_scroll_to_selected);
+	} else {
+		emit_signal(CACHED_NAME("rows_changed"));
 	}
 }
 

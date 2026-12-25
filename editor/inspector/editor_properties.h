@@ -12,16 +12,17 @@ class EditorLocaleDialog;
 class StageDialog;
 
 class CheckBox;
+class CheckButton;
 class ColorPickerButton;
 class EditorResourcePicker;
 class EditorSpinSlider;
 class EditorVariantTypePopupMenu;
+class HFlowContainer;
+class Label;
+class LineEdit;
+class PopupMenu;
+class PopupPanel;
 class TextEdit;
-class TextureButton;
-
-namespace EditorPropertyRules {
-struct LayersGridLayout;
-}
 
 // What a numeric property editor takes from the hint string of its property.
 struct EditorPropertyRangeHint {
@@ -263,9 +264,9 @@ protected:
 	virtual void _set_read_only(bool in_read_only) override;
 
 private:
-	CheckBox *checkbox = nullptr;
+	CheckButton *toggle = nullptr;
 
-	void _checkbox_pressed();
+	void _toggle_pressed();
 };
 
 class EditorPropertyEnum : public EditorProperty {
@@ -316,8 +317,8 @@ public:
 	void gui_input(const Ref<InputEvent> &in_ev) override;
 	void set_read_only(bool in_read_only);
 	void set_flag(uint32_t p_flag);
+	[[nodiscard]] Rect2 get_dot_rect(int in_layer) const;
 
-	Vector<String> names;
 	Vector<String> tooltips;
 	uint32_t value = 0;
 	uint32_t layer_count = 0;
@@ -330,38 +331,31 @@ protected:
 private:
 	const uint32_t HOVERED_INDEX_NONE = UINT32_MAX;
 	uint32_t hovered_index = HOVERED_INDEX_NONE;
+	// The disc the keys act on. It stays put when the mouse leaves.
+	uint32_t cursor_index = 0;
 	int renamed_layer_index = -1;
 
 	bool read_only = false;
-	bool expanded = false;
-	bool expand_hovered = false;
 	bool dragging = false;
 	bool dragging_value_to_set = false;
-	int expansion_rows = 0;
 
-	Vector<Rect2> flag_rects;
-	Rect2 expand_rect;
-
-	LineEdit *rename_dialog_text = nullptr;
-	ConfirmationDialog *rename_dialog = nullptr;
 	PopupMenu *layer_rename = nullptr;
 
-	Size2 get_grid_size() const;
-	uint32_t _find_cell_at(const Vector2 &in_position) const;
-	void _update_hovered(const Vector2 &in_position);
-	void _set_expand_hovered(bool in_hovered);
-	void _clear_hovered_cell();
+	int _get_dots_per_row() const;
+	uint32_t _get_dot_at(const Point2 &in_position) const;
+	void _update_hovered(const Point2 &in_position);
 	void _on_hover_exit();
 	void _update_flag(bool in_replace_arg);
 	void _on_mouse_motion(const Vector2 &in_position);
 	void _on_mouse_button(const Ref<InputEventMouseButton> &in_event);
-	void _draw_grid();
-	void _draw_cells(const EditorPropertyRules::LayersGridLayout &in_layout);
-	void _draw_expand_arrow(const Point2 &in_anchor);
+	int _get_key_step(const Ref<InputEvent> &in_event) const;
+	bool _key_input(const Ref<InputEvent> &in_event);
+	void _describe_cursor();
+	void _draw_dots();
 	void _rename_pressed(int in_menu);
-	void _rename_operation_confirm();
 };
 
+// The row names the layers that are on. A picker of numbered discs sets the rest.
 class EditorPropertyLayers : public EditorProperty {
 	ORBLIT_CLASS(EditorPropertyLayers, EditorProperty);
 
@@ -380,7 +374,7 @@ public:
 	virtual void update_property() override;
 	void setup(LayerType in_layer_type);
 	void set_layer_name(int in_index, const String &in_name_arg);
-	String get_layer_name(int in_index) const;
+	void set_note(const String &in_note);
 
 protected:
 	void _notification(int in_what);
@@ -389,14 +383,32 @@ protected:
 private:
 	LayerType layer_type;
 	String basename;
-	TextureButton *button = nullptr;
-	PopupMenu *layers = nullptr;
-	EditorPropertyLayersGrid *grid = nullptr;
+	Vector<String> names;
+	int renamed_layer_index = 0;
 
+	HFlowContainer *chips = nullptr;
+	Label *note = nullptr;
+	Button *add_button = nullptr;
+	PopupPanel *picker = nullptr;
+	Label *picker_title = nullptr;
+	Label *picker_hint = nullptr;
+	EditorPropertyLayersGrid *grid = nullptr;
+	Label *summary = nullptr;
+	ConfirmationDialog *rename_dialog = nullptr;
+	LineEdit *rename_dialog_text = nullptr;
+
+	void _build_picker();
+	void _build_picker_actions(Control *in_column);
+	void _build_rename_dialog();
+	void _show_value(uint32_t in_value);
+	void _show_chips(uint32_t in_value);
+	void _add_chip(Button *in_chip, const String &in_tooltip);
+	void _open_picker();
+	void _set_listed_layers(bool in_on);
+	void _edit_names();
+	void _rename_requested(int in_layer);
+	void _rename_confirmed();
 	void _grid_changed(uint32_t in_grid);
-	void _button_pressed();
-	void _fill_layer_menu();
-	void _menu_pressed(int in_menu);
 	void _refresh_names();
 };
 

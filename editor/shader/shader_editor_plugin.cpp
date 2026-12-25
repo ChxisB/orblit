@@ -13,18 +13,7 @@
 #include "editor/settings/editor_settings.h"
 #include "editor/shader/editor_shader_language_plugin.h"
 #include "editor/shader/text_shader_language_plugin.h"
-#include "editor/themes/editor_scale.h"
 #include "scene/resources/shader.h"
-
-void ShaderEditorPlugin::shortcut_input(const Ref<InputEvent> &in_event) {
-	if (in_event.is_null() || !in_event->is_pressed() || in_event->is_echo()) {
-		return;
-	}
-
-	if (make_floating_shortcut.is_valid() && make_floating_shortcut->matches_event(in_event)) {
-		shader_dock->make_floating();
-	}
-}
 
 void ShaderEditorPlugin::make_visible(bool in_visible) {
 	if (in_visible) {
@@ -107,10 +96,6 @@ ShaderEditorPlugin::ShaderEditorPlugin() {
 	Ref<TextShaderLanguagePlugin> text_shader_lang;
 	text_shader_lang.instantiate();
 	EditorShaderLanguagePlugin::register_shader_language(text_shader_lang);
-
-	set_shortcut_input_enabled(true);
-
-	make_floating_shortcut = ED_SHORTCUT_AND_COMMAND("shader_editor/make_floating", TTRC("Make Floating"));
 
 	shader_dock = heap_new(EditorDock);
 	shader_dock->set_name(TTRC("Shader Editor"));

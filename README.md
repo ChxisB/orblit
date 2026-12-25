@@ -37,7 +37,7 @@ Linux, Windows and macOS.
 ## At a glance
 
 These are the questions teams ask before they choose an engine. The answers
-describe Orblit 2.3.0.
+describe Orblit 2.4.0.
 
 | Question | Answer |
 | --- | --- |
@@ -276,12 +276,12 @@ have the details.
 ## Demo games
 
 Six finished games, each with its own repository. The New project page downloads
-them for you.
+five of them for you. Turndown is a ready to play download from its repository.
 
 <table>
   <tr>
     <td width="33%"><a href="https://github.com/ChxisB/block-wilds"><img src=".github/readme/blocks.webp" alt="Block Wilds"></a><br><b><a href="https://github.com/ChxisB/block-wilds">Block Wilds</a></b><br>Dig, craft and build in an endless cube world.</td>
-    <td width="33%"><a href="https://github.com/ChxisB/night-ridge"><img src=".github/readme/ridge.webp" alt="Night Ridge"></a><br><b><a href="https://github.com/ChxisB/night-ridge">Night Ridge</a></b><br>Horror. A Warden hunts you by sight and sound.</td>
+    <td width="33%"><a href="https://github.com/ChxisB/turndown"><img src=".github/readme/turndown.webp" alt="Turndown"></a><br><b><a href="https://github.com/ChxisB/turndown">Turndown</a></b><br>Horror. A night shift in a hotel with eight rooms to make up.</td>
     <td width="33%"><a href="https://github.com/ChxisB/quay-clash"><img src=".github/readme/quay.webp" alt="Quay Clash"></a><br><b><a href="https://github.com/ChxisB/quay-clash">Quay Clash</a></b><br>An arena shooter for up to eight players, with bots.</td>
   </tr>
   <tr>

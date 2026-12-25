@@ -209,6 +209,6 @@ ConnectionsDock::ConnectionsDock() {
 	_build_menus();
 	_connect_signals();
 
-	add_theme_constant_override("separation", 3 * EDSCALE);
+	add_theme_constant_override("separation", 4 * EDSCALE);
 	_build_placeholder();
 }

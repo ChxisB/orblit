@@ -18,6 +18,7 @@ class EditorPropertyNameProcessor : public Entity {
 
 	// Capitalizes property path segments.
 	String _capitalize_name(const String &in_name_arg) const;
+	String _get_words(const String &in_name_arg, const String &in_path) const;
 
 	// Returns the translation context for the given name.
 	StringName _get_context(const String &in_name_arg, const String &in_property, const StringName &in_class) const;

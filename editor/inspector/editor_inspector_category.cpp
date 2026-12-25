@@ -8,6 +8,8 @@
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/inspector/editor_inspector.h"
+#include "editor/inspector/editor_property_name_processor.h"
+#include "editor/scene/stage_kind_names.h"
 #include "editor/script/script_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/ui/popup_menu.h"
@@ -18,10 +20,34 @@ namespace {
 // Only a category named after a script class carries a path to load.
 Ref<Script> load_category_script(const PropertyInfo &in_info) {
 	const bool names_script_path = !in_info.hint_string.is_empty();
-	if (names_script_path && !EditorNode::get_editor_data().is_type_recognized(in_info.name) && ResourceLoader::exists(in_info.hint_string, "Script")) {
+	if (names_script_path && ResourceLoader::exists(in_info.hint_string, "Script") && !EditorNode::get_editor_data().is_type_recognized(in_info.name)) {
 		return ResourceLoader::load(in_info.hint_string, "Script");
 	}
 	return Ref<Script>();
+}
+
+// The words of a class name in sentence case, so "GPUParticlesAttractor3D"
+// reads "GPU particles attractor".
+String get_class_words(const String &in_class) {
+	const String words = EditorPropertyNameProcessor::get_singleton()->process_name(in_class.to_snake_case(), EditorPropertyNameProcessor::STYLE_CAPITALIZED);
+	PackedStringArray parts = words.split(" ", false);
+	const int last = parts.size() - 1;
+	if (last > 0 && (parts[last] == "2D" || parts[last] == "3D")) {
+		parts.remove_at(last);
+	}
+	for (int i = 1; i < parts.size(); i++) {
+		if (parts[i] != parts[i].to_upper()) {
+			parts.write[i] = parts[i].to_lower();
+		}
+	}
+	return String(" ").join(parts);
+}
+
+Ref<TextLine> make_head_line(const String &in_text, const Ref<Font> &in_font, int in_font_size) {
+	Ref<TextLine> line;
+	line.instantiate();
+	line->add_string(in_text, in_font, in_font_size);
+	return line;
 }
 
 } // namespace
@@ -58,7 +84,7 @@ void EditorInspectorCategory::_notification(int in_what) {
 		} break;
 
 		case NOTIFICATION_DRAW: {
-			_draw_header();
+			_draw_head();
 		} break;
 	}
 }
@@ -97,51 +123,87 @@ Ref<StyleBox> EditorInspectorCategory::_get_background() const {
 	return theme_cache.sub_inspector_color_background[color_level];
 }
 
-void EditorInspectorCategory::_draw_header() {
-	const Size2 whole = get_size();
-	const Ref<StyleBox> background = _get_background();
-	draw_style_box(background, Rect2(Vector2(), whole));
+Size2 EditorInspectorCategory::_get_chip_size() const {
+	const Size2 padding = theme_cache.icon_chip.is_valid() ? theme_cache.icon_chip->get_minimum_size() : Size2();
+	return padding + Size2(theme_cache.class_icon_size, theme_cache.class_icon_size);
+}
 
-	const bool rtl = is_layout_rtl();
-	const bool has_icon = icon.is_valid();
+// Where something sits in the head, its distance measured from the reading
+// start and its height centered.
+Rect2 EditorInspectorCategory::_place_in_head(float in_from, const Size2 &in_size) const {
+	const float x = is_layout_rtl() ? get_size().width - in_from - in_size.width : in_from;
+	return Rect2(Point2(x, (get_size().height - in_size.height) / 2).round(), in_size);
+}
+
+// Returns the width the line took, trimmed to the room it has. A line set to no
+// width at all would draw in full, so it is left out.
+float EditorInspectorCategory::_draw_head_line(const Ref<TextLine> &in_line, const Color &in_color, float in_from, float in_width) {
+	const float width = MIN(in_line->get_size().width, in_width);
+	if (width <= 0) {
+		return 0;
+	}
+	in_line->set_text_overrun_behavior(TextSystem::OVERRUN_TRIM_ELLIPSIS_FORCE);
+	in_line->set_width(width);
+	in_line->draw(get_canvas_item(), _place_in_head(in_from, Size2(width, in_line->get_size().height)).position, in_color);
+	return width;
+}
+
+// Draws the fold arrow and the changed count at the far end, and returns where
+// they begin. The count loses its word when the names need the room.
+float EditorInspectorCategory::_draw_head_end(float in_right, float in_names_end) {
 	const int gap = theme_cache.horizontal_separation;
-	const int icon_extent = theme_cache.class_icon_size;
-	const int icon_slot = gap + icon_extent;
-	const Ref<Font> &font = theme_cache.bold_font;
-	const int font_size = theme_cache.bold_font_size;
-
-	int title_width = font->get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).width;
-	if (has_icon) {
-		title_width += icon_slot;
-	}
-	title_width = MIN(title_width, whole.width - background->get_minimum_size().width);
-
-	// The content margins of the box can be uneven. Shift the row so it sits in the visible middle.
-	const float margin_shift = background->get_content_margin(SIDE_TOP) - background->get_content_margin(SIDE_BOTTOM);
-	int left = (whole.width - title_width) / 2;
-
-	if (has_icon) {
-		Point2 icon_pos = Point2(left, (whole.height - icon_extent) / 2 + margin_shift).round();
-		if (rtl) {
-			icon_pos.x = whole.width - icon_pos.x - icon_extent;
-		}
-		draw_texture_rect(icon, Rect2(icon_pos, Size2(icon_extent, icon_extent)));
-
-		left += icon_slot;
-		title_width -= icon_slot;
-	}
-	if (rtl) {
-		left = whole.width - left - title_width;
+	float right = in_right;
+	const Ref<Texture2D> &arrow = is_folded() ? theme_cache.icon_folded : theme_cache.icon_open;
+	if (can_fold && arrow.is_valid()) {
+		right -= arrow->get_width();
+		draw_texture_rect(arrow, _place_in_head(right, arrow->get_size()));
+		right -= gap;
 	}
 
-	// A text line gives real font metrics, so the title stays centered for any font and size.
-	Ref<TextLine> line;
-	line.instantiate();
-	line->add_string(label, font, font_size);
-	line->set_width(title_width);
-	line->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_LEFT);
-	const float top = (whole.height - line->get_size().height) / 2 + margin_shift;
-	line->draw(get_canvas_item(), Point2(left, top).round(), theme_cache.font_color);
+	const int changed = get_changed_count();
+	if (changed == 0) {
+		return right;
+	}
+	const Size2 padding = theme_cache.changed_pill->get_minimum_size();
+	Ref<TextLine> line = make_head_line(vformat(TTRN("%d changed", "%d changed", changed), changed), theme_cache.class_font, theme_cache.class_font_size);
+	if (right - gap - padding.width - line->get_size().width < in_names_end) {
+		line = make_head_line(itos(changed), theme_cache.class_font, theme_cache.class_font_size);
+	}
+	const Size2 pill = padding + line->get_size();
+	right -= pill.width;
+	draw_style_box(theme_cache.changed_pill, _place_in_head(right, pill));
+	_draw_head_line(line, theme_cache.changed_color, right + theme_cache.changed_pill->get_content_margin(SIDE_LEFT), line->get_size().width);
+	return right - gap;
+}
+
+// An icon chip, the plain title and the class name, then the changed count and
+// the fold arrow.
+void EditorInspectorCategory::_draw_head() {
+	const Ref<StyleBox> background = _get_background();
+	draw_style_box(background, Rect2(Vector2(), get_size()));
+
+	const int gap = theme_cache.horizontal_separation;
+	float from = background->get_content_margin(SIDE_LEFT);
+	if (icon.is_valid()) {
+		const Rect2 chip = _place_in_head(from, _get_chip_size());
+		const Size2 icon_size = Size2(theme_cache.class_icon_size, theme_cache.class_icon_size);
+		draw_style_box(theme_cache.icon_chip, chip);
+		draw_texture_rect(icon, Rect2((chip.get_center() - icon_size / 2).round(), icon_size));
+		from += chip.size.width + gap;
+	}
+
+	const Ref<TextLine> title = make_head_line(label, theme_cache.bold_font, theme_cache.bold_font_size);
+	const Ref<TextLine> class_line = make_head_line(class_text, theme_cache.class_font, theme_cache.class_font_size);
+	const float names_end = from + title->get_size().width + gap + class_line->get_size().width;
+	const float end = _draw_head_end(get_size().width - background->get_content_margin(SIDE_RIGHT), names_end);
+	from += _draw_head_line(title, theme_cache.font_color, from, end - from) + gap;
+	// Room for only a letter or two of the class says nothing.
+	if (end - from >= theme_cache.class_font_size * 3) {
+		_draw_head_line(class_line, theme_cache.class_color, from, end - from);
+	}
+	if (has_focus(true)) {
+		draw_style_box(get_theme_stylebox(CACHED_NAME("focus"), CACHED_NAME("Button")), Rect2(Vector2(), get_size()));
+	}
 }
 
 Size2 EditorInspectorCategory::get_minimum_size() const {
@@ -150,7 +212,7 @@ Size2 EditorInspectorCategory::get_minimum_size() const {
 		height = theme_cache.bold_font->get_height(theme_cache.bold_font_size);
 	}
 	if (icon.is_valid()) {
-		height = MAX(theme_cache.class_icon_size, height);
+		height = MAX(_get_chip_size().height, height);
 	}
 	height += theme_cache.vertical_separation;
 
@@ -181,20 +243,87 @@ void EditorInspectorCategory::set_as_favorite() {
 	_update_icon();
 }
 
+String EditorInspectorCategory::get_plain_name(const String &in_class) {
+	// The bases every placed thing shares read better by what their card holds.
+	if (in_class == "Entity") {
+		return TTR("Entity");
+	}
+	if (in_class == "Entity3D") {
+		return TTR("Position and visibility");
+	}
+	if (in_class == "VisualInstance3D") {
+		return TTR("Appearance");
+	}
+	const String plain = StageKindNames::get_plain_name(in_class);
+	return plain.is_empty() ? get_class_words(in_class) : plain;
+}
+
 void EditorInspectorCategory::set_property_info(const PropertyInfo &in_info) {
 	info = in_info;
+	label = info.name;
 
-	const Ref<Script> script = load_category_script(info);
-	if (script.is_valid()) {
-		const StringName class_name = EditorNode::get_editor_data().script_class_get_name(script->get_path());
-		if (class_name != StringName()) {
-			label = class_name;
+	// Without a hint it is a group a script named, which keeps its own words.
+	if (!info.hint_string.is_empty()) {
+		class_text = info.name;
+		const Ref<Script> script = load_category_script(info);
+		if (script.is_valid()) {
+			const StringName class_name = EditorNode::get_editor_data().script_class_get_name(script->get_path());
+			if (class_name != StringName()) {
+				class_text = class_name;
+			}
 		}
-	}
-	if (label.is_empty()) {
-		label = info.name;
+		label = get_plain_name(class_text.get_basename());
 	}
 	_update_icon();
+}
+
+void EditorInspectorCategory::set_card(Object *in_object, Control *in_rows, bool in_can_fold) {
+	card_object = in_object->get_instance_id();
+	card_rows = in_rows;
+	can_fold = in_can_fold;
+	card_rows->set_visible(!is_folded());
+	set_focus_mode(can_fold ? FOCUS_ALL : FOCUS_ACCESSIBILITY);
+}
+
+void EditorInspectorCategory::count_property(EditorProperty *in_property) {
+	if (in_property->is_read_only()) {
+		return;
+	}
+	counted_properties.push_back(in_property->get_edited_property());
+	in_property->connect(CACHED_NAME("property_can_revert_changed"), member_callable(static_cast<CanvasItem *>(this), &CanvasItem::queue_redraw).unbind(2));
+}
+
+int EditorInspectorCategory::get_changed_count() const {
+	Object *object = ObjectRegistry::get_instance(card_object);
+	RETURN_VALUE_IF_NULL(object, 0);
+
+	int changed = 0;
+	for (const StringName &name : counted_properties) {
+		if (EditorPropertyRevert::can_property_revert(object, name)) {
+			changed++;
+		}
+	}
+	return changed;
+}
+
+// The object keeps the names of its folded cards beside its open sections.
+String EditorInspectorCategory::_get_fold_key() const {
+	return "folded_card/" + info.name;
+}
+
+bool EditorInspectorCategory::is_folded() const {
+	Object *object = ObjectRegistry::get_instance(card_object);
+	return can_fold && object != nullptr && object->editor_is_section_unfolded(_get_fold_key());
+}
+
+void EditorInspectorCategory::set_folded(bool in_folded) {
+	Object *object = ObjectRegistry::get_instance(card_object);
+	if (!can_fold || object == nullptr) {
+		return;
+	}
+	object->editor_set_section_unfold(_get_fold_key(), in_folded);
+	card_rows->set_visible(!in_folded);
+	queue_redraw();
 }
 
 void EditorInspectorCategory::set_color_level(int in_color_level) {
@@ -211,6 +340,10 @@ void EditorInspectorCategory::_update_icon() {
 	}
 
 	icon = Ref<Texture2D>();
+	// Class icons come from the running editor.
+	if (!EditorNode::get_singleton()) {
+		return;
+	}
 	const Ref<Script> script = load_category_script(info);
 	if (script.is_valid()) {
 		const StringName class_name = EditorNode::get_editor_data().script_class_get_name(script->get_path());
@@ -229,11 +362,21 @@ void EditorInspectorCategory::_theme_changed() {
 }
 
 void EditorInspectorCategory::gui_input(const Ref<InputEvent> &in_event) {
-	const Ref<InputEventMouseButton> &click = in_event;
-	if (click.is_null() || !click->is_pressed() || click->get_button_index() != MouseButton::RIGHT) {
+	if (can_fold && in_event->is_action_pressed(CACHED_NAME("ui_accept"))) {
+		set_folded(!is_folded());
+		accept_event();
 		return;
 	}
-	_popup_context_menu(get_screen_position() + click->get_position());
+	const Ref<InputEventMouseButton> &click = in_event;
+	if (click.is_null() || !click->is_pressed()) {
+		return;
+	}
+	if (click->get_button_index() == MouseButton::RIGHT) {
+		_popup_context_menu(get_screen_position() + click->get_position());
+	} else if (click->get_button_index() == MouseButton::LEFT && can_fold) {
+		set_folded(!is_folded());
+		accept_event();
+	}
 }
 
 void EditorInspectorCategory::_copy_category_values() {

@@ -380,7 +380,7 @@ TEST_CASE("[Editor][NewProject] A download that fails warns, keeps the form read
 
 	ProjectForm *form = heap_new(ProjectForm);
 	form->set_mode(ProjectForm::MODE_NEW);
-	form->choose_template("night_ridge");
+	form->choose_template("drone_yard");
 	TestProjectFormAccessor::set_name(form, "Failed Test");
 	TestProjectFormAccessor::set_path(form, folder);
 	TestProjectFormAccessor::show_step(form, ProjectForm::STEP_CREATE);
@@ -460,7 +460,7 @@ TEST_CASE("[Editor][NewProject] Each starter kit has a 16 by 9 screenshot built 
 		CHECK_MESSAGE(picture->get_width() >= 400, entry.id);
 		CHECK_MESSAGE(Math::abs(float(picture->get_width()) / picture->get_height() - 16.0f / 9.0f) < 0.02f, entry.id);
 	}
-	CHECK(kits == 6);
+	CHECK(kits == 5);
 	CHECK(ProjectTemplateCard::load_picture("no-such-kit").is_null());
 }
 
@@ -639,7 +639,7 @@ TEST_CASE("[Editor][NewProject] The steps are drawn from the palette") {
 		CHECK_MESSAGE(chosen->get_shadow_size() == EDSCALE_RND(2), name);
 		CHECK_MESSAGE(idle->get_bg_color() == palette->panel, name);
 		CHECK_MESSAGE(idle->get_border_color() == palette->line, name);
-		CHECK_MESSAGE(idle->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(14), name);
+		CHECK_MESSAGE(idle->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(20), name);
 		CHECK_MESSAGE(theme->get_constant("margin_left", "RendererCardBody") == EDSCALE_RND(20), name);
 		CHECK_MESSAGE(theme->get_color("icon_color", "RendererCardBody") == palette->accent.lightened(0.22), name);
 		CHECK_MESSAGE(theme->get_color("font_color", "RendererCardTitle") == palette->text, name);
@@ -655,10 +655,10 @@ TEST_CASE("[Editor][NewProject] The steps are drawn from the palette") {
 		REQUIRE(card.is_valid());
 		CHECK_MESSAGE(card->get_bg_color() == palette->panel, name);
 		CHECK_MESSAGE(card->get_border_color() == palette->line, name);
-		CHECK_MESSAGE(card->get_content_margin(SIDE_LEFT) == EDSCALE_RND(22), name);
+		CHECK_MESSAGE(card->get_content_margin(SIDE_LEFT) == EDSCALE_RND(20), name);
 		// The first field label brings its own space above, so the card pads less at the top.
-		CHECK_MESSAGE(card->get_content_margin(SIDE_TOP) == EDSCALE_RND(16), name);
-		CHECK_MESSAGE(card->get_content_margin(SIDE_BOTTOM) == EDSCALE_RND(22), name);
+		CHECK_MESSAGE(card->get_content_margin(SIDE_TOP) == EDSCALE_RND(12), name);
+		CHECK_MESSAGE(card->get_content_margin(SIDE_BOTTOM) == EDSCALE_RND(20), name);
 
 		// A hint and a switch sit flush in the card, so they line up with the fields.
 		CHECK_MESSAGE(theme->get_color("font_color", "ProjectFormMessage") == palette->text_dim, name);

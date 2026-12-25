@@ -4,6 +4,7 @@
 #include "editor_property_name_processor.h"
 
 #include "core/string/translation_system.h"
+#include "editor/inspector/editor_plain_names.h"
 #include "editor/settings/editor_settings.h"
 
 namespace {
@@ -304,6 +305,11 @@ StringName EditorPropertyNameProcessor::_get_context(const String &in_name_arg, 
 	return *context;
 }
 
+String EditorPropertyNameProcessor::_get_words(const String &in_name_arg, const String &in_path) const {
+	const String plain = EditorPlainNames::get_segment_name(in_name_arg, in_path);
+	return plain.is_empty() ? _capitalize_name(in_name_arg) : plain;
+}
+
 String EditorPropertyNameProcessor::process_name(const String &in_name_arg, Style in_style, const String &in_property, const StringName &in_class) const {
 	switch (in_style) {
 		case STYLE_RAW: {
@@ -311,11 +317,11 @@ String EditorPropertyNameProcessor::process_name(const String &in_name_arg, Styl
 		} break;
 
 		case STYLE_CAPITALIZED: {
-			return _capitalize_name(in_name_arg);
+			return _get_words(in_name_arg, in_property);
 		} break;
 
 		case STYLE_LOCALIZED: {
-			const String capitalized = _capitalize_name(in_name_arg);
+			const String capitalized = _get_words(in_name_arg, in_property);
 			if (TranslationSystem::get_singleton()) {
 				return TranslationSystem::get_singleton()->get_property_domain()->translate(capitalized, _get_context(in_name_arg, in_property, in_class));
 			}

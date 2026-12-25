@@ -364,6 +364,7 @@ void StageEditor::set_show_all_nodes(bool in_show_all_nodes) {
 void StageEditor::set_as_scene_tree_dock() {
 	is_scene_tree_dock = true;
 	cache.counts_resources = true;
+	tree->set_theme_type_variation("StageTree");
 }
 
 void StageEditor::set_display_foreign_nodes(bool in_display) {
@@ -453,6 +454,7 @@ void StageEditor::register_members() {
 
 	ClassRegistry::bind_method(D_METHOD("update_tree"), &StageEditor::update_tree);
 
+	ADD_SIGNAL(MethodInfo("rows_changed"));
 	ADD_SIGNAL(MethodInfo("node_selected"));
 	ADD_SIGNAL(MethodInfo("entity_renamed"));
 	ADD_SIGNAL(MethodInfo("node_prerename"));

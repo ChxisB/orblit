@@ -123,7 +123,7 @@ RichTextLabel *make_tooltip_label(VBoxContainer *in_column) {
 	label->set_autowrap_mode(TextSystem::AUTOWRAP_OFF);
 	label->set_anchors_and_offsets_preset(Control::PRESET_TOP_LEFT);
 	label->add_theme_color_override(SCENE_NAME(font_color), Color(0.8f, 0.8f, 0.8f, 1));
-	label->add_theme_constant_override("paragraph_separation", 5);
+	label->add_theme_constant_override("paragraph_separation", 4);
 	return label;
 }
 

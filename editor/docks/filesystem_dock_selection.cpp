@@ -40,7 +40,7 @@ void FileSystemDock::_tree_multi_selected(Object *in_item, int in_column, bool i
 	const bool is_favorite_file = selected->get_parent() == favorites_item && !selected_path.ends_with("/");
 	current_path = is_favorite_file ? String("Favorites") : selected_path;
 
-	_set_current_path_line_edit_text(current_path);
+	_update_path_row();
 	_push_to_history();
 	if (!updating_tree && display_mode != DISPLAY_MODE_TREE_ONLY) {
 		_update_file_list(true);
@@ -215,7 +215,7 @@ void FileSystemDock::_tree_empty_click(const Vector2 &in_pos_arg, MouseButton in
 void FileSystemDock::_tree_empty_selected() {
 	tree->deselect_all();
 	current_path = "";
-	current_path_line_edit->set_text(current_path);
+	_update_path_row();
 	if (file_list_vb->is_visible()) {
 		_update_file_list(false);
 	}
@@ -259,7 +259,6 @@ void FileSystemDock::_file_list_empty_clicked(const Vector2 &in_pos_arg, MouseBu
 	if (in_mouse_button_index != MouseButton::RIGHT || !searched_tokens.is_empty()) {
 		return;
 	}
-	current_path = current_path_line_edit->get_text();
 	// The favorites are not a folder.
 	if (current_path == "Favorites") {
 		return;
@@ -276,7 +275,7 @@ void FileSystemDock::_file_multi_selected(int in_index, bool in_selected) {
 		const String path = files->get_item_metadata(in_index);
 		if (!path.ends_with("/")) {
 			current_path = path;
-			current_path_line_edit->set_text(path);
+			_update_path_row();
 		}
 	}
 
@@ -285,6 +284,7 @@ void FileSystemDock::_file_multi_selected(int in_index, bool in_selected) {
 }
 
 void FileSystemDock::_update_selection_changed() {
+	_update_foot();
 	Vector<String> selection = _tree_get_selected();
 	selection.append_array(_file_list_get_selected());
 	if (prev_selection == selection) {
@@ -297,7 +297,7 @@ void FileSystemDock::_update_selection_changed() {
 void FileSystemDock::_file_removed(const String &in_file) {
 	emit_signal(CACHED_NAME("file_removed"), in_file);
 	current_path = nearest_existing_directory(in_file);
-	current_path_line_edit->set_text(current_path);
+	_update_path_row();
 }
 
 void FileSystemDock::_drop_folder_colors_under(const String &in_folder) {
@@ -320,7 +320,7 @@ void FileSystemDock::_folder_removed(const String &in_folder) {
 	current_path = nearest_existing_directory(in_folder);
 	_drop_folder_colors_under(in_folder);
 
-	current_path_line_edit->set_text(current_path);
+	_update_path_row();
 	EditorFileSystemDirectory *directory = EditorFileSystem::get_singleton()->get_filesystem_path(current_path);
 	if (directory) {
 		directory->force_update();

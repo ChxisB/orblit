@@ -37,6 +37,7 @@
 #include "scene/stage/timer.h"
 #include "scene/stage/window.h"
 #include "scene/ui/control.h"
+#include "scene/ui/margin_container.h"
 #include "scene/ui/menu_button.h"
 #include "scene/ui/panel.h"
 #include "scene/ui/split_container.h"
@@ -252,7 +253,13 @@ void EditorNodeBuilder::create_center_island() {
 }
 
 void EditorNodeBuilder::create_main_screen() {
-	node.editor_main_screen = make_child(scene_column, heap_new(EditorMainScreen));
+	// The ring lies over the main screen and rounds its square corners.
+	MarginContainer *screen_frame = make_child(scene_column, heap_new(MarginContainer));
+	screen_frame->set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	node.editor_main_screen = make_child(screen_frame, heap_new(EditorMainScreen));
+	Panel *screen_ring = make_child(screen_frame, heap_new(Panel));
+	screen_ring->set_theme_type_variation("IslandRing");
+	screen_ring->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
 	node.title_bar->set_center_control(node.editor_main_screen->get_internal_container());
 	node.editor_dock_manager->register_dock_slot(node.editor_main_screen);
 
@@ -288,12 +295,15 @@ void EditorNodeBuilder::create_docks() {
 	node.main_hsplit->set_split_offsets({ scaled_width, -scaled_width });
 }
 
+// FileSystem and History start in the bottom panel, so it is registered before the docks.
 void EditorNodeBuilder::create_bottom_panel() {
 	node.bottom_panel = heap_new(EditorBottomPanel);
 	node.editor_dock_manager->register_dock_slot(node.bottom_panel);
 	node.center_split->add_child(node.bottom_panel);
 	node.center_split->set_dragger_visibility(SplitContainer::DRAGGER_HIDDEN);
+}
 
+void EditorNodeBuilder::create_bottom_docks() {
 	MenuButton *spinner = heap_new(MenuButton);
 	node.update_spinner = spinner;
 	spinner->set_theme_type_variation("BottomPanelButton");
@@ -309,23 +319,27 @@ void EditorNodeBuilder::create_bottom_panel() {
 	node._update_update_spinner();
 
 	node.log = add_dock_of(node.editor_dock_manager, heap_new(EditorLog));
-	node.editor_dock_manager->add_dock(heap_new(TodoDock));
 }
 
-void EditorNodeBuilder::create_chat_island() {
+// Each side panel is an island at the far right, outside the dock slots, so it has no dock menu. Its header
+// button shows and hides it, and it starts hidden.
+void EditorNodeBuilder::add_side_island(Control *in_content, Button *in_toggle) {
+	PanelContainer *island = heap_new(PanelContainer);
+	island->set_theme_type_variation("SideIsland");
+	island->set_custom_minimum_size(Size2(SIDE_PANEL_WIDTH * EDSCALE, 0));
+	island->hide();
+	island->add_child(in_content);
+	content_row->add_child(island);
+	in_toggle->connect(SCENE_NAME(toggled), member_callable(static_cast<CanvasItem *>(island), &CanvasItem::set_visible));
+}
+
+void EditorNodeBuilder::create_side_islands() {
 	node.ai_host = heap_new(AiEditorHost);
 	AiEditorHost *host = node.ai_host;
 	AiLinkPanel *link_panel = heap_new(AiLinkPanel(host->get_link(), host->get_clients()));
 
-	// The chat is one island at the far right, outside the dock slots, so it has no dock menu. The header
-	// button shows and hides it, and it starts hidden.
-	PanelContainer *chat_panel = heap_new(PanelContainer);
-	chat_panel->set_theme_type_variation("ChatIsland");
-	chat_panel->set_custom_minimum_size(Size2(CHAT_PANEL_WIDTH * EDSCALE, 0));
-	chat_panel->hide();
-	chat_panel->add_child(heap_new(AiChatDock(host->get_catalogue(), host->get_keys(), host->get_choice(), link_panel)));
-	content_row->add_child(chat_panel);
-	node.assistant_button->connect(SCENE_NAME(toggled), member_callable(static_cast<CanvasItem *>(chat_panel), &CanvasItem::set_visible));
+	add_side_island(heap_new(TodoDock), node.todo_button);
+	add_side_island(heap_new(AiChatDock(host->get_catalogue(), host->get_keys(), host->get_choice(), link_panel)), node.assistant_button);
 
 	node.center_split->connect(SCENE_NAME(resized), member_callable(&node, &EditorNode::_vp_resized));
 }

@@ -19,6 +19,7 @@
 #include "scene/planar/entity_planar.h"
 #include "scene/resources/prefab.h"
 #include "scene/resources/style_box_flat.h"
+#include "scene/ui/label.h"
 #include "scene/ui/menu_button.h"
 #include "scene/ui/panel_container.h"
 
@@ -97,6 +98,9 @@ HBoxContainer *StageDock::_build_toolbar() {
 	row->add_theme_constant_override("separate", 0);
 
 	button_add = _make_toolbar_button(row, TOOL_NEW, TTRC("Add/Create a New Node."), "scene_tree/add_child_node");
+	button_add->set_theme_type_variation("AccentRoundButton");
+	// A button stretched to the height of the row would not be a circle.
+	button_add->set_v_size_flags(SIZE_SHRINK_CENTER);
 	button_instance = _make_toolbar_button(row, TOOL_INSTANTIATE, TTRC("Instantiate a scene file as a Node. Creates an inherited scene if no root node exists."), "scene_tree/instantiate_scene");
 
 	// The text input above the tree. A middle click on it opens the filter menu.
@@ -158,6 +162,15 @@ void StageDock::_build_tree_switch(VBoxContainer *in_column) {
 	button_panel->hide();
 }
 
+void StageDock::_build_thing_count(VBoxContainer *in_column) {
+	thing_count = heap_new(Label);
+	thing_count->set_theme_type_variation("StageCount");
+	thing_count->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	in_column->add_child(thing_count);
+	scene_tree->connect("rows_changed", member_callable(this, &StageDock::_update_thing_count));
+	scene_tree->connect(SCENE_NAME(visibility_changed), member_callable(this, &StageDock::_update_thing_count));
+}
+
 void StageDock::_build_tree_page(VBoxContainer *in_column) {
 	main_mc = heap_new(MarginContainer);
 	in_column->add_child(main_mc);
@@ -183,6 +196,7 @@ void StageDock::_build_tree_page(VBoxContainer *in_column) {
 	scene_tree->connect("nodes_rearranged", member_callable(this, &StageDock::_nodes_dragged));
 	scene_tree->connect("files_dropped", member_callable(this, &StageDock::_files_dropped));
 	scene_tree->connect("script_dropped", member_callable(this, &StageDock::_script_dropped));
+	_build_thing_count(in_column);
 	scene_tree->connect("nodes_dragged", member_callable(this, &StageDock::_nodes_drag_begin));
 
 	// Signals of the tree control inside it.

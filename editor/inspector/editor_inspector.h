@@ -87,6 +87,7 @@ protected:
 		Color readonly_property_color;
 		Color readonly_warning_color;
 		Color sub_inspector_property_color;
+		Color changed_color;
 		Color warning_color;
 	} theme_cache;
 
@@ -192,6 +193,7 @@ private:
 	ORBLIT_VIRTUAL1(_set_read_only, bool)
 
 	void _update_flags();
+	void _draw_changed_dot(float in_from, float in_height);
 
 	// How much room the children that sit between the two side containers ask for.
 	struct ChildMeasure {
@@ -426,24 +428,45 @@ class EditorInspectorCategory : public Control {
 
 		Ref<Font> bold_font;
 		int bold_font_size = 0;
+		Ref<Font> class_font;
+		int class_font_size = 0;
 
 		int class_icon_size = 0;
 		int horizontal_separation = 0;
 		int vertical_separation = 0;
 
 		Color font_color;
+		Color class_color;
+		Color changed_color;
 
 		Ref<Texture2D> icon_copy;
 		Ref<Texture2D> icon_favorites;
 		Ref<Texture2D> icon_help;
+		Ref<Texture2D> icon_open;
+		Ref<Texture2D> icon_folded;
+
+		Ref<StyleBox> icon_chip;
+		Ref<StyleBox> changed_pill;
 		Ref<Texture2D> icon_paste;
 		Ref<Texture2D> icon_unfavorite;
 	} theme_cache;
 
+	// Set for the card of one class, so it can fold and count its changes.
+	ObjectID card_object;
+	Control *card_rows = nullptr;
+	bool can_fold = false;
+	String class_text;
+	LocalVector<StringName> counted_properties;
+
 	Ref<StyleBox> _get_background() const;
 	void _copy_category_values();
 	void _create_menu();
-	void _draw_header();
+	Size2 _get_chip_size() const;
+	String _get_fold_key() const;
+	Rect2 _place_in_head(float in_from, const Size2 &in_size) const;
+	float _draw_head_line(const Ref<TextLine> &in_line, const Color &in_color, float in_from, float in_width);
+	float _draw_head_end(float in_right, float in_names_end);
+	void _draw_head();
 	void _paste_category_values();
 	void _refresh_menu_icons();
 	void _update_accessibility_element();
@@ -485,6 +508,17 @@ public:
 	virtual Control *make_custom_tooltip(const String &in_text) const override;
 
 	void register_property(EditorProperty *in_property) { category_properties.push_back(in_property); }
+
+	// The class in the words a person new to the engine would use.
+	static String get_plain_name(const String &in_class);
+	String get_title() const { return label; }
+	String get_class_text() const { return class_text; }
+
+	void set_card(Object *in_object, Control *in_rows, bool in_can_fold);
+	void count_property(EditorProperty *in_property);
+	int get_changed_count() const;
+	bool is_folded() const;
+	void set_folded(bool in_folded);
 };
 
 class EditorInspectorSection : public Container {
@@ -550,7 +584,7 @@ class EditorInspectorSection : public Container {
 	void _apply_user_check(bool in_checked, const Variant &in_emitted);
 	void _arrange_children();
 	Ref<Texture2D> _get_arrow();
-	Ref<Texture2D> _get_checkbox();
+	Ref<Texture2D> _get_switch() const;
 	void _clear_hover();
 	bool _can_click_unfold() const;
 	void _copy_section_values();
@@ -558,7 +592,7 @@ class EditorInspectorSection : public Container {
 	int _draw_change_count(HeaderLayout &io_layout, int in_available);
 	void _draw_header_arrow(HeaderLayout &io_layout);
 	void _draw_header_background(const HeaderLayout &in_layout);
-	void _draw_header_checkbox(HeaderLayout &io_layout);
+	void _draw_header_switch(HeaderLayout &io_layout);
 	void _draw_header_icon(const Ref<Texture2D> &in_icon, bool in_hover, Rect2 &out_rect, HeaderLayout &io_layout);
 	void _draw_header_title(const HeaderLayout &in_layout, int in_available);
 	void _draw_indent_guide(const HeaderLayout &in_layout);
@@ -583,9 +617,11 @@ class EditorInspectorSection : public Container {
 		Ref<Texture2D> icon_copy;
 		Ref<Texture2D> icon_copy_path;
 		Ref<Texture2D> icon_gui_animation_key;
-		Ref<Texture2D> icon_gui_checked;
+		Ref<Texture2D> switch_on;
+		Ref<Texture2D> switch_off;
+		Ref<Texture2D> switch_on_mirrored;
+		Ref<Texture2D> switch_off_mirrored;
 		Ref<Texture2D> icon_gui_revert;
-		Ref<Texture2D> icon_gui_unchecked;
 		Ref<Texture2D> icon_paste;
 
 		Ref<Font> bold_font;
@@ -595,12 +631,9 @@ class EditorInspectorSection : public Container {
 		Ref<Font> light_font;
 		int light_font_size = 0;
 
-		Color font_hover_color;
 		Color font_disabled_color;
 		Color font_color;
 		Color font_hover_mono_color;
-		Color font_hover_pressed_color;
-		Color font_pressed_color;
 		Color prop_subsection;
 		Color warning_color;
 
@@ -897,6 +930,7 @@ private:
 	HashMap<StringName, List<EditorProperty *>> editor_property_map;
 	HashSet<StringName> pending;
 	List<EditorInspectorSection *> sections;
+	LocalVector<EditorInspectorCategory *> cards;
 
 	//
 
@@ -916,6 +950,7 @@ private:
 	bool update_all_pending = false;
 	bool use_doc_hints = false;
 	bool use_filter = false;
+	bool show_only_changed = false;
 	bool use_folding = false;
 	bool use_settings_name_style = true;
 	bool wide_editors = false;
@@ -997,7 +1032,7 @@ private:
 	void _update_property_editor(EditorProperty *in_ep);
 
 	int _get_array_page(const StringName &in_prefix);
-	bool _is_category_empty(const List<PropertyInfo>::Element *in_category, const String &in_filter) const;
+	bool _is_category_empty(Object *in_object, const List<PropertyInfo>::Element *in_category, const String &in_filter) const;
 	String _describe_class_category(TreeState &io_state, const PropertyInfo &in_info);
 	StringName _get_doc_class_name(const TreeState &in_state);
 	int _get_focusable_to_restore();
@@ -1051,6 +1086,10 @@ private:
 	void _section_toggled_by_user(const String &in_path, bool in_value);
 
 	void _vscroll_changed(double);
+
+	bool _is_filtered_unchanged(Object *in_object, const StringName &in_property) const;
+	bool _is_needed_switch(Object *in_object, const List<PropertyInfo>::Element *in_switch, const String &in_prefix, uint32_t in_ends) const;
+	VBoxContainer *_add_card(VBoxContainer *in_parent, EditorInspectorCategory *in_head);
 
 protected:
 	static void register_members();
@@ -1134,6 +1173,7 @@ public:
 
 	void set_use_filter(bool in_use_arg);
 	void register_text_enter(Entity *in_line_edit);
+	void set_show_only_changed(bool in_only_changed);
 
 	void set_use_folding(bool in_use_folding, bool in_update_tree = true);
 	bool is_using_folding();

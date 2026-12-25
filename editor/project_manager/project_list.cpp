@@ -490,8 +490,8 @@ ProjectList::ProjectList() {
 	// An empty column counts as expanded, so a lone card keeps to its half of the grid.
 	rows->set_columns(2);
 	rows->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	rows->add_theme_constant_override("h_separation", 14 * EDSCALE);
-	rows->add_theme_constant_override("v_separation", 14 * EDSCALE);
+	rows->add_theme_constant_override("h_separation", 16 * EDSCALE);
+	rows->add_theme_constant_override("v_separation", 16 * EDSCALE);
 	add_child(rows);
 
 	_config_path = EditorPaths::get_singleton()->get_data_dir().path_join("projects.cfg");

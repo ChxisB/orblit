@@ -128,6 +128,12 @@ public:
 	void set_default_slot(DockSlot in_slot);
 	DockSlot get_default_slot() const { return default_slot; }
 
+	// A dock that starts in the bottom panel is pinned there, and no other dock moves down to it.
+	bool is_pinned() const { return default_slot == DOCK_SLOT_BOTTOM; }
+	bool can_sit_in(int in_slot) const;
+	int get_load_slot(int in_saved_slot) const;
+	bool can_move_to(const DockTabContainer *in_container) const;
+
 	void set_available_layouts(BitField<DockLayout> in_layouts) { available_layouts = in_layouts; }
 	BitField<DockLayout> get_available_layouts() const { return available_layouts; }
 

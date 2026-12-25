@@ -2,6 +2,7 @@
 /*  filesystem_dock_file_list.cpp                                         */
 
 #include "core/object/callable_mp.h"
+#include "editor/docks/filesystem_breadcrumbs.h"
 #include "editor/docks/filesystem_dock.h"
 #include "editor/editor_string_names.h"
 #include "editor/inspector/editor_resource_preview.h"
@@ -68,6 +69,7 @@ void FileSystemDock::_set_up_file_list_layout(FileListState &io_state) {
 	io_state.use_thumbnails = file_list_display_mode == FILE_LIST_DISPLAY_THUMBNAILS;
 
 	if (io_state.use_thumbnails) {
+		files->set_theme_type_variation("FileTiles");
 		files->set_max_columns(0);
 		files->set_icon_mode(ItemList::ICON_MODE_TOP);
 		files->set_fixed_column_width(thumbnail_size * 3 / 2);
@@ -80,6 +82,7 @@ void FileSystemDock::_set_up_file_list_layout(FileListState &io_state) {
 		io_state.file_thumbnail = get_editor_theme_icon(icons.file);
 		io_state.broken_file_thumbnail = get_editor_theme_icon(icons.broken_file);
 	} else {
+		files->set_theme_type_variation("ItemListSecondary");
 		files->set_icon_mode(ItemList::ICON_MODE_LEFT);
 		files->set_max_columns(1);
 		files->set_max_text_lines(1);
@@ -99,8 +102,9 @@ void FileSystemDock::_collect_favorite_entries(const FileListState &in_state, Li
 		}
 
 		if (favorite == "res://") {
-			if (_search_accepts("/")) {
-				_add_folder_item("/", favorite, in_state.folder_icon);
+			const String label = FileSystemBreadcrumbs::get_project_label();
+			if (_search_accepts(label)) {
+				_add_folder_item(label, favorite, in_state.folder_icon);
 			}
 		} else if (favorite.ends_with("/")) {
 			const String folder_name = favorite.substr(0, favorite.length() - 1).get_file();
@@ -198,7 +202,7 @@ bool FileSystemDock::_collect_directory_entries(FileListState &io_state, List<Fi
 void FileSystemDock::_add_file_list_item(FileListState &io_state, const FileInfo &in_info, bool in_keep_selection) {
 	const Ref<Texture2D> type_icon = _get_tree_item_icon(!in_info.import_broken, in_info.type, in_info.icon_path);
 	const Ref<Texture2D> thumbnail = in_info.import_broken ? io_state.broken_file_thumbnail : io_state.file_thumbnail;
-	String tooltip = in_info.path;
+	String tooltip = FileSystemBreadcrumbs::get_shown_path(in_info.path);
 	if (in_info.import_broken) {
 		tooltip += "\n" + TTR("Status: Import of file failed. Please fix file and reimport manually.");
 	}
@@ -239,7 +243,7 @@ void FileSystemDock::_update_file_list(bool in_keep_selection, const Vector<Stri
 	}
 
 	files->clear();
-	_set_current_path_line_edit_text(current_path);
+	_update_path_row();
 	_set_up_file_list_layout(state);
 
 	List<FileInfo> file_list;
@@ -258,4 +262,5 @@ void FileSystemDock::_update_file_list(bool in_keep_selection, const Vector<Stri
 	if (files->get_current() == -1 && !state.valid_selection.is_empty()) {
 		files->set_current(*state.valid_selection.begin());
 	}
+	_update_foot();
 }

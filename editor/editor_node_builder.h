@@ -7,11 +7,14 @@
 #include "scene/stage/entity.h"
 
 class DockSplitContainer;
+class Button;
+class Control;
 class DockTabContainer;
 class EditorAudioBuses;
 class EditorNode;
 class FileSystemDock;
 class HBoxContainer;
+class Shortcut;
 class VBoxContainer;
 
 // Adds a child and hands it back, so a member can be set in the same statement.
@@ -25,8 +28,8 @@ T *make_child(Entity *in_parent, T *in_child) {
 // widgets that only exist during start up, so they live here and not in the node. Nothing here runs after
 // the node is built.
 class EditorNodeBuilder final {
-	static constexpr int ASSISTANT_SIZE = 36;
-	static constexpr int CHAT_PANEL_WIDTH = 340;
+	static constexpr int PANEL_BUTTON_SIZE = 36;
+	static constexpr int SIDE_PANEL_WIDTH = 340;
 	static constexpr int SIDE_DOCK_WIDTH = 280;
 
 	EditorNode &node;
@@ -63,9 +66,13 @@ class EditorNodeBuilder final {
 	void fill_renderer_selector();
 	void create_header_controls();
 	void create_header_widgets();
-	void create_docks();
+	void create_panel_buttons();
+	Button *make_panel_button(const Ref<Shortcut> &in_shortcut, const String &in_name);
 	void create_bottom_panel();
-	void create_chat_island();
+	void create_docks();
+	void create_bottom_docks();
+	void create_side_islands();
+	void add_side_island(Control *in_content, Button *in_toggle);
 	void create_confirmation_dialogs();
 	void create_android_dialogs();
 	void create_file_dialogs();

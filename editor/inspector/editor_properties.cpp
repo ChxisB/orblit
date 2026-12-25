@@ -19,11 +19,13 @@
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/create_dialog.h"
+#include "editor/widgets/editor_color_capsule.h"
 #include "editor/widgets/editor_file_dialog.h"
 #include "editor/widgets/editor_variant_type_selectors.h"
 #include "scene/resources/font.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/check_box.h"
+#include "scene/ui/check_button.h"
 #include "scene/ui/color_picker.h"
 #include "scene/ui/dialogs.h"
 #include "scene/ui/label.h"
@@ -829,25 +831,26 @@ void EditorPropertyClassName::_dialog_created() {
 // EditorPropertyCheck
 
 EditorPropertyCheck::EditorPropertyCheck() {
-	checkbox = heap_new(CheckBox);
-	checkbox->set_text(TTR("On"));
-	checkbox->connect(SCENE_NAME(pressed), member_callable(this, &EditorPropertyCheck::_checkbox_pressed));
-	add_child(checkbox);
-	add_focusable(checkbox);
+	toggle = heap_new(CheckButton);
+	toggle->set_h_size_flags(SIZE_SHRINK_BEGIN);
+	toggle->set_accessibility_name(TTR("On"));
+	toggle->connect(SCENE_NAME(pressed), member_callable(this, &EditorPropertyCheck::_toggle_pressed));
+	add_child(toggle);
+	add_focusable(toggle);
 }
 
 void EditorPropertyCheck::_set_read_only(bool in_read_only) {
-	checkbox->set_disabled(in_read_only);
+	toggle->set_disabled(in_read_only);
 }
 
-void EditorPropertyCheck::_checkbox_pressed() {
-	emit_changed(get_edited_property(), checkbox->is_pressed());
+void EditorPropertyCheck::_toggle_pressed() {
+	emit_changed(get_edited_property(), toggle->is_pressed());
 }
 
 void EditorPropertyCheck::update_property() {
 	const bool is_checked = get_edited_property_value();
-	checkbox->set_pressed(is_checked);
-	checkbox->set_disabled(is_read_only());
+	toggle->set_pressed(is_checked);
+	toggle->set_disabled(is_read_only());
 }
 
 // EditorPropertyEnum
@@ -1053,7 +1056,7 @@ void EditorPropertyCallable::update_property() {
 // EditorPropertyColor
 
 EditorPropertyColor::EditorPropertyColor() {
-	picker = heap_new(ColorPickerButton);
+	picker = heap_new(EditorColorCapsule);
 	picker->set_flat(true);
 	picker->set_theme_type_variation(CACHED_NAME("EditorInspectorButton"));
 	picker->connect("color_changed", member_callable(this, &EditorPropertyColor::_color_changed));

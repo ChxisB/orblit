@@ -13,6 +13,7 @@
 #include "editor/settings/editor_feature_profile.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/stage/stage.h"
+#include "scene/ui/panel_container.h"
 #include "scene/ui/separator.h"
 
 namespace {
@@ -80,14 +81,14 @@ EditorInspector::EditorInspector() {
 	favorites_category = heap_new(EditorInspectorCategory);
 	favorites_category->set_as_favorite();
 	favorites_category->connect("unfavorite_all", member_callable(this, &EditorInspector::_clear_current_favorites));
-	favorites_section->add_child(favorites_category);
+	VBoxContainer *favorites_rows = _add_card(favorites_section, favorites_category);
 
 	favorites_vbox = make_vbox(CACHED_NAME("EditorPropertyContainer"));
-	favorites_section->add_child(favorites_vbox);
+	favorites_rows->add_child(favorites_vbox);
 	favorites_vbox->hide();
 
 	favorites_groups_vbox = make_vbox(CACHED_NAME("EditorInspectorContainer"));
-	favorites_section->add_child(favorites_groups_vbox);
+	favorites_rows->add_child(favorites_groups_vbox);
 	favorites_groups_vbox->hide();
 
 	favorites_separator = heap_new(HSeparator);
@@ -160,6 +161,21 @@ EditorInspectorActionButton::EditorInspectorActionButton(const String &in_text, 
 	set_text(in_text);
 	set_theme_type_variation(CACHED_NAME("InspectorActionButton"));
 	set_h_size_flags(SIZE_SHRINK_CENTER);
+}
+
+// A card holds one head and the rows under it. Returns where the rows go.
+VBoxContainer *EditorInspector::_add_card(VBoxContainer *in_parent, EditorInspectorCategory *in_head) {
+	PanelContainer *card = heap_new(PanelContainer);
+	card->set_theme_type_variation(in_head->color_level == -1 ? CACHED_NAME("EditorInspectorCard") : CACHED_NAME("EditorInspectorSubCard"));
+	in_parent->add_child(card);
+
+	VBoxContainer *column = make_vbox(CACHED_NAME("EditorPropertyContainer"));
+	card->add_child(column);
+	column->add_child(in_head);
+
+	VBoxContainer *rows = make_vbox(CACHED_NAME("EditorPropertyContainer"));
+	column->add_child(rows);
+	return rows;
 }
 
 void EditorInspector::_refresh_theme_caches() {
@@ -564,6 +580,7 @@ void EditorInspector::_clear(bool in_hide_plugins) {
 
 	editor_property_map.clear();
 	sections.clear();
+	cards.clear();
 	pending.clear();
 	restart_request_props.clear();
 	property_selected = StringName();
@@ -671,6 +688,9 @@ void EditorInspector::collapse_all_folding() {
 }
 
 void EditorInspector::expand_all_folding() {
+	for (EditorInspectorCategory *card : cards) {
+		card->set_folded(false);
+	}
 	for (EditorInspectorSection *section : sections) {
 		section->unfold();
 	}
@@ -678,6 +698,12 @@ void EditorInspector::expand_all_folding() {
 }
 
 void EditorInspector::expand_revertable() {
+	for (EditorInspectorCategory *card : cards) {
+		if (card->get_changed_count() > 0) {
+			card->set_folded(false);
+		}
+	}
+
 	HashSet<EditorInspectorSection *> current;
 	for (EditorInspectorSection *section : sections) {
 		if (section->has_revertable_properties()) {

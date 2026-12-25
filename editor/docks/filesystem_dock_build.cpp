@@ -4,7 +4,9 @@
 #include "core/config/project_settings.h"
 #include "core/object/callable_mp.h"
 #include "core/os/keyboard.h"
+#include "editor/docks/filesystem_breadcrumbs.h"
 #include "editor/docks/filesystem_dock.h"
+#include "editor/docks/filesystem_foot.h"
 #include "editor/editor_node.h"
 #include "editor/file_system/dependency_editor.h"
 #include "editor/inspector/editor_resource_tooltip_plugins.h"
@@ -86,7 +88,7 @@ void FileSystemDock::_configure_dock() {
 	set_name(TTRC("FileSystem"));
 	set_icon_name("Folder");
 	set_dock_shortcut(ED_SHORTCUT_AND_COMMAND("docks/open_filesystem", TTRC("Open FileSystem Dock"), KeyModifierMask::ALT | Key::F));
-	set_default_slot(EditorDock::DOCK_SLOT_LEFT_BR);
+	set_default_slot(EditorDock::DOCK_SLOT_BOTTOM);
 	set_available_layouts(DOCK_LAYOUT_ALL);
 
 	ProjectSettings::get_singleton()->add_hidden_prefix("file_customization/");
@@ -131,6 +133,12 @@ void FileSystemDock::_build_toolbars(VBoxContainer *in_parent) {
 	VBoxContainer *top_box = add_new_child<VBoxContainer>(in_parent);
 
 	toolbar_hbc = add_new_child<HBoxContainer>(top_box);
+	button_new = add_new_child<Button>(toolbar_hbc);
+	button_new->set_text(TTRC("New"));
+	button_new->set_theme_type_variation("FilesNewButton");
+	button_new->set_focus_mode(FOCUS_ACCESSIBILITY);
+	button_new->set_tooltip_text(TTRC("Make a folder, scene, script or resource here."));
+	connect_signal_links(button_new, { { SCENE_NAME(pressed), member_callable(this, &FileSystemDock::_open_new_menu) } });
 	HBoxContainer *history_box = add_new_child<HBoxContainer>(toolbar_hbc);
 	history_box->add_theme_constant_override("separation", 0);
 	button_hist_prev = make_history_button(TTRC("Go to previous selected folder/file."));
@@ -138,17 +146,15 @@ void FileSystemDock::_build_toolbars(VBoxContainer *in_parent) {
 	button_hist_next = make_history_button(TTRC("Go to next selected folder/file."));
 	history_box->add_child(button_hist_next);
 
-	current_path_line_edit = heap_new(LineEdit);
-	current_path_line_edit->set_structured_text_bidi_override(TextSystem::STRUCTURED_TEXT_FILE);
-	current_path_line_edit->set_accessibility_name(TTRC("Path"));
-	current_path_line_edit->set_h_size_flags(SIZE_EXPAND_FILL);
-	_set_current_path_line_edit_text(current_path);
-	toolbar_hbc->add_child(current_path_line_edit);
+	// The dock starts tall, so the path has a row of its own until a layout says otherwise.
+	breadcrumbs = add_new_child<FileSystemBreadcrumbs>(top_box);
+	breadcrumbs->set_h_size_flags(SIZE_EXPAND_FILL);
 
 	button_toggle_display_mode = add_new_child<Button>(toolbar_hbc);
 	button_toggle_display_mode->set_focus_mode(FOCUS_ACCESSIBILITY);
 	button_toggle_display_mode->set_tooltip_text(TTRC("Change Split Mode"));
 	button_toggle_display_mode->set_theme_type_variation("FlatMenuButton");
+	button_toggle_display_mode->set_h_size_flags(SIZE_EXPAND | SIZE_SHRINK_END);
 	connect_signal_links(button_toggle_display_mode, { { SCENE_NAME(pressed), member_callable(this, &FileSystemDock::_change_split_mode) } });
 
 	toolbar2_hbc = add_new_child<HBoxContainer>(top_box);
@@ -218,30 +224,25 @@ void FileSystemDock::_build_file_list_panel() {
 										{ "item_edited", member_callable(this, &FileSystemDock::_rename_operation_confirm).bind(false) },
 								});
 
-	bottom_toolbar_hbc = add_new_child<HBoxContainer>(file_list_vb);
-	bottom_toolbar_hbc->set_alignment(BoxContainer::ALIGNMENT_END);
-
-	thumbnail_size_slider = add_new_child<HSlider>(bottom_toolbar_hbc);
+	thumbnail_size_slider = add_new_child<HSlider>(path_hb);
 	thumbnail_size_slider->set_value(GET_EDITOR_SETTING("docks/filesystem/thumbnail_size"));
 	thumbnail_size_slider->set_min(32);
 	thumbnail_size_slider->set_max(224);
 	thumbnail_size_slider->set_step(16);
 	thumbnail_size_slider->set_custom_minimum_size(Size2(64 * EDSCALE, 0));
-	thumbnail_size_slider->set_custom_maximum_size(Size2(128 * EDSCALE, -1));
 	thumbnail_size_slider->set_v_size_flags(SIZE_SHRINK_CENTER);
-	thumbnail_size_slider->set_h_size_flags(SIZE_EXPAND_FILL);
 	thumbnail_size_slider->set_accessibility_name(TTRC("Thumbnail Size"));
 	connect_signal_links(thumbnail_size_slider, { { SCENE_NAME(value_changed), member_callable(this, &FileSystemDock::_thumbnail_size_changed) } });
 
+	button_file_list_display_mode = add_new_child<Button>(path_hb);
+	button_file_list_display_mode->set_accessibility_name(TTRC("Display Mode"));
+	button_file_list_display_mode->set_theme_type_variation("FlatMenuButton");
+
 	// Thumbnails are redrawn once the slider has rested for a moment.
-	thumbnail_debounce_timer = add_new_child<Timer>(bottom_toolbar_hbc);
+	thumbnail_debounce_timer = add_new_child<Timer>(this);
 	thumbnail_debounce_timer->set_one_shot(true);
 	thumbnail_debounce_timer->set_wait_time(1.5);
 	connect_signal_links(thumbnail_debounce_timer, { { "timeout", member_callable(this, &FileSystemDock::_thumbnail_size_timeout) } });
-
-	button_file_list_display_mode = add_new_child<Button>(bottom_toolbar_hbc);
-	button_file_list_display_mode->set_accessibility_name(TTRC("Display Mode"));
-	button_file_list_display_mode->set_theme_type_variation("FlatMenuButton");
 }
 
 void FileSystemDock::_build_scan_overlay(VBoxContainer *in_parent) {
@@ -358,6 +359,7 @@ FileSystemDock::FileSystemDock() {
 	split_box_offset_h = 240 * EDSCALE;
 	_build_tree_panel();
 	_build_file_list_panel();
+	foot = add_new_child<FileSystemFoot>(main_box);
 	_build_scan_overlay(main_box);
 
 	_build_file_dialogs();
@@ -372,7 +374,8 @@ FileSystemDock::FileSystemDock() {
 	history.push_back("res://");
 	display_mode = DISPLAY_MODE_TREE_ONLY;
 	old_display_mode = DISPLAY_MODE_TREE_ONLY;
-	file_list_display_mode = FILE_LIST_DISPLAY_THUMBNAILS;
+	// A tall dock shows this. A wide one asks for thumbnails when it is laid out.
+	file_list_display_mode = FILE_LIST_DISPLAY_LIST;
 	_find_path_project_settings();
 
 	connect_signal_links(ProjectSettings::get_singleton(), { { "settings_changed", member_callable(this, &FileSystemDock::_project_settings_changed) } });
