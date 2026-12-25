@@ -135,6 +135,10 @@ struct GridSpan {
 // Calls p_edge with each pixel where the value under it enters another grid cell.
 template <typename F>
 void for_each_grid_line(const GridSpan &p_span, F p_edge) {
+	// A collapsed view has no pixels, and dividing by its length is undefined.
+	if (p_span.length <= 0) {
+		return;
+	}
 	int previous = 0;
 	for (int i = 0; i <= p_span.length; i++) {
 		const float value = p_span.from + i * (p_span.to - p_span.from) / p_span.length;

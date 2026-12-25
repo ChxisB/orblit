@@ -12,6 +12,7 @@ TEST_FORCE_LINK(test_apple_embedded_project)
 #include "editor/export/apple_embedded_privacy.h"
 #include "editor/export/apple_embedded_spm.h"
 #include "editor/export/apple_embedded_template.h"
+#include "systems/display/display_system_enums.h"
 
 namespace TestAppleEmbeddedProject {
 
@@ -86,7 +87,7 @@ TEST_CASE("[Editor][AppleEmbedded] A fixed landscape side is mirrored for the iP
 	CHECK(apple_orientation_xml(DisplaySystemEnums::SCREEN_LANDSCAPE, false) == left);
 	CHECK(apple_orientation_xml(DisplaySystemEnums::SCREEN_LANDSCAPE, true) == right);
 	CHECK(apple_orientation_xml(DisplaySystemEnums::SCREEN_SENSOR_LANDSCAPE, true) == left + right);
-	CHECK(apple_orientation_xml(DisplaySystemEnums::ScreenOrientation(99), false).is_empty());
+	CHECK(apple_orientation_xml(99, false).is_empty());
 }
 
 TEST_CASE("[Editor][AppleEmbedded] Locale references pair up by id") {

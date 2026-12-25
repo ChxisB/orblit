@@ -52,7 +52,7 @@ String apple_string_elements(const Vector<String> &in_values) {
 
 String apple_orientations_from_project(const Context &in_context, bool in_ipad) {
 	const int orientation = EditorExportPlatform::get_project_setting(in_context.preset, "display/window/handheld/orientation");
-	return apple_orientation_xml(DisplaySystemEnums::ScreenOrientation(orientation), in_ipad);
+	return apple_orientation_xml(orientation, in_ipad);
 }
 
 String apple_usage_text(const Context &in_context, const char *in_option) {
@@ -225,7 +225,7 @@ String apple_expand_placeholder(const ApplePlaceholder &in_placeholder, const St
 	return value;
 }
 
-String apple_orientation_xml(DisplaySystemEnums::ScreenOrientation in_orientation, bool in_ipad) {
+String apple_orientation_xml(int in_orientation, bool in_ipad) {
 	constexpr int LEFT = 1;
 	constexpr int RIGHT = 2;
 	constexpr int UPRIGHT = 4;
@@ -234,12 +234,11 @@ String apple_orientation_xml(DisplaySystemEnums::ScreenOrientation in_orientatio
 	constexpr int ALLOWED[] = { LEFT, UPRIGHT, RIGHT, UPSIDE_DOWN, LEFT | RIGHT, UPRIGHT | UPSIDE_DOWN, LEFT | RIGHT | UPRIGHT | UPSIDE_DOWN };
 	constexpr const char *NAMES[] = { "LandscapeLeft", "LandscapeRight", "Portrait", "PortraitUpsideDown" };
 
-	const int index = in_orientation;
-	if (index < 0 || index >= int(std_size(ALLOWED))) {
+	if (in_orientation < 0 || in_orientation >= int(std_size(ALLOWED))) {
 		return String();
 	}
 
-	int allowed = ALLOWED[index];
+	int allowed = ALLOWED[in_orientation];
 	// The iPad template names the two fixed landscape orientations the other way round.
 	if (in_ipad && (allowed == LEFT || allowed == RIGHT)) {
 		allowed ^= LEFT | RIGHT;

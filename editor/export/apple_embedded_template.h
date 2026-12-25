@@ -5,7 +5,6 @@
 
 #include "editor/export/apple_embedded_signing.h"
 #include "editor/export/apple_embedded_types.h"
-#include "systems/display/display_system_enums.h"
 
 // Fills the $placeholders of the template's project files, one line at a time.
 
@@ -45,7 +44,8 @@ struct ApplePlaceholder {
 // normal look, or "dark" or "tinted".
 [[nodiscard]] String apple_icon_catalog_entry(const AppleIcon &in_icon, const char *in_appearance, const String &in_platform, const String &in_file_name);
 
-[[nodiscard]] String apple_orientation_xml(DisplaySystemEnums::ScreenOrientation in_orientation, bool in_ipad);
+// Takes the raw project setting, which can hold a number outside the enum.
+[[nodiscard]] String apple_orientation_xml(int in_orientation, bool in_ipad);
 [[nodiscard]] String apple_entitlements_xml(const Ref<EditorExportPreset> &in_preset);
 [[nodiscard]] String apple_locale_file_references(const Vector<String> &in_languages);
 [[nodiscard]] String apple_locale_build_references(const Vector<String> &in_languages);
