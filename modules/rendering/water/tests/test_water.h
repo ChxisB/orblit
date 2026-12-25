@@ -6,6 +6,7 @@
 #include "../river_3d.h"
 #include "../river_bake.h"
 #include "../water_3d.h"
+#include "../water_ripples.h"
 #include "../water_shader.h"
 #include "../water_system.h"
 #include "../water_waves.h"
@@ -51,6 +52,91 @@ static void check_compiles(const String &in_code_arg) {
 	info.render_modes = ShaderTypes::get_singleton()->get_modes(RenderingSystemEnums::SHADER_SPATIAL);
 	info.shader_types = ShaderTypes::get_singleton()->get_types();
 	CHECK_MESSAGE(language.compile(in_code_arg, info) == OK, language.get_error_text());
+}
+
+static void run_ripples(WaterRipples &out_ripples, double in_seconds) {
+	for (int i = 0; i < int(in_seconds / WaterRipples::STEP); i++) {
+		out_ripples.advance(WaterRipples::STEP);
+	}
+}
+
+// The sum of the squared heights inside a square round the origin.
+static float ripple_energy(const WaterRipples &in_ripples, float in_half) {
+	float sum = 0.0f;
+	for (float x = -in_half; x <= in_half; x += 0.5f) {
+		for (float y = -in_half; y <= in_half; y += 0.5f) {
+			const float height = in_ripples.height_at(Vector2(x, y));
+			sum += height * height;
+		}
+	}
+	return sum;
+}
+
+TEST_CASE("[WaterRipples] A push makes rings that spread and die away") {
+	WaterRipples ripples;
+	CHECK_FALSE(ripples.is_awake());
+	ripples.push(Vector2(), 1.0f, 0.2f);
+	REQUIRE(ripples.is_awake());
+	CHECK(ripples.height_at(Vector2()) == doctest::Approx(-0.2f).epsilon(0.1));
+	CHECK_EQ(ripples.height_at(Vector2(6, 0)), 0.0f);
+	// Two seconds carry the first ring six meters.
+	run_ripples(ripples, 2.0);
+	float ring = 0.0f;
+	for (float x = 4.0f; x <= 7.0f; x += 0.25f) {
+		ring = MAX(ring, Math::abs(ripples.height_at(Vector2(x, 0))));
+	}
+	CHECK_GT(ring, 0.002f);
+	run_ripples(ripples, 60.0);
+	CHECK_FALSE(ripples.is_awake());
+	CHECK_EQ(ripples.height_at(Vector2()), 0.0f);
+}
+
+TEST_CASE("[WaterRipples] The grid follows the focus and keeps the water where it was") {
+	WaterRipples ripples;
+	ripples.push(Vector2(2, 1), 1.0f, 0.2f);
+	run_ripples(ripples, 0.25);
+	const float before = ripples.height_at(Vector2(3, 1));
+	REQUIRE_NE(before, 0.0f);
+	const Vector2 origin = ripples.get_origin();
+	ripples.follow(Vector2(6, 3));
+	CHECK_NE(ripples.get_origin(), origin);
+	CHECK_EQ(ripples.height_at(Vector2(3, 1)), before);
+	// Far off, the old water falls from the grid.
+	ripples.follow(Vector2(500, 0));
+	CHECK_EQ(ripples.height_at(Vector2(3, 1)), 0.0f);
+}
+
+TEST_CASE("[WaterRipples] The shore of a pool turns waves back") {
+	WaterRipples pool;
+	pool.reset(32.0f, Rect2(-4, -4, 8, 8));
+	WaterRipples open;
+	pool.push(Vector2(), 1.0f, 0.2f);
+	open.push(Vector2(), 1.0f, 0.2f);
+	run_ripples(pool, 4.0);
+	run_ripples(open, 4.0);
+	CHECK_GT(ripple_energy(pool, 4.0f), 3.0f * ripple_energy(open, 4.0f));
+}
+
+TEST_CASE("[WaterRipples] A push off the water does nothing") {
+	WaterRipples ripples;
+	ripples.reset(32.0f, Rect2(-4, -4, 8, 8));
+	ripples.push(Vector2(10, 0), 1.0f, 0.2f);
+	CHECK_FALSE(ripples.is_awake());
+}
+
+TEST_CASE("[WaterRipples] A texel holds the height the lookup gives at its middle") {
+	WaterRipples ripples;
+	ripples.push(Vector2(1, 2), 1.0f, 0.2f);
+	run_ripples(ripples, 0.5);
+	const Vector<uint8_t> data = ripples.texels();
+	REQUIRE_EQ(data.size(), WaterRipples::CELLS * WaterRipples::CELLS * 8);
+	const uint16_t *texel = reinterpret_cast<const uint16_t *>(data.ptr());
+	const float cell = ripples.get_span() / WaterRipples::CELLS;
+	for (const int x : { 62, 70 }) {
+		const Vector2 middle = ripples.get_origin() + Vector2(x + 0.5f, 66.5f) * cell;
+		const float stored = Math::half_to_float(texel[(66 * WaterRipples::CELLS + x) * 4]);
+		CHECK(stored == doctest::Approx(ripples.height_at(middle)).epsilon(0.01));
+	}
 }
 
 TEST_CASE("[WaterWaves] The number of waves follows the renderer") {
