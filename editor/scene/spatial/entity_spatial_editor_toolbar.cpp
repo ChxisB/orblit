@@ -9,6 +9,7 @@
 #include "editor/settings/editor_settings.h"
 #include "editor/translations/editor_translation_preview_menu.h"
 #include "editor/widgets/editor_icon_manager.h"
+#include "editor/widgets/editor_tool_shelf.h"
 #include "editor/widgets/editor_toolbar_group.h"
 #include "editor/widgets/tool_dock.h"
 #include "scene/ui/box_container.h"
@@ -121,8 +122,14 @@ void Entity3DEditor::_build_tool_buttons(FlowContainer *in_toolbar) {
 		{ &tool_button[TOOL_UNGROUP_SELECTED], MENU_UNGROUP_SELECTED, "Ungroup", TTRC("Ungroup"), TTRC("Ungroups the selected node from its children. Child nodes will be individual items in 2D and 3D view."), ED_GET_SHORTCUT("editor/ungroup_selected_nodes"), ShortcutScope::GLOBAL, 0 },
 	};
 	BoxContainer *flag_group = EditorToolbarGroup::create(in_toolbar);
+	// Lock and Unlock take turns in one slot, and so do Group and Ungroup.
+	HBoxContainer *slot = nullptr;
 	for (const ToolButtonSpec &spec : flag_specs) {
-		_add_tool_button(flag_group, spec);
+		if (spec.menu_option == MENU_LOCK_SELECTED || spec.menu_option == MENU_GROUP_SELECTED) {
+			slot = heap_new(HBoxContainer);
+			flag_group->add_child(slot);
+		}
+		_add_tool_button(slot, spec);
 	}
 
 	const int option_traits = BUTTON_TOGGLE | BUTTON_REPORTS_STATE;
@@ -257,6 +264,9 @@ MenuButton *Entity3DEditor::_make_menu_button(BoxContainer *in_group, const char
 
 void Entity3DEditor::_build_view_menus(FlowContainer *in_toolbar) {
 	BoxContainer *group = EditorToolbarGroup::create(in_toolbar);
+	// The menus move from this group into the shelf once both exist.
+	tool_shelf = heap_new(EditorToolShelf("editors/spatial/toolbar_hidden_tools"));
+	group->add_child(tool_shelf);
 
 	// The preview node and its bounds are what the viewports show while a file is dragged over them.
 	preview_node = heap_new(Entity3D);
@@ -276,6 +286,7 @@ void Entity3DEditor::_build_view_menus(FlowContainer *in_toolbar) {
 	view_layout_menu = _make_menu_button(group, "FlatMenuButton");
 	// TRANSLATORS: Noun, name of the 2D/3D View menus.
 	view_layout_menu->set_text(TTRC("View"));
+	_fill_tool_shelf();
 }
 
 void Entity3DEditor::_build_context_toolbar(FlowContainer *in_toolbar) {

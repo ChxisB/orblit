@@ -18,6 +18,7 @@
 #include "editor/scene/spatial/gizmos/physics/collision_shape_spatial_gizmo_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/widgets/editor_spin_slider.h"
+#include "editor/widgets/editor_tool_shelf.h"
 #include "editor/widgets/tool_dock.h"
 #include "scene/spatial/light_spatial.h"
 #include "scene/spatial/world_environment.h"
@@ -230,6 +231,7 @@ void Entity3DEditor::_on_editor_settings_changed() {
 		_update_selection_box_colors();
 		gizmo_view_rotation_scale = GIZMO_CIRCLE_SIZE * (float)GET_EDITOR_SETTING("editors/spatial/view_plane_rotation_gizmo_scale");
 		_apply_toolbar_side();
+		tool_shelf->apply();
 
 		// The grid color is part of the grid meshes, so they are built again.
 		_finish_grid();

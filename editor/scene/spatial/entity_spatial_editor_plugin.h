@@ -33,6 +33,7 @@ class PanelContainer;
 class FlowContainer;
 class HSplitContainer;
 class VSplitContainer;
+class EditorToolShelf;
 class ToolDock;
 class ConfirmationDialog;
 class AcceptDialog;
@@ -246,6 +247,7 @@ private:
 
 	// Toolbar and menus.
 	ToolDock *tool_dock = nullptr;
+	EditorToolShelf *tool_shelf = nullptr;
 	MenuButton *view_layout_menu = nullptr;
 	MenuButton *transform_menu = nullptr;
 	MenuButton *snap_menu = nullptr;
@@ -387,6 +389,7 @@ private:
 	void _update_tool_tooltips();
 	void _toolbar_side_chosen(int in_side);
 	void _apply_toolbar_side();
+	void _fill_tool_shelf();
 	void _update_dock_inset();
 	void _update_context_toolbar();
 
