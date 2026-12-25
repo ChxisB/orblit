@@ -101,6 +101,7 @@ TEST_CASE("[Sky][SkyCycle][Stage] Rain and snow are made only when there is some
 	const SkyPrecipitation *precipitation = get_precipitation(sky);
 	REQUIRE(precipitation);
 	CHECK(get_drawn(precipitation, "Rain") == SkyPrecipitation::MAX_DROPS / 2);
+	CHECK(get_drawn(precipitation, "Splashes") == SkyPrecipitation::MAX_SPLASHES / 2);
 	CHECK(get_drawn(precipitation, "Snow") == -1);
 
 	sky->set_snow(1.0);
@@ -109,6 +110,7 @@ TEST_CASE("[Sky][SkyCycle][Stage] Rain and snow are made only when there is some
 	sky->set_rain(0.0);
 	sky->set_snow(0.0);
 	CHECK(get_drawn(precipitation, "Rain") == 0);
+	CHECK(get_drawn(precipitation, "Splashes") == 0);
 	CHECK(get_drawn(precipitation, "Snow") == 0);
 	CHECK_FALSE(precipitation->is_internal_frame_enabled());
 	leave_stage(sky);

@@ -124,7 +124,7 @@
 			How much the cloud covers the whole sky, from [code]0[/code] to [code]1[/code]. It grays the sky and the fog, hides the sun, the moon and the stars, and dims their light. At [code]1[/code] it leaves 15% of the direct light. Values outside the range are clamped.
 		</member>
 		<member name="rain" type="float" setter="set_rain" getter="get_rain" default="0.0">
-			How hard it rains, from [code]0[/code] to [code]1[/code]. The drops fall in a box around the camera and lean with [member cloud_wind]. A collider up to 500 m above keeps rain out of a place, except a [CharacterBody3D] or a [RigidBody3D]. Colliders are looked for within 16 m of the camera of the sky's viewport. In the editor the drops stand still and nothing keeps them out. At [code]0[/code] nothing is made or drawn. Values outside the range are clamped.
+			How hard it rains, from [code]0[/code] to [code]1[/code]. The drops fall in a box around the camera and lean with [member cloud_wind]. They splash on colliders near the camera. A collider up to 500 m above keeps rain out of a place, except a [CharacterBody3D] or a [RigidBody3D]. Colliders are looked for within 16 m of the camera of the sky's viewport. In the editor the drops stand still and nothing keeps them out. At [code]0[/code] nothing is made or drawn. Values outside the range are clamped.
 		</member>
 		<member name="snow" type="float" setter="set_snow" getter="get_snow" default="0.0">
 			How hard it snows, from [code]0[/code] to [code]1[/code]. Flakes drift with [member cloud_wind] and are kept out by the same colliders as [member rain]. At [code]0[/code] nothing is made or drawn. Values outside the range are clamped.

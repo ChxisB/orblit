@@ -20,6 +20,7 @@
 
 const SkyPrecipitation::Look SkyPrecipitation::RAIN_LOOK = { "Rain", "", MAX_DROPS, 9.0, 0.35, 1.4 };
 const SkyPrecipitation::Look SkyPrecipitation::SNOW_LOOK = { "Snow", "#define SNOW\n", MAX_FLAKES, 1.2, 0.3, 2.0 };
+const SkyPrecipitation::Look SkyPrecipitation::SPLASH_LOOK = { "Splashes", "#define SPLASH\n", MAX_SPLASHES, 0.0, 0.0, 1.6 };
 
 namespace {
 
@@ -39,12 +40,44 @@ uniform float shelter_span;
 uniform vec2 shelter_low;
 
 varying float fade;
+// How far through its short life a splash is.
+varying float age;
 
 vec3 hash(uint in_seed) {
 	uvec3 x = uvec3(in_seed) * uvec3(1597334677u, 3812015801u, 2798796415u);
 	x = (x ^ (x >> 15u)) * 0x2c1b3c6du;
 	return vec3((x ^ (x >> 16u)) >> 8u) / float(0xffffffu);
 }
+
+#ifdef SPLASH
+
+void vertex() {
+	vec3 seed = hash(uint(INSTANCE_ID) + 1u);
+	float life = TIME * 2.5 + seed.z;
+	age = fract(life);
+	// Each life lands in another cell, near its middle, where the ray was cast.
+	vec3 spot = hash(uint(INSTANCE_ID) * 8009u + uint(life));
+	vec2 cell = floor(CAMERA_POSITION_WORLD.xz + (spot.xy - 0.5) * 16.0) + 0.5;
+	float height = textureLod(shelter, cell / shelter_span, 0.0).r;
+	vec3 at = vec3(cell.x + (spot.z - 0.5) * 0.5, height, cell.y + (seed.y - 0.5) * 0.5);
+	fade = 1.0 - smoothstep(5.0, 8.0, distance(at.xz, CAMERA_POSITION_WORLD.xz));
+	float size = mix(0.04, 0.12, age);
+	VERTEX = at + INV_VIEW_MATRIX[0].xyz * (UV.x - 0.5) * size + vec3(0.0, (1.0 - UV.y) * size * 0.5, 0.0);
+	// No collider under the cell, or the grid has not reached it.
+	vec2 from_middle = abs(cell - shelter_low - shelter_span * 0.5);
+	if (height < -1.0e8 || max(from_middle.x, from_middle.y) > shelter_span * 0.5) {
+		VERTEX = CAMERA_POSITION_WORLD;
+	}
+}
+
+void fragment() {
+	ALBEDO = tint;
+	// A half ring that opens and fades.
+	float ring = abs(length(vec2(UV.x * 2.0 - 1.0, 1.0 - UV.y)) - 0.75);
+	ALPHA = fade * (1.0 - age) * 0.6 * (1.0 - smoothstep(0.05, 0.25, ring));
+}
+
+#else
 
 void vertex() {
 	vec3 seed = hash(uint(INSTANCE_ID) + 1u);
@@ -78,6 +111,8 @@ void fragment() {
 	ALPHA = fade * 0.4 * (1.0 - abs(UV.x * 2.0 - 1.0)) * sin(UV.y * PI);
 #endif
 }
+
+#endif
 )";
 
 // Twelve floats place one instance. All sit at the origin, as the shader moves them.
@@ -178,6 +213,7 @@ void SkyPrecipitation::set_kind(Kind &r_kind, real_t in_amount, const Vector2 &i
 void SkyPrecipitation::set_weather(const SkyWeatherValues &in_values, const Color &in_light) {
 	set_kind(rain, in_values.rain, in_values.cloud_wind, in_light);
 	set_kind(snow, in_values.snow, in_values.cloud_wind, in_light);
+	set_kind(splashes, in_values.rain, in_values.cloud_wind, in_light);
 	const bool falling = (in_values.rain > 0.0 || in_values.snow > 0.0) && !Engine::get_singleton()->is_editor_hint();
 	set_internal_frame_enabled(falling);
 	set_internal_step_enabled(falling);
@@ -205,7 +241,7 @@ void SkyPrecipitation::cast_shelter() {
 	}
 	const Vector3 eye = camera->get_global_position();
 	shelter.update(Vector2(eye.x, eye.z), RAYS_PER_STEP, [space, eye](const Vector2 &in_at) { return find_roof(space, in_at, eye.y); });
-	for (const Kind *kind : { &rain, &snow }) {
+	for (const Kind *kind : { &rain, &snow, &splashes }) {
 		if (kind->material.is_valid()) {
 			kind->material->set_shader_parameter("shelter_low", shelter.get_low());
 		}

@@ -13,8 +13,8 @@ class MultiMeshInstance3D;
 
 // Rain and snow around the camera. Each is a fixed set of quads that the vertex
 // shader keeps in a box around the camera, so the CPU does no work per drop.
-// A collider above a place keeps both out of it. In the editor the drops stand
-// still and nothing shelters them.
+// A collider above a place keeps both out of it, and rain splashes on the
+// highest one. In the editor the drops stand still and nothing shelters them.
 class SkyPrecipitation final : public Entity3D {
 	ORBLIT_CLASS(SkyPrecipitation, Entity3D);
 
@@ -31,6 +31,7 @@ public:
 
 	static constexpr int MAX_DROPS = 8000;
 	static constexpr int MAX_FLAKES = 8000;
+	static constexpr int MAX_SPLASHES = 1500;
 	static constexpr int RAYS_PER_STEP = 32;
 
 private:
@@ -44,9 +45,11 @@ private:
 
 	static const Look RAIN_LOOK;
 	static const Look SNOW_LOOK;
+	static const Look SPLASH_LOOK;
 
 	Kind rain{ RAIN_LOOK };
 	Kind snow{ SNOW_LOOK };
+	Kind splashes{ SPLASH_LOOK };
 	SkyShelter shelter;
 
 	void make(Kind &r_kind);
