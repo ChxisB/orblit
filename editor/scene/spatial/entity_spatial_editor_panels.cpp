@@ -11,6 +11,7 @@
 #include "editor/widgets/floating_view.h"
 #include "editor/widgets/tool_dock.h"
 #include "scene/ui/box_container.h"
+#include "scene/ui/menu_button.h"
 #include "scene/ui/panel_container.h"
 #include "scene/ui/popup_menu.h"
 #include "scene/ui/separator.h"

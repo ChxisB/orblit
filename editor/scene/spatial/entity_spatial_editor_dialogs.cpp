@@ -9,6 +9,7 @@
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/editor_spin_slider.h"
+#include "editor/widgets/floating_view.h"
 #include "editor/widgets/tool_dock.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/dialogs.h"

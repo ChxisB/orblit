@@ -63,7 +63,7 @@
 #include "scene/ui/control.h"
 #include "scene/ui/dialogs.h"
 #include "scene/ui/file_dialog.h"
-#include "scene/ui/panel.h"
+#include "scene/ui/panel.h" // IWYU pragma: keep. `hide_while_floating` takes one as a `Control`.
 #include "scene/ui/rich_text_label.h"
 #include "systems/display/display_system.h"
 

@@ -18,6 +18,7 @@
 #include "editor/import/fbx_importer_manager.h"
 #include "editor/import/spatial/scene_import_settings.h"
 #include "editor/run/editor_run_bar.h"
+#include "editor/scene/editor_scene_tabs.h"
 #include "editor/scene/spatial/entity_spatial_editor_viewport.h"
 #include "editor/settings/editor_build_profile.h"
 #include "editor/settings/editor_command_palette.h"
@@ -28,7 +29,6 @@
 #include "editor/settings/project_settings_editor.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/editor_panel_menu.h"
-#include "editor/widgets/editor_scene_tabs.h"
 #include "editor/widgets/editor_search_chip.h"
 #include "editor/widgets/editor_switcher.h"
 #include "editor/widgets/editor_title_bar.h" // IWYU pragma: keep. `make_spacer` takes it as an `Entity`.
