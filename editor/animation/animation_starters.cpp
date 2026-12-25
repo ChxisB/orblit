@@ -70,7 +70,10 @@ const StarterMove starter_moves[] = {
 };
 
 const StarterMove *find_move(const Entity *in_node, AnimationStarter in_starter) {
-	RETURN_VALUE_IF_NULL(in_node, nullptr);
+	// Nothing selected is a normal state, so no error macro.
+	if (!in_node) {
+		return nullptr;
+	}
 	for (const StarterMove &candidate : starter_moves) {
 		if (candidate.starter == in_starter && in_node->is_class(candidate.node_class)) {
 			return &candidate;

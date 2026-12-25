@@ -29,8 +29,9 @@
 namespace {
 
 constexpr int LOOK_SIZE = 64;
-constexpr int PREVIEW_SIZE = 192;
-constexpr int SETTINGS_WIDTH = 256;
+// Small enough that the panel fits between the side panels on a laptop.
+constexpr int PREVIEW_SIZE = 160;
+constexpr int SETTINGS_WIDTH = 224;
 const char *const PARAMETER_PREFIX = "shader_parameter/";
 
 String setting_name(const String &in_property) {
@@ -69,7 +70,9 @@ Ref<ShaderMaterial> material_of(const Ref<Shader> &in_shader) {
 
 void put_on(Entity *in_node, const Ref<Shader> &in_shader) {
 	GeometryInstance3D *geometry = Object::cast_to<GeometryInstance3D>(in_node);
-	RETURN_IF(!geometry);
+	if (!geometry) {
+		return;
+	}
 	EditorUndoRedoManager *undo = EditorUndoRedoManager::get_singleton();
 	undo->create_action(TTR("Add a Shader to the Selection"));
 	undo->add_do_property(geometry, "material_override", material_of(in_shader));
@@ -207,7 +210,9 @@ void ShaderWorkbench::_refresh_page() {
 
 void ShaderWorkbench::_refresh() {
 	_refresh_page();
-	RETURN_IF(shader.is_null() || choosing);
+	if (shader.is_null() || choosing) {
+		return;
+	}
 
 	Entity *node = selected_node();
 	const Ref<ShaderMaterial> worn = worn_by(node);
@@ -234,7 +239,9 @@ void ShaderWorkbench::_rebuild_settings() {
 	List<PropertyInfo> properties;
 	material->get_property_list(&properties);
 	for (const PropertyInfo &info : properties) {
-		CONTINUE_IF(!info.name.begins_with(PARAMETER_PREFIX));
+		if (!info.name.begins_with(PARAMETER_PREFIX)) {
+			continue;
+		}
 		EditorProperty *setting = EditorInspector::instantiate_property_editor(material.ptr(), info.type, info.name, info.hint, info.hint_string, info.usage);
 		CONTINUE_IF(!setting);
 		setting->set_object_and_property(material.ptr(), info.name);
@@ -308,6 +315,8 @@ void ShaderWorkbench::_notification(int in_what) {
 		case NOTIFICATION_START: {
 			EditorNode::get_singleton()->get_editor_selection()->connect("selection_changed", member_callable(this, &ShaderWorkbench::_refresh));
 			EditorUndoRedoManager::get_singleton()->connect("version_changed", member_callable(this, &ShaderWorkbench::_update_settings));
+			// Undo changes the version. An edit in the Inspector only changes the history.
+			EditorUndoRedoManager::get_singleton()->connect("history_changed", member_callable(this, &ShaderWorkbench::_update_settings));
 			_refresh();
 		} break;
 		case NOTIFICATION_THEME_CHANGED: {

@@ -539,7 +539,9 @@ void CanvasItemEditor::_record_drags(const List<CanvasItem *> &in_items, bool in
 		CanvasItemEditorSelectedItem *selected_item = editor_selection->get_node_editor_data<CanvasItemEditorSelectedItem>(item);
 		CONTINUE_IF(!selected_item);
 		record_change(animation_editor, item, selected_item->undo_state);
-		CONTINUE_IF(!in_commit_bones);
+		if (!in_commit_bones) {
+			continue;
+		}
 		CanvasItem *ancestor = item;
 		for (const Dictionary &saved : selected_item->pre_drag_bones_undo_state) {
 			ancestor = Object::cast_to<CanvasItem>(ancestor->get_parent());

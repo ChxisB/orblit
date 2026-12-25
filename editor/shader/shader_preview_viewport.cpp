@@ -23,12 +23,15 @@ void ShaderPreviewViewport::show_material(const Ref<ShaderMaterial> &in_material
 	model->set_mesh(mesh);
 	model->set_material_override(mode == Shader::MODE_SPATIAL ? in_material : Ref<ShaderMaterial>());
 
-	// The whole mesh fits whatever its size.
+	// A ball looks the same from any side. Another mesh is turned, so it reads as a solid.
+	const bool is_ball = mesh == ball;
+	model->set_basis(is_ball ? Basis() : Basis::from_euler(Vector3(Math::deg_to_rad(25.0f), Math::deg_to_rad(-35.0f), 0), EulerOrder::XYZ));
+	// The whole mesh fits whatever its size. A box reaches out to its corners.
 	const AABB box = mesh->get_aabb();
-	const float size = MAX(box.get_longest_axis_size(), 0.001f);
-	model->set_position(-box.get_center());
-	camera->set_position(Vector3(0, 0, size * 1.9f));
-	camera->set_perspective(40, size * 0.05f, size * 10);
+	const float radius = MAX((is_ball ? box.get_longest_axis_size() : box.size.length()) * 0.5f, 0.001f);
+	model->set_position(model->get_basis().xform(-box.get_center()));
+	camera->set_position(Vector3(0, 0, radius * 3.5f));
+	camera->set_perspective(40, radius * 0.1f, radius * 20);
 }
 
 ShaderPreviewViewport::ShaderPreviewViewport() {

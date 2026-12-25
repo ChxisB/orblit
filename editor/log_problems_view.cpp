@@ -36,6 +36,7 @@ void LogProblemsView::_notification(int in_what) {
 	}
 	said->add_theme_font_override("normal_font", get_theme_font(CACHED_NAME("output_source"), EditorStringName(EditorFonts)));
 	said->add_theme_font_size_override("normal_font_size", get_theme_font_size(CACHED_NAME("output_source_size"), EditorStringName(EditorFonts)));
+	engine_line->set_button_icon(get_editor_theme_icon(CACHED_NAME("GuiTreeArrowRight")));
 }
 
 void LogProblemsView::_add_card(const LogProblem &in_problem) {
@@ -106,7 +107,7 @@ void LogProblemsView::_show_said(const Vector<LogEntry> &in_said) {
 
 void LogProblemsView::_show_engine_line(int in_lines) {
 	engine_line->set_visible(in_lines > 0);
-	engine_line->set_text(vformat(TTRN("› %d more message from the editor. See Everything.", "› %d more messages from the editor. See Everything.", in_lines), in_lines));
+	engine_line->set_text(vformat(TTRN("%d more message from the editor. See Everything.", "%d more messages from the editor. See Everything.", in_lines), in_lines));
 }
 
 void LogProblemsView::show_digest(const LogDigest &in_digest, bool in_some_hidden) {

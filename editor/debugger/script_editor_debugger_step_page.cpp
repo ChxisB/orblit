@@ -157,11 +157,14 @@ void ScriptEditorDebugger::_build_variables_panel(Control *in_parent) {
 	stack.filter->set_placeholder(TTRC("Filter Stack Variables"));
 	stack.filter->set_accessibility_name(TTRC("Filter Stack Variables"));
 	stack.filter->set_clear_button_enabled(true);
-	card->get_body()->add_child(stack.filter);
+	stack.filter->set_h_size_flags(SIZE_EXPAND_FILL);
+	card->get_head()->add_child(stack.filter);
 
 	inspector = heap_new(EditorDebuggerInspector);
 	inspector->set_h_size_flags(SIZE_EXPAND_FILL);
 	inspector->set_v_size_flags(SIZE_EXPAND_FILL);
+	// A few values show without dragging the panel taller.
+	inspector->set_custom_minimum_size(Size2(0, 96) * EDSCALE);
 	inspector->set_property_name_style(EditorPropertyNameProcessor::STYLE_RAW);
 	inspector->set_read_only(true);
 	inspector->connect("object_selected", member_callable(this, &ScriptEditorDebugger::_remote_object_selected));

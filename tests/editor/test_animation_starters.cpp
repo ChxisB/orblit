@@ -3,6 +3,7 @@
 /**************************************************************************/
 
 #include "tests/test_macros.h"
+#include "tests/test_tools.h"
 
 TEST_FORCE_LINK(test_animation_starters)
 
@@ -49,6 +50,10 @@ TEST_CASE("[Stage][Editor] An animation starter needs something it can move") {
 	CHECK(takes(spatial) == "swing bounce");
 	CHECK(takes(flat) == "flicker fade_in swing bounce");
 	CHECK(takes(plain) == "");
+	// Nothing selected is asked about on every selection change.
+	ErrorDetector errors;
+	CHECK(takes(nullptr) == "");
+	CHECK_FALSE(errors.has_error);
 	CHECK(AnimationStarters::make(plain, ".", AnimationStarter::SWING).is_null());
 
 	heap_delete(plain);
