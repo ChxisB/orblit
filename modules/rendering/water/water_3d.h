@@ -52,7 +52,12 @@ private:
 	Ref<PlaneMesh> plane;
 	Ref<ArrayMesh> sea;
 	Ref<ShaderMaterial> material;
+	bool underwater = true;
+	MeshInstance3D *layer = nullptr;
+	Ref<ShaderMaterial> layer_material;
 
+	// The water and its underwater layer read the same values.
+	void write(const StringName &in_name, const Variant &in_value);
 	float sea_cell() const;
 	void rebuild_surface();
 	void rebuild_grid();
@@ -103,6 +108,9 @@ public:
 	// renderer draws none.
 	void set_reflections(bool in_reflections);
 	bool has_reflections() const { return reflections; }
+	// Tints and fogs the view of a camera inside the water, and splits the view at the surface.
+	void set_underwater(bool in_underwater);
+	bool has_underwater() const { return underwater; }
 	// The web of light on a shallow bed seen through the water. Zero draws none.
 	void set_caustics(float in_strength);
 	float get_caustics() const { return caustics; }

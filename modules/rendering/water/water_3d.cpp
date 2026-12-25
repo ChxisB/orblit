@@ -9,6 +9,7 @@
 #include "core/os/os.h"
 #include "scene/resources/mesh.h"
 #include "scene/resources/shader.h"
+#include "scene/resources/spatial/primitive_meshes.h"
 
 namespace {
 constexpr float MIN_SIZE = 0.5f;
@@ -17,6 +18,9 @@ constexpr float MIN_CELL = 0.1f;
 constexpr float MIN_SEA_CELL = 1.0f;
 // The sea moves with the camera, so its bounds cover any level sideways.
 constexpr float SEA_REACH = 1e6f;
+// The underwater layer is drawn when the view meets this box around the water.
+constexpr float LAYER_DEPTH = 1000.0f;
+constexpr float LAYER_HEIGHT = 100.0f;
 
 Ref<ArrayMesh> make_clipmap_mesh() {
 	const ClipmapMesh::Mesh clipmap = ClipmapMesh::build();
@@ -41,6 +45,10 @@ void Water3D::rebuild_surface() {
 	const int steps = WaterShader::reflect_steps_for_renderer(method);
 	shader->set_code(ocean ? WaterShader::sea_code(terms, steps) : WaterShader::lake_code(terms, steps));
 	material->set_shader(shader);
+	Ref<Shader> inside;
+	inside.instantiate();
+	inside->set_code(WaterShader::underwater_code(terms));
+	layer_material->set_shader(inside);
 	pixel_waves = method == "forward_plus";
 	material->set_shader_parameter("pixel_waves", pixel_waves);
 	material->set_shader_parameter("ring_cells", ClipmapMesh::CELLS);
@@ -66,9 +74,15 @@ float Water3D::sea_cell() const {
 
 void Water3D::rebuild_grid() {
 	material->set_shader_parameter("vertex_spacing", sea_cell());
+	const Vector2i cells = Vector2i(Vector2(size / cell_size).ceil()).clamp(Vector2i(1, 1), Vector2i(MAX_CELLS, MAX_CELLS));
 	plane->set_size(size);
-	plane->set_subdivide_width(CLAMP(int(Math::ceil(size.x / cell_size)), 1, MAX_CELLS) - 1);
-	plane->set_subdivide_depth(CLAMP(int(Math::ceil(size.y / cell_size)), 1, MAX_CELLS) - 1);
+	plane->set_subdivide_width(cells.x - 1);
+	plane->set_subdivide_depth(cells.y - 1);
+	layer_material->set_shader_parameter("grid_origin", ocean ? Vector2() : size * -0.5f);
+	layer_material->set_shader_parameter("grid_cell", ocean ? Vector2(sea_cell(), sea_cell()) : size / Vector2(cells));
+	const Vector2 reach = ocean ? Vector2(SEA_REACH, SEA_REACH) : size * 0.5f;
+	layer->set_custom_aabb(AABB(Vector3(-reach.x, -LAYER_DEPTH, -reach.y), Vector3(2.0f * reach.x, LAYER_DEPTH + LAYER_HEIGHT, 2.0f * reach.y)));
+	layer_material->set_shader_parameter("half_size", ocean ? Vector2(-1, -1) : reach);
 }
 
 void Water3D::rebuild_waves() {
@@ -89,12 +103,19 @@ void Water3D::rebuild_waves() {
 void Water3D::write_waves() {
 	PackedVector4Array direction;
 	PackedVector3Array shape;
+	// The layer sits at the eye, where the surface is what the cells there can draw.
+	PackedVector3Array drawn_shape;
+	float reach = 0.0f;
 	for (const WaterWaves::Term &term : waves.get_terms()) {
+		reach += term.amplitude;
 		direction.push_back(Vector4(term.direction.x, term.direction.y, term.k, term.omega));
 		shape.push_back(Vector3(term.amplitude, term.lean, term.phase));
+		drawn_shape.push_back(Vector3(term.amplitude * term.drawn, term.lean * term.drawn, term.phase));
 	}
-	material->set_shader_parameter("wave_dir", direction);
+	write("wave_dir", direction);
+	write("wave_reach", reach);
 	material->set_shader_parameter("wave_amp", shape);
+	layer_material->set_shader_parameter("wave_amp", drawn_shape);
 	write_crests();
 }
 
@@ -102,21 +123,26 @@ void Water3D::write_crests() {
 	// A sea lit from its vertices only squeezes by the waves its cells draw.
 	const float cell = ocean && !pixel_waves ? sea_cell() : 0.0f;
 	const WaterShader::Crest crest = WaterShader::crest_for({ waves.fold_spread(cell), wave_settings.height / wave_settings.wavelength, crest_light, crest_foam });
-	material->set_shader_parameter("fold_scale", crest.fold_scale);
-	material->set_shader_parameter("crest_light", crest.light);
-	material->set_shader_parameter("foam_from", crest.foam_from);
-	material->set_shader_parameter("foam_gain", crest.foam_gain);
+	write("fold_scale", crest.fold_scale);
+	write("crest_light", crest.light);
+	write("foam_from", crest.foam_from);
+	write("foam_gain", crest.foam_gain);
 }
 
 void Water3D::write_look() {
-	material->set_shader_parameter("shallow_color", shallow_color);
-	material->set_shader_parameter("deep_color", deep_color);
-	material->set_shader_parameter("clarity", clarity);
-	material->set_shader_parameter("refraction", refraction);
-	material->set_shader_parameter("foam_depth", foam_depth);
-	material->set_shader_parameter("poly_steps", style == STYLE_LOW_POLY ? float(color_steps) : 0.0f);
-	material->set_shader_parameter("reflections", reflections);
-	material->set_shader_parameter("caustics", caustics);
+	write("shallow_color", shallow_color);
+	write("deep_color", deep_color);
+	write("clarity", clarity);
+	write("refraction", refraction);
+	write("foam_depth", foam_depth);
+	write("poly_steps", style == STYLE_LOW_POLY ? float(color_steps) : 0.0f);
+	write("reflections", reflections);
+	write("caustics", caustics);
+}
+
+void Water3D::write(const StringName &in_name, const Variant &in_value) {
+	material->set_shader_parameter(in_name, in_value);
+	layer_material->set_shader_parameter(in_name, in_value);
 }
 
 void Water3D::update_frame_processing() {
@@ -238,6 +264,11 @@ void Water3D::set_reflections(bool in_reflections) {
 	write_look();
 }
 
+void Water3D::set_underwater(bool in_underwater) {
+	underwater = in_underwater;
+	layer->set_visible(underwater);
+}
+
 void Water3D::set_caustics(float in_strength) {
 	caustics = MAX(in_strength, 0.0f);
 	write_look();
@@ -271,7 +302,7 @@ void Water3D::set_time_scale(float in_scale) {
 
 void Water3D::set_time(double in_seconds) {
 	time = in_seconds;
-	material->set_shader_parameter("time", time);
+	write("time", time);
 }
 
 WaterReading Water3D::read(const Vector3 &in_world_point) const {
@@ -320,6 +351,8 @@ void Water3D::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_foam_depth"), &Water3D::get_foam_depth);
 	ClassRegistry::bind_method(D_METHOD("set_reflections", "enabled"), &Water3D::set_reflections);
 	ClassRegistry::bind_method(D_METHOD("has_reflections"), &Water3D::has_reflections);
+	ClassRegistry::bind_method(D_METHOD("set_underwater", "enabled"), &Water3D::set_underwater);
+	ClassRegistry::bind_method(D_METHOD("has_underwater"), &Water3D::has_underwater);
 	ClassRegistry::bind_method(D_METHOD("set_caustics", "strength"), &Water3D::set_caustics);
 	ClassRegistry::bind_method(D_METHOD("get_caustics"), &Water3D::get_caustics);
 	ClassRegistry::bind_method(D_METHOD("set_crest_light", "strength"), &Water3D::set_crest_light);
@@ -357,6 +390,7 @@ void Water3D::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "refraction", PROPERTY_HINT_RANGE, "0,0.5,0.001"), "set_refraction", "get_refraction");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "foam_depth", PROPERTY_HINT_RANGE, "0.01,5,0.01,suffix:m"), "set_foam_depth", "get_foam_depth");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "reflections"), "set_reflections", "has_reflections");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "underwater"), "set_underwater", "has_underwater");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "caustics", PROPERTY_HINT_RANGE, "0,2,0.01,or_greater"), "set_caustics", "get_caustics");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "crest_light", PROPERTY_HINT_RANGE, "0,4,0.01,or_greater"), "set_crest_light", "get_crest_light");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "crest_foam", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_crest_foam", "get_crest_foam");
@@ -370,11 +404,29 @@ void Water3D::register_members() {
 Water3D::Water3D() {
 	plane.instantiate();
 	material.instantiate();
-	material->set_shader_parameter("depth_is_signed", OS::get_singleton()->get_current_rendering_method() == "gl_compatibility" ? 1.0f : 0.0f);
 	set_material_override(material);
 	// The surface is lit by the sky, and a shadow on the sea floor would be wrong.
 	set_cast_shadows_setting(SHADOW_CASTING_SETTING_OFF);
+
+	Ref<QuadMesh> screen;
+	screen.instantiate();
+	screen->set_size(Vector2(2, 2));
+	// The waterline is solved at the vertices, so there are enough to follow a fold in it.
+	screen->set_subdivide_width(15);
+	screen->set_subdivide_depth(15);
+	layer_material.instantiate();
+	// Over the water surface and what else is see-through.
+	layer_material->set_render_priority(1);
+	layer = heap_new(MeshInstance3D);
+	layer->set_mesh(screen);
+	layer->set_material_override(layer_material);
+	layer->set_cast_shadows_setting(SHADOW_CASTING_SETTING_OFF);
+	layer->set_gi_mode(GI_MODE_DISABLED);
+	layer->set_ignore_occlusion_culling(true);
+	add_child(layer, false, INTERNAL_MODE_BACK);
+
 	rebuild_surface();
+	write("depth_is_signed", OS::get_singleton()->get_current_rendering_method() == "gl_compatibility" ? 1.0f : 0.0f);
 	write_look();
 	set_time(0.0);
 }

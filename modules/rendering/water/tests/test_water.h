@@ -204,6 +204,28 @@ TEST_CASE("[Stage][Water3D] Caustics reach the water and river shaders") {
 	heap_delete(water);
 }
 
+TEST_CASE("[Stage][Water3D] A layer over the view draws the water from inside") {
+	Water3D *water = heap_new(Water3D);
+	CHECK(water->has_underwater());
+	MeshInstance3D *layer = Object::cast_to<MeshInstance3D>(water->get_child(0, true));
+	REQUIRE(layer);
+	CHECK(layer->is_visible());
+	const Ref<ShaderMaterial> material = layer->get_material_override();
+	water->set_deep_color(Color(1, 0, 0));
+	water->set_size(Vector2(10, 6));
+	CHECK_EQ(Color(material->get_shader_parameter("deep_color")), Color(1, 0, 0));
+	CHECK_EQ(Vector2(material->get_shader_parameter("half_size")), Vector2(5, 3));
+	// The layer reads the surface on the same grid as the mesh draws it.
+	water->set_cell_size(3);
+	CHECK_EQ(Vector2(material->get_shader_parameter("grid_origin")), Vector2(-5, -3));
+	CHECK_EQ(Vector2(material->get_shader_parameter("grid_cell")), Vector2(2.5, 3));
+	water->set_ocean(true);
+	CHECK_EQ(Vector2(material->get_shader_parameter("half_size")), Vector2(-1, -1));
+	water->set_underwater(false);
+	CHECK_FALSE(layer->is_visible());
+	heap_delete(water);
+}
+
 TEST_CASE("[WaterShader] The sea shader compiles for every renderer") {
 	for (const int count : { 8, 16, 32 }) {
 		const String code = WaterShader::sea_code(count, 16);
@@ -265,6 +287,7 @@ TEST_CASE("[Stage][Water3D] A new surface gives the material a new shader with c
 TEST_CASE("[WaterShader] The lake and river shaders compile") {
 	for (const int count : { 3, 4, 8 }) {
 		check_compiles(WaterShader::lake_code(count, 8));
+		check_compiles(WaterShader::underwater_code(count));
 	}
 	for (const int steps : { 0, 8, 16 }) {
 		check_compiles(WaterShader::river_code(steps));

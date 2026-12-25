@@ -25,9 +25,26 @@ constexpr const char *UNDERSIDE_MARK = "%UNDERSIDE%";
 // The fewest depth bands a low poly surface can have. One band would be a flat color.
 constexpr int MIN_POLY_STEPS = 2;
 
-// Water is drawn from both sides. Seen from above, a back face is the far side of a wave and
-// must not show.
-constexpr const char *FAR_SIDE = R"GLSL(if (!FRONT_FACING && CAMERA_POSITION_WORLD.y > (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).y) {
+// How far the wave table moves a point at rest, and how the surface leans there.
+constexpr const char *WAVES = R"GLSL(
+vec3 wave_offset(vec2 rest, inout vec3 slope) {
+	vec3 offset = vec3(0.0);
+	for (int i = 0; i < %TERMS%; i++) {
+		float phase = wave_dir[i].z * dot(wave_dir[i].xy, rest) - wave_dir[i].w * time + wave_amp[i].z;
+		float s = sin(phase);
+		float c = cos(phase);
+		offset.xz += wave_dir[i].xy * wave_amp[i].y * c;
+		offset.y += wave_amp[i].x * s;
+		slope.xz -= wave_dir[i].xy * wave_dir[i].z * wave_amp[i].x * c;
+		slope.y -= wave_dir[i].z * wave_amp[i].y * s;
+	}
+	return offset;
+}
+)GLSL";
+
+// Water is drawn from both sides. With the eye over every crest, a back face is the far side of
+// a wave and must not show. Nearer the surface, the eye may be under it.
+constexpr const char *FAR_SIDE = R"GLSL(if (!FRONT_FACING && CAMERA_POSITION_WORLD.y > (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).y + 2.0 * wave_reach) {
 		discard;
 	})GLSL";
 
@@ -45,6 +62,8 @@ constexpr const char *UNDERSIDE = R"GLSL(if (!FRONT_FACING) {
 
 constexpr const char *COMMON = R"GLSL(
 uniform float time = 0.0;
+// How far the waves stand above or below the water's level. A river has none.
+uniform float wave_reach = 0.0;
 uniform vec3 shallow_color : source_color = vec3(0.2, 0.55, 0.6);
 uniform vec3 deep_color : source_color = vec3(0.02, 0.12, 0.25);
 uniform float clarity = 2.5;
@@ -83,15 +102,22 @@ float caustic_web(vec2 p) {
 	return dot(lines * lines, lines);
 }
 
-// The light on the bed seen through shallow water, as a factor on its colour. The bed lies on
-// the same view ray as the surface. A factor keeps a dark night dark.
-float bed_light(vec3 surface, float depth, mat4 inv_view) {
-	vec2 at = (inv_view * vec4(surface * (1.0 - depth / surface.z), 1.0)).xz * 4.0;
+// The factor the web puts on a point `depth` under the surface, fading out by `reach`. A
+// factor keeps a dark night dark.
+float caustic_light(vec3 point, float depth, float reach) {
+	// Leaning with height, so a wall takes the web too and not stripes.
+	vec2 at = (point.xz + point.y * vec2(0.7, 0.4)) * 4.0;
 	// Far off the web is finer than a pixel and would shimmer, so it fades out.
 	float spread = length(fwidth(at));
-	float fade = caustics * smoothstep(0.0, 0.2, depth) * (1.0 - smoothstep(0.3, 1.0, depth / clarity));
+	float fade = caustics * smoothstep(0.0, 0.2, depth) * (1.0 - smoothstep(0.3, 1.0, depth / reach));
 	fade *= (1.0 - smoothstep(0.5, 1.5, spread)) * (1.0 - min(poly_steps, 1.0));
 	return fade > 0.0 ? 1.0 + fade * (caustic_web(at) * 1.2 - 0.25) : 1.0;
+}
+
+// The light on the bed seen through shallow water. The bed lies on the same view ray as the
+// surface.
+float bed_light(vec3 surface, float depth, mat4 inv_view) {
+	return caustic_light((inv_view * vec4(surface * (1.0 - depth / surface.z), 1.0)).xyz, depth, clarity);
 }
 
 // Rough water smears what it reflects into the sky, so the search fades out and then stops.
@@ -245,17 +271,8 @@ varying float vertex_fold;
 
 constexpr const char *LAKE_BODY = R"GLSL(
 void vertex() {
-	vec3 offset = vec3(0.0);
 	vec3 slope = vec3(0.0, 1.0, 0.0);
-	for (int i = 0; i < %TERMS%; i++) {
-		float phase = wave_dir[i].z * dot(wave_dir[i].xy, VERTEX.xz) - wave_dir[i].w * time + wave_amp[i].z;
-		float s = sin(phase);
-		float c = cos(phase);
-		offset.xz += wave_dir[i].xy * wave_amp[i].y * c;
-		offset.y += wave_amp[i].x * s;
-		slope.xz -= wave_dir[i].xy * wave_dir[i].z * wave_amp[i].x * c;
-		slope.y -= wave_dir[i].z * wave_amp[i].y * s;
-	}
+	vec3 offset = wave_offset(VERTEX.xz, slope);
 	rest_point = VERTEX.xz;
 	vertex_fold = 1.0 - slope.y;
 	VERTEX += offset;
@@ -443,6 +460,102 @@ void fragment() {
 }
 )GLSL";
 
+// The water seen from inside it: a grid over the screen, on the near plane. It fogs by the
+// distance through water and stops at the waterline. With the eye clear of the water its
+// vertices leave the screen, so it costs no pixels.
+constexpr const char *UNDERWATER = R"GLSL(
+shader_type spatial;
+render_mode blend_premul_alpha, depth_draw_never, depth_test_disabled, cull_disabled, specular_disabled, shadows_disabled, fog_disabled;
+
+uniform vec4 wave_dir[%TERMS%];
+uniform vec3 wave_amp[%TERMS%];
+// Half the lake's size in meters. Below zero, the water has no edge.
+uniform vec2 half_size = vec2(-1.0);
+// Where the water near the eye has its grid points.
+uniform vec2 grid_origin;
+uniform vec2 grid_cell = vec2(1.0);
+varying mat4 view_to_water;
+varying vec3 eye;
+// The height of the surface over the eye.
+varying float level;
+// How far this point of the near plane is above the surface.
+varying float above;
+)GLSL";
+
+constexpr const char *UNDERWATER_BODY = R"GLSL(
+vec3 placed(vec2 point) {
+	vec3 slope = vec3(0.0);
+	return vec3(point.x, 0.0, point.y) + wave_offset(point, slope);
+}
+
+// The height of the drawn water over `at`. It is flat between grid points, and the waves move
+// those sideways, so search for the triangle that ends up there.
+float drawn_height(vec2 at) {
+	vec2 rest = at;
+	vec3 p0;
+	vec3 p1;
+	vec3 p2;
+	for (int i = 0; i < 3; i++) {
+		vec2 cells = (rest - grid_origin) / grid_cell;
+		vec2 corner = floor(cells);
+		// Each square is cut into two triangles from one corner to the other.
+		float upper = floor(dot(cells - corner, vec2(1.0)));
+		vec2 a = grid_origin + (corner + vec2(upper)) * grid_cell;
+		vec2 b = grid_origin + (corner + vec2(1.0, 0.0)) * grid_cell;
+		vec2 c = grid_origin + (corner + vec2(0.0, 1.0)) * grid_cell;
+		p0 = placed(a);
+		p1 = placed(b);
+		p2 = placed(c);
+		// Where `at` lies in the moved triangle is where its rest point lies in the flat one.
+		vec2 weight = inverse(mat2(p1.xz - p0.xz, p2.xz - p0.xz)) * (at - p0.xz);
+		rest = a + (b - a) * weight.x + (c - a) * weight.y;
+	}
+	vec3 face = cross(p1 - p0, p2 - p0);
+	return p0.y - dot(face.xz, at - p0.xz) / face.y;
+}
+
+void vertex() {
+	mat4 to_water = inverse(MODEL_MATRIX);
+	view_to_water = to_water * INV_VIEW_MATRIX;
+	eye = (to_water * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
+	level = drawn_height(eye.xz);
+	vec4 near_point = INV_PROJECTION_MATRIX * vec4(VERTEX.xy, 1.0, 1.0);
+	vec3 start = (view_to_water * vec4(near_point.xyz / near_point.w, 1.0)).xyz;
+	above = start.y - drawn_height(start.xz);
+	// How far the near plane reaches from the eye.
+	vec4 corner = INV_PROJECTION_MATRIX * vec4(1.0, 1.0, 1.0, 1.0);
+	float margin = 2.0 * length(corner.xyz / corner.w);
+	bool wet = eye.y < level + margin && (half_size.x < 0.0 || all(lessThan(abs(eye.xz), half_size + margin)));
+	POSITION = wet ? vec4(VERTEX.xy, 1.0, 1.0) : vec4(2.0, 2.0, 1.0, 1.0);
+}
+
+void fragment() {
+	// The part of the near plane above the water sees air.
+	if (above > 0.0) {
+		discard;
+	}
+	vec4 near_point = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, 1.0, 1.0);
+	vec3 ray = near_point.xyz / near_point.w;
+	vec3 seen = ray * (scene_z(SCREEN_UV, INV_PROJECTION_MATRIX) / ray.z);
+	vec3 there = (view_to_water * vec4(seen, 1.0)).xyz;
+	// Looking up and out, the ray leaves the water at the surface.
+	float share = there.y > level ? clamp((level - eye.y) / max(there.y - eye.y, 0.0001), 0.0, 1.0) : 1.0;
+	float through = exp(-length(seen) * share / (clarity * 4.0));
+	ALBEDO = mix(deep_color, shallow_color, 0.25) * (1.0 - through);
+	ALPHA = 1.0 - through;
+	// Lit like the top of the water, so a night stays dark.
+	// shortcut: lit per pixel, about 1 ms on a full 1080p screen on Mobile and none when dry.
+	// Light it on the CPU if a weak machine needs that back.
+	LIGHT_VERTEX = ray;
+	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+	ROUGHNESS = 1.0;
+	RADIANCE = vec4(0.0, 0.0, 0.0, 1.0);
+	// The web of light on what stands in the water, as more of the colour already on screen.
+	float web = share < 1.0 ? 0.0 : max(caustic_light(there, level - there.y, clarity * 4.0) - 1.0, 0.0);
+	EMISSION = web > 0.0 ? textureLod(screen_texture, SCREEN_UV, 0.0).rgb * web * through : vec3(0.0);
+}
+)GLSL";
+
 // What the waves and the author give the crests.
 struct CrestInputs {
 	float fold_spread = 0.0f;
@@ -485,11 +598,15 @@ inline String finish_code(const String &in_code, int in_steps) {
 }
 
 inline String lake_code(int in_terms, int in_steps) {
-	return finish_code((String(LAKE) + COMMON + LAKE_BODY).replace(TERMS_MARK, itos(in_terms)), in_steps);
+	return finish_code((String(LAKE) + COMMON + WAVES + LAKE_BODY).replace(TERMS_MARK, itos(in_terms)), in_steps);
 }
 
 inline String sea_code(int in_terms, int in_steps) {
 	return finish_code((String(SEA) + COMMON + ClipmapMesh::SHADER_FUNCTIONS + SEA_BODY).replace(TERMS_MARK, itos(in_terms)), in_steps);
+}
+
+inline String underwater_code(int in_terms) {
+	return finish_code((String(UNDERWATER) + COMMON + WAVES + UNDERWATER_BODY).replace(TERMS_MARK, itos(in_terms)), 0);
 }
 
 inline String river_code(int in_steps) {

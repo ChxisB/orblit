@@ -9,6 +9,7 @@
 		The waves are Gerstner waves. The table of waves is made once from the wave properties, so changing a property costs a small array write and no allocation. The renderer sets how many waves are summed: 8 on Forward+, 4 on Mobile and 3 on Compatibility. The wave table and the shader use the same count, so [method get_height_at] and the picture agree on every tier.
 		Water reads the depth of the screen and the colour of the screen, so it needs a renderer that gives both. The entity casts no shadows.
 		From below, the surface shows what is above it in a circle overhead and mirrors the water outside it. It writes depth, so nothing transparent behind it draws over it.
+		With [member underwater] on, a camera inside the water sees its colour thicken with distance, and light webs on what stands in it. A camera at the surface sees a waterline. It costs nothing while the camera is out of the water. It counts the water as having no floor, and reads the entity as level.
 		In a game the entity moves its clock each frame and writes one shader value. With [member time_scale] at [code]0[/code] the frame work is off and the water holds still. In the editor the water stays still.
 		Set [member style] to [constant STYLE_LOW_POLY] for faceted water. The faces are the cells of the grid, so a coarse [member cell_size] gives large facets, and a short [member wavelength] on a coarse grid looks jagged by design.
 		The mesh of a lake has at most 256 cells on a side, however large [member size] is. For a sea to the horizon, set [member ocean]. Its mesh follows the camera, with cells of [member cell_size] near it, at least 1 meter, and coarser ones far away. Waves too short for the cells fade out. [method get_height_at] leaves out what the near cells cannot draw, so it matches the surface near the camera.
@@ -93,6 +94,9 @@
 		</member>
 		<member name="time_scale" type="float" setter="set_time_scale" getter="get_time_scale" default="1.0">
 			How fast the clock runs. [code]0[/code] stops the clock and turns off the work each frame.
+		</member>
+		<member name="underwater" type="bool" setter="set_underwater" getter="has_underwater" default="true">
+			Tints and fogs what a camera sees from inside the water, and splits its view at the surface. The distance seen grows with [member clarity].
 		</member>
 		<member name="wave_height" type="float" setter="set_wave_height" getter="get_wave_height" default="0.5">
 			The height of the largest wave in meters. [code]0[/code] makes a flat sheet. A negative value becomes [code]0[/code].
