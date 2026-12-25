@@ -12,9 +12,9 @@
 // the sun disc, the moon as a lit sphere, the ground below the horizon and the
 // clouds. Everything that changes once a frame arrives as a uniform.
 //
-// The output is linear HDR. There is no tonemap, no TIME and no LIGHTn_*
-// built-in. Each of those would make the engine render the radiance map
-// again every frame.
+// The output is linear HDR, and sRGB where the renderer reads it so. There is no
+// tonemap, no TIME and no LIGHTn_* built-in. Each of those would make the
+// engine render the radiance map again every frame.
 namespace SkyShader {
 
 // The meters the cloud noise covers before it repeats. The entity needs it to turn
@@ -52,6 +52,26 @@ const float STAR_RADIUS_MIN = 0.05;
 const float STAR_RADIUS_MAX = 0.2;
 const float STAR_TWINKLE_DEPTH = 0.35;
 const float STAR_TAU = 6.2831853;
+
+// The OpenGL renderer hands color inputs over in sRGB and reads COLOR back as
+// sRGB. The sky works in linear. These are the renderer's own two curves, so it
+// reads back what the sky meant.
+// shortcut: the pair drifts above 1.0, which leaves the sun disc a little bright.
+vec3 input_to_linear(vec3 c) {
+#ifdef SRGB_COLORS
+	return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);
+#else
+	return c;
+#endif
+}
+
+vec3 linear_to_output(vec3 c) {
+#ifdef SRGB_COLORS
+	return max(vec3(1.055) * pow(c, vec3(0.416666667)) - vec3(0.055), vec3(0.0));
+#else
+	return c;
+#endif
+}
 
 vec4 hash43(vec3 p) {
 	vec4 p4 = fract(vec4(p.xyzx) * vec4(0.1031, 0.1030, 0.0973, 0.1099));
@@ -103,7 +123,7 @@ vec3 moon_face(vec3 dir, float moon_cos) {
 	vec3 up = cross(right, moon_direction);
 	vec2 uv = 0.5 + 0.5 * vec2(dot(local, right), -dot(local, up));
 	float edge = 1.0 - smoothstep(0.92, 1.0, q);
-	return moon_color * texture(moon_texture, uv).rgb * lit * edge;
+	return moon_color * input_to_linear(texture(moon_texture, uv).rgb) * lit * edge;
 }
 )GLSL";
 
@@ -236,7 +256,7 @@ vec3 sky_color(vec3 dir) {
 
 	if (dir.y < 0.0) {
 		vec3 lit = sun_color * (max(sun_direction.y, 0.0) / (SUN_DISK_GAIN * PI)) + horizon_color * 0.5;
-		color = mix(color, ground_color * lit, 1.0 - smoothstep(-0.08, 0.0, dir.y));
+		color = mix(color, input_to_linear(ground_color) * lit, 1.0 - smoothstep(-0.08, 0.0, dir.y));
 	}
 
 	// The discs are hidden by the ground, a little before the horizon, and by overcast.
@@ -251,7 +271,7 @@ vec3 sky_color(vec3 dir) {
 		}
 		if (star_map_level > 0.0) {
 			// The fetch is skipped when there is no map. The lookup has a seam, so it takes no mipmap.
-			color += textureLod(star_map, equirect(star_dir), 0.0).rgb * (star_map_level * visible);
+			color += input_to_linear(textureLod(star_map, equirect(star_dir), 0.0).rgb) * (star_map_level * visible);
 		}
 	}
 	if (sun_disk_cos < 1.0 && cos_sun > sun_disk_cos) {
@@ -288,25 +308,28 @@ void sky() {
 		vec4 clouds = AT_CUBEMAP_PASS ? cloud_veil(EYEDIR) : cloud_layers(EYEDIR);
 #endif
 		// The clouds hide what is behind them, the discs and the stars too.
-		COLOR = gray_by_overcast(sky_color(EYEDIR) * (1.0 - clouds.a) + clouds.rgb);
+		COLOR = linear_to_output(gray_by_overcast(sky_color(EYEDIR) * (1.0 - clouds.a) + clouds.rgb));
 	}
 #else
-	COLOR = gray_by_overcast(sky_color(EYEDIR));
+	COLOR = linear_to_output(gray_by_overcast(sky_color(EYEDIR)));
 #endif
 }
 )GLSL";
 
 // The constants the shader shares with SkyScatter are written into its head,
-// so the two cannot drift apart. The half resolution pass is a cost of its own,
-// so only a shader with clouds asks for it. The OpenGL renderer has no such pass
-// and would hand back a blank one.
-inline String get_code(bool in_clouds, bool in_half_res) {
+// so the two cannot drift apart. The OpenGL renderer works in sRGB and has no
+// half resolution pass, where it would hand back a blank one. The half
+// resolution pass is a cost of its own, so only a shader with clouds asks for it.
+inline String get_code(bool in_clouds, bool in_opengl) {
 	String code = "shader_type sky;\n";
 	if (in_clouds) {
-		if (in_half_res) {
+		if (!in_opengl) {
 			code += "render_mode use_half_res_pass;\n#define HALF_RES_CLOUDS\n";
 		}
 		code += vformat("#define CLOUDS\nconst float CLOUD_TILE = %s;\n", rtos(CLOUD_TILE));
+	}
+	if (in_opengl) {
+		code += "#define SRGB_COLORS\n";
 	}
 	code += vformat("\nconst float MIE_G = %s;\nconst float MIE_EXTINCTION = %s;\nconst float AIR_MASS_OFFSET = %s;\nconst float SUN_DISK_GAIN = %s;\n",
 			rtos(SkyScatter::MIE_G), rtos(SkyScatter::MIE_EXTINCTION), rtos(SkyScatter::AIR_MASS_OFFSET), rtos(SkyScatter::SUN_DISK_GAIN));

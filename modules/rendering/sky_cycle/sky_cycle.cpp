@@ -93,8 +93,8 @@ DirectionalLight3D *SkyCycle::add_light(const StringName &in_name_arg) {
 }
 
 String SkyCycle::get_shader_code() const {
-	const bool half_res = OS::get_singleton()->get_current_rendering_method() != "gl_compatibility";
-	return SkyShader::get_code(clouds_enabled, half_res);
+	const bool opengl = OS::get_singleton()->get_current_rendering_method() == "gl_compatibility";
+	return SkyShader::get_code(clouds_enabled, opengl);
 }
 
 void SkyCycle::build_sky() {
