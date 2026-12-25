@@ -276,7 +276,7 @@ have the details.
 ## Demo games
 
 Six finished games, each with its own repository. The New project page downloads
-five of them for you. Turndown is a ready to play download from its repository.
+any of them for you. Turndown also has ready to play builds in its repository.
 
 <table>
   <tr>
