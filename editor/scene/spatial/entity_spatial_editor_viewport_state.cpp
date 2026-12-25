@@ -215,6 +215,7 @@ void Entity3DEditorViewport::set_state(const Dictionary &in_state_arg) {
 	_apply_display_state(in_state_arg);
 	_apply_overlay_state(in_state_arg);
 	_apply_preview_state(in_state_arg);
+	spatial_editor->update_view_fill();
 }
 
 int Entity3DEditorViewport::_get_display_mode() const {

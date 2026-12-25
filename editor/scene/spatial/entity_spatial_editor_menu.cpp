@@ -380,7 +380,7 @@ void Entity3DEditor::_menu_item_pressed(int in_option) {
 			break;
 	}
 
-	_update_view_fill();
+	update_view_fill();
 }
 
 void Entity3DEditor::_toggle_maximize_view(Object *in_viewport) {

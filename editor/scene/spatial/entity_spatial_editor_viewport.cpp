@@ -169,6 +169,7 @@ void Entity3DEditorViewport::_guides_option(int in_id_arg) {
 	} else {
 		_set_guides(guide_flags, in_id_arg - CompositionGuides::GUIDE_MAX);
 	}
+	spatial_editor->update_view_fill();
 }
 
 void Entity3DEditorViewport::_set_guides(int in_flags_arg, int in_frame_arg) {

@@ -194,6 +194,7 @@ void Entity3DEditorViewport::_toggle_camera_preview(bool in_activate) {
 		_leave_camera_preview();
 	}
 	surface->queue_redraw();
+	spatial_editor->update_view_fill();
 }
 
 void Entity3DEditorViewport::_enter_camera_preview() {
@@ -244,6 +245,7 @@ void Entity3DEditorViewport::_toggle_cinema_preview(bool in_activate) {
 	previewing_cinema = in_activate;
 	_update_navigation_controls_visibility();
 	if (previewing_cinema) {
+		spatial_editor->update_view_fill();
 		return;
 	}
 
@@ -257,6 +259,7 @@ void Entity3DEditorViewport::_toggle_cinema_preview(bool in_activate) {
 	preview_camera->set_visible(preview != nullptr);
 	view_display_menu->show();
 	surface->queue_redraw();
+	spatial_editor->update_view_fill();
 }
 
 void Entity3DEditorViewport::set_can_preview(Camera3D *in_preview) {

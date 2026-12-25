@@ -78,12 +78,12 @@ Entity3DEditor::Entity3DEditor() {
 
 	// The toolbars float over the viewports against one side. They wrap as the space narrows.
 	// It can float outside this editor, so it is the shortcut context of its own tools.
-	// shortcut: the tool keys do nothing while focus is in an add-on's side panel.
+	// shortcut: the tool and view menu keys do nothing while focus is in an add-on's side panel.
 	// Give the panel its own actions if an add-on needs them.
 	tool_dock = heap_new(ToolDock);
 	floating_view = heap_new(FloatingView(tool_dock));
 	floating_view->set_v_size_flags(SIZE_EXPAND_FILL);
-	floating_view->connect(SCENE_NAME(resized), member_callable(this, &Entity3DEditor::_update_view_fill));
+	floating_view->connect(SCENE_NAME(resized), member_callable(this, &Entity3DEditor::update_view_fill));
 	FlowContainer *toolbar = tool_dock->get_flow();
 
 	_build_tool_buttons(toolbar);

@@ -135,10 +135,10 @@ void Entity3DEditor::_update_dock_inset() {
 }
 
 // Only a single view that shares the screen with no other fills the window.
-void Entity3DEditor::_update_view_fill() {
+void Entity3DEditor::update_view_fill() {
 	const PopupMenu *layouts = view_layout_menu->get_popup();
 	const bool single = layouts->is_item_checked(layouts->get_item_index(MENU_VIEW_USE_1_VIEWPORT));
-	floating_view->set_fill(single && EditorNode::get_editor_main_screen()->get_side_tab() < 0);
+	floating_view->set_fill(single && !viewports[0]->is_framing() && EditorNode::get_editor_main_screen()->get_side_tab() < 0);
 }
 
 void Entity3DEditor::add_control_to_left_panel(Control *in_control) {

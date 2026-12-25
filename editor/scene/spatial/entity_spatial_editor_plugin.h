@@ -393,7 +393,6 @@ private:
 	void _apply_toolbar_side();
 	void _fill_tool_shelf();
 	void _update_dock_inset();
-	void _update_view_fill();
 	void _update_context_toolbar();
 
 	// Saved state, snapping and the transform dialog.
@@ -476,6 +475,7 @@ public:
 
 	// The viewports and their toolbar, which the editor floats over a layer behind its panels.
 	[[nodiscard]] FloatingView *get_floating_view() const { return floating_view; }
+	void update_view_fill();
 
 	static Size2i get_camera_viewport_size(Camera3D *in_camera);
 
