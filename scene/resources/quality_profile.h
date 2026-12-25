@@ -5,6 +5,7 @@
 #pragma once
 
 #include "core/io/resource.h"
+#include "systems/rendering/rendering_device_enums.h"
 
 class Viewport;
 
@@ -47,6 +48,15 @@ public:
 		SETTING_MAX,
 	};
 
+	// What a machine reports about itself, for picking a tier.
+	struct Machine {
+		bool web = false;
+		bool mobile = false;
+		RenderingDeviceEnums::DeviceType device_type = RenderingDeviceEnums::DEVICE_TYPE_OTHER;
+		String adapter_name;
+		uint64_t memory_bytes = 0;
+	};
+
 private:
 	Variant values[SETTING_MAX];
 
@@ -57,7 +67,11 @@ protected:
 	static void register_members();
 
 public:
+	static Tier pick_tier(const Machine &in_machine);
+	static Tier detect_tier();
 	static Ref<QualityProfile> for_tier(Tier in_tier);
+	// The "rendering/quality/tier" value: off, automatic, then each tier.
+	static Ref<QualityProfile> from_project_setting(int in_value);
 
 	void set_value(Setting in_setting, const Variant &in_value);
 	Variant get_value(Setting in_setting) const;

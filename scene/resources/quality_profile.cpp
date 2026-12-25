@@ -6,6 +6,7 @@
 
 #include "core/config/project_settings.h"
 #include "core/object/class_registry.h"
+#include "core/os/os.h"
 #include "scene/stage/viewport.h"
 #include "systems/rendering/rendering_system.h"
 
@@ -58,7 +59,67 @@ Variant as_type(Variant::Type in_type, double in_value) {
 	}
 }
 
+bool is_software_renderer(const String &in_adapter) {
+	return in_adapter.containsn("llvmpipe") || in_adapter.containsn("swiftshader") || in_adapter.containsn("basic render");
+}
+
+bool is_old_integrated(const String &in_adapter) {
+	return in_adapter.contains("Intel") && (in_adapter.contains("UHD") || in_adapter.contains("HD Graphics"));
+}
+
+bool is_integrated(const QualityProfile::Machine &in_machine) {
+	const String &name = in_machine.adapter_name;
+	return in_machine.device_type == RenderingDeviceEnums::DEVICE_TYPE_INTEGRATED_GPU || name.contains("Iris") || name.contains("Radeon Graphics") || name.contains("Radeon(TM) Graphics");
+}
+
+// The tier the graphics chip allows. Its memory can still lower it.
+QualityProfile::Tier tier_for_chip(const QualityProfile::Machine &in_machine) {
+	const String &name = in_machine.adapter_name;
+	if (name.begins_with("Apple")) {
+		const bool large = name.contains(" Pro") || name.contains(" Max") || name.contains(" Ultra");
+		return large ? QualityProfile::TIER_HIGH : QualityProfile::TIER_MEDIUM;
+	}
+	if (is_old_integrated(name)) {
+		return QualityProfile::TIER_POTATO;
+	}
+	// A virtual card shares a host it cannot see.
+	if (is_integrated(in_machine) || in_machine.device_type == RenderingDeviceEnums::DEVICE_TYPE_VIRTUAL_GPU) {
+		return QualityProfile::TIER_LOW;
+	}
+	// The Compatibility renderer reports no type, so the name has to do.
+	const bool discrete = in_machine.device_type == RenderingDeviceEnums::DEVICE_TYPE_DISCRETE_GPU || name.contains("GeForce") || name.contains("Radeon RX");
+	return discrete ? QualityProfile::TIER_HIGH : QualityProfile::TIER_MEDIUM;
+}
+
 } // namespace
+
+QualityProfile::Tier QualityProfile::pick_tier(const Machine &in_machine) {
+	constexpr uint64_t GIB = 1024 * 1024 * 1024;
+	if (in_machine.device_type == RenderingDeviceEnums::DEVICE_TYPE_CPU || is_software_renderer(in_machine.adapter_name)) {
+		return TIER_POTATO;
+	}
+	if (in_machine.web) {
+		return TIER_LOW;
+	}
+	// Zero means the platform does not say.
+	const bool known = in_machine.memory_bytes > 0;
+	if (in_machine.mobile) {
+		return known && in_machine.memory_bytes < 4 * GIB + GIB / 2 ? TIER_POTATO : TIER_LOW;
+	}
+	const Tier tier = tier_for_chip(in_machine);
+	return known && in_machine.memory_bytes < 6 * GIB ? MIN(tier, TIER_LOW) : tier;
+}
+
+QualityProfile::Tier QualityProfile::detect_tier() {
+	OS *os = OS::get_singleton();
+	Machine machine;
+	machine.web = os->has_feature("web");
+	machine.mobile = os->has_feature("mobile");
+	machine.device_type = RenderingSystem::get_singleton()->get_video_adapter_type();
+	machine.adapter_name = RenderingSystem::get_singleton()->get_video_adapter_name();
+	machine.memory_bytes = MAX(int64_t(os->get_memory_info()["physical"]), int64_t(0));
+	return pick_tier(machine);
+}
 
 Ref<QualityProfile> QualityProfile::for_tier(Tier in_tier) {
 	RETURN_VALUE_IF_BAD_INDEX(in_tier, TIER_MAX, Ref<QualityProfile>());
@@ -68,6 +129,13 @@ Ref<QualityProfile> QualityProfile::for_tier(Tier in_tier) {
 		profile->values[i] = as_type(SETTINGS[i].type, SETTINGS[i].tiers[in_tier]);
 	}
 	return profile;
+}
+
+Ref<QualityProfile> QualityProfile::from_project_setting(int in_value) {
+	if (in_value == 0) {
+		return Ref<QualityProfile>();
+	}
+	return for_tier(in_value == 1 ? detect_tier() : Tier(in_value - 2));
 }
 
 void QualityProfile::set_value(Setting in_setting, const Variant &in_value) {
@@ -119,6 +187,7 @@ void QualityProfile::apply(Viewport *out_viewport) const {
 }
 
 void QualityProfile::register_members() {
+	ClassRegistry::bind_static_method("QualityProfile", D_METHOD("detect_tier"), &QualityProfile::detect_tier);
 	ClassRegistry::bind_static_method("QualityProfile", D_METHOD("for_tier", "tier"), &QualityProfile::for_tier);
 	ClassRegistry::bind_method(D_METHOD("set_value", "setting", "value"), &QualityProfile::set_value);
 	ClassRegistry::bind_method(D_METHOD("get_value", "setting"), &QualityProfile::get_value);

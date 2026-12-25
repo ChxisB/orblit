@@ -5,6 +5,7 @@
 	</brief_description>
 	<description>
 		A profile holds the 3D quality settings of a game in one resource. Make one for a hardware tier with [method for_tier], change any value, then call [method apply].
+		A game can also set [member ProjectSettings.rendering/quality/tier] and have the engine apply a profile at start.
 		[codeblocks]
 		[gdscript]
 		var profile = QualityProfile.for_tier(QualityProfile.TIER_LOW)
@@ -22,6 +23,12 @@
 			<param index="0" name="viewport" type="Viewport" />
 			<description>
 				Sets the 3D settings of [param viewport]. Also sets the settings every viewport shares, such as shadow filtering and screen space effects.
+			</description>
+		</method>
+		<method name="detect_tier" qualifiers="static">
+			<return type="int" enum="QualityProfile.Tier" />
+			<description>
+				Returns the tier that suits this machine. It reads the graphics chip and the memory.
 			</description>
 		</method>
 		<method name="for_tier" qualifiers="static">

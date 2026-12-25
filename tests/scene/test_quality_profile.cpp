@@ -44,4 +44,47 @@ TEST_CASE("[QualityProfile] A new profile is the medium tier, and values can cha
 	CHECK(int(profile->get_value(QualityProfile::MSAA_3D)) == Viewport::MSAA_8X);
 }
 
+struct MachineCase {
+	const char *adapter;
+	RenderingDeviceEnums::DeviceType type;
+	int memory_gib;
+	bool mobile;
+	bool web;
+	QualityProfile::Tier tier;
+};
+
+static const MachineCase MACHINES[] = {
+	{ "Intel(R) UHD Graphics 620", RenderingDeviceEnums::DEVICE_TYPE_INTEGRATED_GPU, 8, false, false, QualityProfile::TIER_POTATO },
+	{ "Intel(R) HD Graphics 520", RenderingDeviceEnums::DEVICE_TYPE_OTHER, 8, false, false, QualityProfile::TIER_POTATO },
+	{ "llvmpipe (LLVM 17.0.6, 256 bits)", RenderingDeviceEnums::DEVICE_TYPE_CPU, 32, false, false, QualityProfile::TIER_POTATO },
+	{ "AMD Radeon(TM) Graphics", RenderingDeviceEnums::DEVICE_TYPE_INTEGRATED_GPU, 16, false, false, QualityProfile::TIER_LOW },
+	{ "Intel(R) Iris(R) Xe Graphics", RenderingDeviceEnums::DEVICE_TYPE_OTHER, 16, false, false, QualityProfile::TIER_LOW },
+	{ "Apple M1", RenderingDeviceEnums::DEVICE_TYPE_INTEGRATED_GPU, 8, false, false, QualityProfile::TIER_MEDIUM },
+	{ "Apple M4 Pro", RenderingDeviceEnums::DEVICE_TYPE_INTEGRATED_GPU, 24, false, false, QualityProfile::TIER_HIGH },
+	{ "NVIDIA GeForce RTX 3070", RenderingDeviceEnums::DEVICE_TYPE_DISCRETE_GPU, 32, false, false, QualityProfile::TIER_HIGH },
+	{ "NVIDIA GeForce RTX 3070", RenderingDeviceEnums::DEVICE_TYPE_DISCRETE_GPU, 4, false, false, QualityProfile::TIER_LOW },
+	{ "Mali-G57", RenderingDeviceEnums::DEVICE_TYPE_INTEGRATED_GPU, 3, true, false, QualityProfile::TIER_POTATO },
+	{ "Adreno (TM) 740", RenderingDeviceEnums::DEVICE_TYPE_INTEGRATED_GPU, 8, true, false, QualityProfile::TIER_LOW },
+	{ "", RenderingDeviceEnums::DEVICE_TYPE_OTHER, 0, false, true, QualityProfile::TIER_LOW },
+};
+
+TEST_CASE("[QualityProfile] A machine maps to the tier it can run") {
+	for (const MachineCase &c : MACHINES) {
+		QualityProfile::Machine machine;
+		machine.web = c.web;
+		machine.mobile = c.mobile;
+		machine.device_type = c.type;
+		machine.adapter_name = c.adapter;
+		machine.memory_bytes = uint64_t(c.memory_gib) << 30;
+		CHECK_MESSAGE(QualityProfile::pick_tier(machine) == c.tier, c.adapter);
+	}
+}
+
+TEST_CASE("[Stage][QualityProfile] The project setting is off, automatic or one tier") {
+	CHECK(QualityProfile::from_project_setting(0).is_null());
+	CHECK(QualityProfile::from_project_setting(1).is_valid());
+	const Ref<QualityProfile> potato = QualityProfile::from_project_setting(2);
+	CHECK(double(potato->get_value(QualityProfile::RENDER_SCALE)) == doctest::Approx(0.67));
+}
+
 } // namespace TestQualityProfile
