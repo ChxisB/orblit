@@ -2886,20 +2886,9 @@ bool RenderForwardClustered::_is_gpu_culled(const GeometryInstanceForwardCluster
 	return (flags & INSTANCE_DATA_FLAG_MULTIMESH) && !(flags & excluded) && p_instance->instance_count >= RendererRD::MultiMeshCull::MIN_INSTANCES;
 }
 
-RendererRD::MultiMeshCull::Request RenderForwardClustered::_build_cull_request(const GeometryInstanceForwardClustered *p_instance, const CullView &p_view) const {
-	RendererRD::MeshStorage *mesh_storage = RendererRD::MeshStorage::get_singleton();
-	const RID multimesh = p_instance->data->base;
-	const RID mesh = mesh_storage->_multimesh_get_mesh(multimesh);
-	uint32_t previous_offset = 0;
-
-	RendererRD::MultiMeshCull::Request request;
-	mesh_storage->_multimesh_get_motion_vectors_offsets(multimesh, request.first_instance, previous_offset);
-	request.source = mesh_storage->_multimesh_get_buffer_rd_rid(multimesh);
+RendererRD::MultiMeshCull::Request RenderForwardClustered::_build_cull_request(const GeometryInstanceForwardClustered *p_instance, const RendererRD::MultiMeshCull::CullView &p_view) const {
+	RendererRD::MultiMeshCull::Request request = RendererRD::MultiMeshCull::request_for(p_instance->data->base);
 	request.instance_count = p_instance->instance_count;
-	// One draw for the surface and one for its shadow surface.
-	request.command_count = mesh_storage->mesh_get_surface_count(mesh) * 2;
-	request.stride = 3 + bool(p_instance->base_flags & INSTANCE_DATA_FLAG_MULTIMESH_HAS_COLOR) + bool(p_instance->base_flags & INSTANCE_DATA_FLAG_MULTIMESH_HAS_CUSTOM_DATA);
-	request.mesh_aabb = mesh_storage->mesh_get_aabb(mesh);
 	request.transform = p_instance->transform;
 	request.margin = p_instance->extra_cull_margin;
 	request.planes = p_view.planes;
@@ -2909,7 +2898,7 @@ RendererRD::MultiMeshCull::Request RenderForwardClustered::_build_cull_request(c
 	return request;
 }
 
-void RenderForwardClustered::_queue_multimesh_culling(RenderListType p_render_list, uint32_t p_from, uint32_t p_count, const CullView &p_view) {
+void RenderForwardClustered::_queue_multimesh_culling(RenderListType p_render_list, uint32_t p_from, uint32_t p_count, const RendererRD::MultiMeshCull::CullView &p_view) {
 	if (!multimesh_cull) {
 		return;
 	}
@@ -2919,7 +2908,7 @@ void RenderForwardClustered::_queue_multimesh_culling(RenderListType p_render_li
 	for (uint32_t i = p_from; i < p_from + p_count; i++) {
 		const GeometryInstanceSurfaceDataCache *surf = list.elements[i];
 		GeometryInstanceForwardClustered *owner = surf->owner;
-		if (!_is_gpu_culled(owner) || !_can_cull_with(surf->shader, owner->extra_cull_margin)) {
+		if (!_is_gpu_culled(owner) || !RendererRD::MultiMeshCull::can_cull_with(*surf->shader, owner->extra_cull_margin, scene_shader.emulate_point_size)) {
 			continue;
 		}
 		if (!owner->cull_views) {
@@ -2942,7 +2931,7 @@ uint64_t RenderForwardClustered::_cull_camera_multimeshes(const RenderSceneDataR
 		return 0;
 	}
 	const Vector<Plane> planes = p_scene_data.cam_projection.get_projection_planes(p_scene_data.cam_transform);
-	const CullView camera = { 0, planes.ptr(), uint32_t(planes.size()) };
+	const RendererRD::MultiMeshCull::CullView camera = { 0, planes.ptr(), uint32_t(planes.size()) };
 	for (const RenderListType list : { RENDER_LIST_OPAQUE, RENDER_LIST_MOTION, RENDER_LIST_ALPHA }) {
 		_queue_multimesh_culling(list, 0, render_list[list].elements.size(), camera);
 	}
@@ -2955,22 +2944,9 @@ uint32_t RenderForwardClustered::_queue_shadow_culling(uint32_t p_from, uint32_t
 		return 0;
 	}
 	// A caster in front of the near plane is flattened onto it and still casts, so that side is not tested.
-	const CullView split = { slot, p_planes.ptr() + Projection::PLANE_FAR, uint32_t(p_planes.size()) - 1 };
+	const RendererRD::MultiMeshCull::CullView split = { slot, p_planes.ptr() + Projection::PLANE_FAR, uint32_t(p_planes.size()) - 1 };
 	_queue_multimesh_culling(RENDER_LIST_SECONDARY, p_from, p_count, split);
 	return slot;
-}
-
-bool RenderForwardClustered::_can_cull_with(const SceneShaderForwardClustered::ShaderData *p_shader, float p_cull_margin) const {
-	// The cull bounds the mesh where the instance transform puts it. A shader
-	// that replaces that transform or the projection can draw it anywhere.
-	if (p_shader->uses_position || p_shader->writes_modelview_or_projection) {
-		return false;
-	}
-	// One that moves vertices needs a cull margin to say how far.
-	if ((p_shader->uses_vertex || p_shader->skips_vertex_transform) && p_cull_margin <= 0) {
-		return false;
-	}
-	return !(p_shader->uses_point_size && scene_shader.emulate_point_size);
 }
 
 const RendererRD::MultiMeshCull::View *RenderForwardClustered::_find_culled_view(const GeometryInstanceForwardClustered *p_instance, const SceneShaderForwardClustered::ShaderData *p_shader, const RenderListParameters &p_params, uint32_t p_command) const {
@@ -2982,7 +2958,7 @@ const RendererRD::MultiMeshCull::View *RenderForwardClustered::_find_culled_view
 		return nullptr;
 	}
 	// Passes of one surface share its draw, so each shader is checked again.
-	return _can_cull_with(p_shader, p_instance->extra_cull_margin) ? &view : nullptr;
+	return RendererRD::MultiMeshCull::can_cull_with(*p_shader, p_instance->extra_cull_margin, scene_shader.emulate_point_size) ? &view : nullptr;
 }
 
 void RenderForwardClustered::_render_shadow_begin() {
@@ -5201,12 +5177,7 @@ void RenderForwardClustered::geometry_instance_free(RenderGeometryInstance *in_g
 		geometry_instance_surface_alloc.free(surf);
 		surf = next;
 	}
-	if (ginstance->cull_views) {
-		for (RendererRD::MultiMeshCull::View &view : ginstance->cull_views->views) {
-			RendererRD::MultiMeshCull::free_view(view);
-		}
-		heap_delete(ginstance->cull_views);
-	}
+	RendererRD::MultiMeshCull::free_views(ginstance->cull_views);
 	heap_delete(ginstance->data);
 	geometry_instance_alloc.free(ginstance);
 }
@@ -5490,12 +5461,7 @@ RenderForwardClustered::RenderForwardClustered() {
 	_update_global_pipeline_data_requirements_from_project();
 
 	taa = heap_new(RendererRD::TAA);
-#ifndef REAL_T_IS_DOUBLE
-	// The shader works in single precision, so it cannot cull a double build.
-	if (GET_PROJECT_SETTING("rendering/culling/gpu_multimesh_culling")) {
-		multimesh_cull = heap_new(RendererRD::MultiMeshCull);
-	}
-#endif
+	multimesh_cull = RendererRD::MultiMeshCull::create_if_enabled();
 	fsr2_effect = heap_new(RendererRD::FSR2Effect);
 	ss_effects = heap_new(RendererRD::SSEffects);
 #ifdef METAL_MFXTEMPORAL_ENABLED

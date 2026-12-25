@@ -3,6 +3,9 @@
 
 #include "multimesh_cull.h"
 
+#include "core/config/project_settings.h"
+#include "systems/rendering/renderer_rendering_device/storage_rendering_device/mesh_storage.h"
+
 namespace RendererRD {
 
 static constexpr uint32_t BLOCK_SIZE = 64;
@@ -20,7 +23,42 @@ MultiMeshCull::~MultiMeshCull() {
 	shader.version_free(shader_version);
 }
 
-void MultiMeshCull::free_view(View &p_view) {
+MultiMeshCull *MultiMeshCull::create_if_enabled() {
+#ifndef REAL_T_IS_DOUBLE
+	// The shader works in single precision, so it cannot cull a double build.
+	if (GET_PROJECT_SETTING("rendering/culling/gpu_multimesh_culling")) {
+		return heap_new(MultiMeshCull);
+	}
+#endif
+	return nullptr;
+}
+
+MultiMeshCull::Request MultiMeshCull::request_for(RID p_multimesh) {
+	MeshStorage *mesh_storage = MeshStorage::get_singleton();
+	const RID mesh = mesh_storage->_multimesh_get_mesh(p_multimesh);
+	uint32_t previous_offset = 0;
+
+	Request request;
+	mesh_storage->_multimesh_get_motion_vectors_offsets(p_multimesh, request.first_instance, previous_offset);
+	request.source = mesh_storage->_multimesh_get_buffer_rd_rid(p_multimesh);
+	// One draw for the surface and one for its shadow surface.
+	request.command_count = mesh_storage->mesh_get_surface_count(mesh) * 2;
+	request.stride = 3 + uint32_t(mesh_storage->multimesh_uses_colors(p_multimesh)) + uint32_t(mesh_storage->multimesh_uses_custom_data(p_multimesh));
+	request.mesh_aabb = mesh_storage->mesh_get_aabb(mesh);
+	return request;
+}
+
+void MultiMeshCull::free_views(Views *p_views) {
+	if (!p_views) {
+		return;
+	}
+	for (View &view : p_views->views) {
+		_free_view(view);
+	}
+	heap_delete(p_views);
+}
+
+void MultiMeshCull::_free_view(View &p_view) {
 	// Freeing a buffer frees the uniform sets that read it.
 	for (RID buffer : { p_view.params, p_view.blocks, p_view.visible, p_view.commands }) {
 		if (buffer.is_valid()) {
@@ -43,7 +81,7 @@ void MultiMeshCull::_fit_view(View &p_view, const Request &p_request) {
 		return;
 	}
 
-	free_view(p_view);
+	_free_view(p_view);
 	RenderingDevice *rd = RenderingDevice::get_singleton();
 	p_view.source = p_request.source;
 	p_view.capacity = p_request.instance_count;

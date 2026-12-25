@@ -23,6 +23,8 @@ public:
 	static constexpr uint32_t MIN_INSTANCES = 1024;
 	static constexpr uint32_t COMMAND_WORDS = 5;
 
+	// shortcut: buffers stay until the instance is freed, even once it stops being
+	// culled. Free idle views if that memory matters.
 	struct View {
 		RID source;
 		RID params;
@@ -43,6 +45,13 @@ public:
 
 	struct Views {
 		View views[MAX_VIEWS];
+	};
+
+	// The sides of the camera or shadow split that a list draws for.
+	struct CullView {
+		uint32_t slot = 0;
+		const Plane *planes = nullptr;
+		uint32_t plane_count = 0;
 	};
 
 	// What one view needs to cull one multimesh.
@@ -94,12 +103,38 @@ private:
 	uint64_t next_run = 1;
 
 	[[nodiscard]] static Params _pack_params(const Request &p_request);
+	static void _free_view(View &p_view);
 	void _fit_view(View &p_view, const Request &p_request);
 	void _dispatch_pass(RenderingDevice::ComputeListID p_list, Pass p_pass) const;
 
 public:
 	MultiMeshCull();
 	~MultiMeshCull();
+	// It frees its shader and pipeline, so it has one owner.
+	MultiMeshCull(const MultiMeshCull &) = delete;
+	MultiMeshCull &operator=(const MultiMeshCull &) = delete;
+
+	// Null when the project turns culling off, or the build uses doubles.
+	[[nodiscard]] static MultiMeshCull *create_if_enabled();
+
+	// The parts of a request that the multimesh knows. The renderer adds the
+	// instance, the view and the scene shader.
+	[[nodiscard]] static Request request_for(RID p_multimesh);
+
+	// Whether a shader keeps its vertices where the cull test expects them.
+	template <class ShaderData>
+	[[nodiscard]] static bool can_cull_with(const ShaderData &p_shader, float p_cull_margin, bool p_emulates_point_size) {
+		// The cull bounds the mesh where the instance transform puts it. A shader
+		// that replaces that transform or the projection can draw it anywhere.
+		if (p_shader.uses_position || p_shader.writes_modelview_or_projection) {
+			return false;
+		}
+		// One that moves vertices needs a cull margin to say how far.
+		if ((p_shader.uses_vertex || p_shader.skips_vertex_transform) && p_cull_margin <= 0) {
+			return false;
+		}
+		return !(p_shader.uses_point_size && p_emulates_point_size);
+	}
 
 	// Adds the view to the next dispatch. Set its draw counts before then.
 	void queue(View &p_view, const Request &p_request);
@@ -107,7 +142,7 @@ public:
 	// Culls the queued views. Returns the run their draws check, or 0.
 	uint64_t dispatch();
 
-	static void free_view(View &p_view);
+	static void free_views(Views *p_views);
 };
 
 } // namespace RendererRD
