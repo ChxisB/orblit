@@ -34,6 +34,7 @@ class BaseMaterialShaderWriter {
 	// The vertex() function, step by step.
 	void _write_vertex();
 	void _write_billboard();
+	void _write_wind();
 	void _write_triplanar_basis();
 	void _write_triplanar_positions();
 	void _write_helper_functions();

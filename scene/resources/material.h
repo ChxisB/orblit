@@ -450,6 +450,10 @@ private:
 	// Vertex effects and projection.
 	bool grow_enabled = false;
 	float grow = 0.0f;
+	bool wind_enabled = false;
+	float wind_bend = 0.0f;
+	float wind_height = 0.0f;
+	float wind_flutter = 0.0f;
 	float point_size = 0.0f;
 	float z_clip_scale = 1.0f;
 	float fov_override = 75.0f;
@@ -691,6 +695,14 @@ public:
 	bool is_grow_enabled() const { return grow_enabled; }
 	void set_grow(float in_grow);
 	float get_grow() const { return grow; }
+	void set_wind_enabled(bool in_enable);
+	bool is_wind_enabled() const { return wind_enabled; }
+	void set_wind_bend(float in_bend);
+	float get_wind_bend() const { return wind_bend; }
+	void set_wind_height(float in_height);
+	float get_wind_height() const { return wind_height; }
+	void set_wind_flutter(float in_flutter);
+	float get_wind_flutter() const { return wind_flutter; }
 	void set_point_size(float in_point_size);
 	float get_point_size() const { return point_size; }
 	void set_z_clip_scale(float in_z_clip_scale);
