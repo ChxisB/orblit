@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="QualityProfile" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Every rendering cost a game can turn down for a weaker machine.
+	</brief_description>
+	<description>
+		A profile holds the 3D quality settings of a game in one resource. Make one for a hardware tier with [method for_tier], change any value, then call [method apply].
+		[codeblocks]
+		[gdscript]
+		var profile = QualityProfile.for_tier(QualityProfile.TIER_LOW)
+		profile.msaa_3d = Viewport.MSAA_2X
+		profile.apply(get_viewport())
+		[/gdscript]
+		[/codeblocks]
+		The upscaler has an effect only when [member render_scale] is below [code]1.0[/code]. The Compatibility renderer ignores the settings it cannot draw.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="apply" qualifiers="const">
+			<return type="void" />
+			<param index="0" name="viewport" type="Viewport" />
+			<description>
+				Sets the 3D settings of [param viewport]. Also sets the settings every viewport shares, such as shadow filtering and screen space effects.
+			</description>
+		</method>
+		<method name="for_tier" qualifiers="static">
+			<return type="QualityProfile" />
+			<param index="0" name="tier" type="int" enum="QualityProfile.Tier" />
+			<description>
+				Returns a new profile with the values of [param tier].
+			</description>
+		</method>
+		<method name="get_value" qualifiers="const">
+			<return type="Variant" />
+			<param index="0" name="setting" type="int" enum="QualityProfile.Setting" />
+			<description>
+				Returns the value of one setting.
+			</description>
+		</method>
+		<method name="set_value">
+			<return type="void" />
+			<param index="0" name="setting" type="int" enum="QualityProfile.Setting" />
+			<param index="1" name="value" type="Variant" />
+			<description>
+				Sets the value of one setting. It takes effect at the next [method apply].
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="anisotropic_filtering" type="int" setter="set_value" getter="get_value" default="2">
+			The texture filtering level at steep angles. See [member Viewport.anisotropic_filtering_level].
+		</member>
+		<member name="dof_quality" type="int" setter="set_value" getter="get_value" default="1">
+			The depth of field blur quality. See [method RenderingServer.camera_attributes_set_dof_blur_quality].
+		</member>
+		<member name="fog_filter" type="bool" setter="set_value" getter="get_value" default="true">
+			Whether volumetric fog is smoothed. See [method RenderingServer.environment_set_volumetric_fog_filter_active].
+		</member>
+		<member name="fog_volume_depth" type="int" setter="set_value" getter="get_value" default="64">
+			The number of volumetric fog slices into the screen.
+		</member>
+		<member name="fog_volume_size" type="int" setter="set_value" getter="get_value" default="64">
+			The width and height of the volumetric fog grid.
+		</member>
+		<member name="glow_bicubic" type="bool" setter="set_value" getter="get_value" default="false">
+			Whether glow is upscaled smoothly. It costs more.
+		</member>
+		<member name="lightmap_bicubic" type="bool" setter="set_value" getter="get_value" default="false">
+			Whether lightmaps are sampled smoothly. It costs more.
+		</member>
+		<member name="mesh_lod_pixels" type="float" setter="set_value" getter="get_value" default="1.0">
+			How many pixels of error a lower mesh detail level may show. Higher draws fewer triangles. See [member Viewport.mesh_lod_threshold].
+		</member>
+		<member name="msaa_3d" type="int" setter="set_value" getter="get_value" default="0">
+			Multisample anti-aliasing for 3D. See [member Viewport.msaa_3d].
+		</member>
+		<member name="render_scale" type="float" setter="set_value" getter="get_value" default="1.0">
+			The 3D render size as a fraction of the viewport. See [member Viewport.scaling_3d_scale].
+		</member>
+		<member name="screen_space_aa" type="int" setter="set_value" getter="get_value" default="2">
+			Screen space anti-aliasing. See [member Viewport.screen_space_aa].
+		</member>
+		<member name="sdfgi_rays" type="int" setter="set_value" getter="get_value" default="1">
+			Rays per probe for signed distance field global illumination.
+		</member>
+		<member name="shadow_atlas_size" type="int" setter="set_value" getter="get_value" default="2048">
+			The shadow map size shared by omni and spot lights.
+		</member>
+		<member name="shadow_filter" type="int" setter="set_value" getter="get_value" default="2">
+			The softness filter of every shadow.
+		</member>
+		<member name="ssao_quality" type="int" setter="set_value" getter="get_value" default="1">
+			The screen space ambient occlusion quality.
+		</member>
+		<member name="ssil_quality" type="int" setter="set_value" getter="get_value" default="1">
+			The screen space indirect lighting quality.
+		</member>
+		<member name="ssr_half_size" type="bool" setter="set_value" getter="get_value" default="true">
+			Whether screen space reflections trace at half size.
+		</member>
+		<member name="sss_quality" type="int" setter="set_value" getter="get_value" default="1">
+			The subsurface scattering quality.
+		</member>
+		<member name="sun_shadow_size" type="int" setter="set_value" getter="get_value" default="4096">
+			The shadow map size of directional lights.
+		</member>
+		<member name="upscaler" type="int" setter="set_value" getter="get_value" default="1">
+			How a smaller 3D image is brought to full size. See [member Viewport.scaling_3d_mode].
+		</member>
+		<member name="voxel_gi_quality" type="int" setter="set_value" getter="get_value" default="0">
+			The voxel global illumination quality.
+		</member>
+	</members>
+	<constants>
+		<constant name="TIER_POTATO" value="0" enum="Tier">
+			Very old or weak machines, aiming for 30 frames a second at 720p.
+		</constant>
+		<constant name="TIER_LOW" value="1" enum="Tier">
+			Weak machines and phones, aiming for 60 frames a second at 720p.
+		</constant>
+		<constant name="TIER_MEDIUM" value="2" enum="Tier">
+			Ordinary machines, aiming for 60 frames a second at 1080p.
+		</constant>
+		<constant name="TIER_HIGH" value="3" enum="Tier">
+			Strong machines, aiming for 60 frames a second at 1440p.
+		</constant>
+		<constant name="TIER_ULTRA" value="4" enum="Tier">
+			Every effect at full quality.
+		</constant>
+		<constant name="TIER_MAX" value="5" enum="Tier">
+			The number of tiers.
+		</constant>
+		<constant name="RENDER_SCALE" value="0" enum="Setting">
+			See [member render_scale].
+		</constant>
+		<constant name="UPSCALER" value="1" enum="Setting">
+			See [member upscaler].
+		</constant>
+		<constant name="MSAA_3D" value="2" enum="Setting">
+			See [member msaa_3d].
+		</constant>
+		<constant name="SCREEN_SPACE_AA" value="3" enum="Setting">
+			See [member screen_space_aa].
+		</constant>
+		<constant name="MESH_LOD_PIXELS" value="4" enum="Setting">
+			See [member mesh_lod_pixels].
+		</constant>
+		<constant name="ANISOTROPY" value="5" enum="Setting">
+			See [member anisotropic_filtering].
+		</constant>
+		<constant name="SHADOW_ATLAS_SIZE" value="6" enum="Setting">
+			See [member shadow_atlas_size].
+		</constant>
+		<constant name="SUN_SHADOW_SIZE" value="7" enum="Setting">
+			See [member sun_shadow_size].
+		</constant>
+		<constant name="SHADOW_FILTER" value="8" enum="Setting">
+			See [member shadow_filter].
+		</constant>
+		<constant name="SSAO_QUALITY" value="9" enum="Setting">
+			See [member ssao_quality].
+		</constant>
+		<constant name="SSIL_QUALITY" value="10" enum="Setting">
+			See [member ssil_quality].
+		</constant>
+		<constant name="SSR_HALF_SIZE" value="11" enum="Setting">
+			See [member ssr_half_size].
+		</constant>
+		<constant name="SDFGI_RAYS" value="12" enum="Setting">
+			See [member sdfgi_rays].
+		</constant>
+		<constant name="VOXEL_GI_QUALITY" value="13" enum="Setting">
+			See [member voxel_gi_quality].
+		</constant>
+		<constant name="FOG_VOLUME_SIZE" value="14" enum="Setting">
+			See [member fog_volume_size].
+		</constant>
+		<constant name="FOG_VOLUME_DEPTH" value="15" enum="Setting">
+			See [member fog_volume_depth].
+		</constant>
+		<constant name="FOG_FILTER" value="16" enum="Setting">
+			See [member fog_filter].
+		</constant>
+		<constant name="SSS_QUALITY" value="17" enum="Setting">
+			See [member sss_quality].
+		</constant>
+		<constant name="DOF_QUALITY" value="18" enum="Setting">
+			See [member dof_quality].
+		</constant>
+		<constant name="GLOW_BICUBIC" value="19" enum="Setting">
+			See [member glow_bicubic].
+		</constant>
+		<constant name="LIGHTMAP_BICUBIC" value="20" enum="Setting">
+			See [member lightmap_bicubic].
+		</constant>
+		<constant name="SETTING_MAX" value="21" enum="Setting">
+			The number of settings.
+		</constant>
+	</constants>
+</class>

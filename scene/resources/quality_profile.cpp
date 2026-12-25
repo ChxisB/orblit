@@ -1,0 +1,167 @@
+/**************************************************************************/
+/*  quality_profile.cpp                                                   */
+/**************************************************************************/
+
+#include "quality_profile.h"
+
+#include "core/config/project_settings.h"
+#include "core/object/class_registry.h"
+#include "scene/stage/viewport.h"
+#include "systems/rendering/rendering_system.h"
+
+namespace {
+
+struct SettingInfo {
+	const char *name;
+	Variant::Type type;
+	PropertyHint hint;
+	const char *hint_string;
+	// Potato, low, medium, high, ultra.
+	double tiers[QualityProfile::TIER_MAX];
+};
+
+// In the order of QualityProfile::Setting.
+const SettingInfo SETTINGS[] = {
+	{ "render_scale", Variant::FLOAT, PROPERTY_HINT_RANGE, "0.25,2,0.01", { 0.67, 0.75, 1, 1, 1 } },
+	{ "upscaler", Variant::INT, PROPERTY_HINT_ENUM, "Bilinear,FSR 1,FSR 2,MetalFX Spatial,MetalFX Temporal,Nearest", { 0, 0, 1, 1, 1 } },
+	{ "msaa_3d", Variant::INT, PROPERTY_HINT_ENUM, "Disabled,2x,4x,8x", { 0, 0, 0, 1, 2 } },
+	{ "screen_space_aa", Variant::INT, PROPERTY_HINT_ENUM, "Disabled,FXAA,SMAA", { 0, 1, 2, 2, 2 } },
+	{ "mesh_lod_pixels", Variant::FLOAT, PROPERTY_HINT_RANGE, "0,16,0.1", { 4, 2, 1, 1, 0.5 } },
+	{ "anisotropic_filtering", Variant::INT, PROPERTY_HINT_ENUM, "Disabled,2x,4x,8x,16x", { 1, 2, 2, 3, 4 } },
+	{ "shadow_atlas_size", Variant::INT, PROPERTY_HINT_RANGE, "256,16384", { 1024, 2048, 2048, 4096, 8192 } },
+	{ "sun_shadow_size", Variant::INT, PROPERTY_HINT_RANGE, "256,16384", { 1024, 2048, 4096, 4096, 8192 } },
+	{ "shadow_filter", Variant::INT, PROPERTY_HINT_ENUM, "Hard,Very Low,Low,Medium,High,Ultra", { 0, 1, 2, 3, 4 } },
+	{ "ssao_quality", Variant::INT, PROPERTY_HINT_ENUM, "Very Low,Low,Medium,High,Ultra", { 0, 0, 1, 2, 3 } },
+	{ "ssil_quality", Variant::INT, PROPERTY_HINT_ENUM, "Very Low,Low,Medium,High,Ultra", { 0, 0, 1, 2, 3 } },
+	{ "ssr_half_size", Variant::BOOL, PROPERTY_HINT_NONE, "", { 1, 1, 1, 1, 0 } },
+	{ "sdfgi_rays", Variant::INT, PROPERTY_HINT_ENUM, "4,8,16,32,64,96,128", { 0, 0, 1, 2, 3 } },
+	{ "voxel_gi_quality", Variant::INT, PROPERTY_HINT_ENUM, "Low,High", { 0, 0, 0, 1, 1 } },
+	{ "fog_volume_size", Variant::INT, PROPERTY_HINT_RANGE, "16,512", { 32, 48, 64, 64, 128 } },
+	{ "fog_volume_depth", Variant::INT, PROPERTY_HINT_RANGE, "16,512", { 32, 48, 64, 64, 96 } },
+	{ "fog_filter", Variant::BOOL, PROPERTY_HINT_NONE, "", { 0, 0, 1, 1, 1 } },
+	{ "sss_quality", Variant::INT, PROPERTY_HINT_ENUM, "Disabled,Low,Medium,High", { 0, 1, 1, 2, 3 } },
+	{ "dof_quality", Variant::INT, PROPERTY_HINT_ENUM, "Very Low,Low,Medium,High", { 0, 0, 1, 2, 3 } },
+	{ "glow_bicubic", Variant::BOOL, PROPERTY_HINT_NONE, "", { 0, 0, 0, 1, 1 } },
+	{ "lightmap_bicubic", Variant::BOOL, PROPERTY_HINT_NONE, "", { 0, 0, 0, 1, 1 } },
+};
+
+static_assert(std_size(SETTINGS) == QualityProfile::SETTING_MAX);
+
+Variant as_type(Variant::Type in_type, double in_value) {
+	switch (in_type) {
+		case Variant::BOOL:
+			return in_value != 0;
+		case Variant::INT:
+			return int64_t(in_value);
+		default:
+			return in_value;
+	}
+}
+
+} // namespace
+
+Ref<QualityProfile> QualityProfile::for_tier(Tier in_tier) {
+	RETURN_VALUE_IF_BAD_INDEX(in_tier, TIER_MAX, Ref<QualityProfile>());
+	Ref<QualityProfile> profile;
+	profile.instantiate();
+	for (int i = 0; i < SETTING_MAX; i++) {
+		profile->values[i] = as_type(SETTINGS[i].type, SETTINGS[i].tiers[in_tier]);
+	}
+	return profile;
+}
+
+void QualityProfile::set_value(Setting in_setting, const Variant &in_value) {
+	RETURN_IF_BAD_INDEX(in_setting, SETTING_MAX);
+	values[in_setting] = in_value;
+	emit_changed();
+}
+
+Variant QualityProfile::get_value(Setting in_setting) const {
+	RETURN_VALUE_IF_BAD_INDEX(in_setting, SETTING_MAX, Variant());
+	return values[in_setting];
+}
+
+void QualityProfile::_apply_to_viewport(Viewport *out_viewport) const {
+	out_viewport->set_scaling_3d_mode(Viewport::Scaling3DMode(int(values[UPSCALER])));
+	out_viewport->set_scaling_3d_scale(values[RENDER_SCALE]);
+	out_viewport->set_msaa_3d(Viewport::MSAA(int(values[MSAA_3D])));
+	out_viewport->set_screen_space_aa(Viewport::ScreenSpaceAA(int(values[SCREEN_SPACE_AA])));
+	out_viewport->set_mesh_lod_threshold(values[MESH_LOD_PIXELS]);
+	out_viewport->set_anisotropic_filtering_level(Viewport::AnisotropicFiltering(int(values[ANISOTROPY])));
+	out_viewport->set_positional_shadow_atlas_size(values[SHADOW_ATLAS_SIZE]);
+}
+
+// The settings every viewport shares. The rest of each call stays as the
+// project set it.
+void QualityProfile::_apply_to_renderer() const {
+	RenderingSystem *rendering = RenderingSystem::get_singleton();
+	rendering->directional_shadow_atlas_set_size(values[SUN_SHADOW_SIZE], GET_PROJECT_SETTING("rendering/lights_and_shadows/directional_shadow/16_bits"));
+	const RenderingSystemEnums::ShadowQuality filter = RenderingSystemEnums::ShadowQuality(int(values[SHADOW_FILTER]));
+	rendering->positional_soft_shadow_filter_set_quality(filter);
+	rendering->directional_soft_shadow_filter_set_quality(filter);
+	rendering->environment_set_ssao_quality(RenderingSystemEnums::EnvironmentSSAOQuality(int(values[SSAO_QUALITY])), GET_PROJECT_SETTING("rendering/environment/ssao/half_size"), GET_PROJECT_SETTING("rendering/environment/ssao/adaptive_target"), GET_PROJECT_SETTING("rendering/environment/ssao/blur_passes"), GET_PROJECT_SETTING("rendering/environment/ssao/fadeout_from"), GET_PROJECT_SETTING("rendering/environment/ssao/fadeout_to"));
+	rendering->environment_set_ssil_quality(RenderingSystemEnums::EnvironmentSSILQuality(int(values[SSIL_QUALITY])), GET_PROJECT_SETTING("rendering/environment/ssil/half_size"), GET_PROJECT_SETTING("rendering/environment/ssil/adaptive_target"), GET_PROJECT_SETTING("rendering/environment/ssil/blur_passes"), GET_PROJECT_SETTING("rendering/environment/ssil/fadeout_from"), GET_PROJECT_SETTING("rendering/environment/ssil/fadeout_to"));
+	rendering->environment_set_ssr_half_size(values[SSR_HALF_SIZE]);
+	rendering->environment_set_sdfgi_ray_count(RenderingSystemEnums::EnvironmentSDFGIRayCount(int(values[SDFGI_RAYS])));
+	rendering->voxel_gi_set_quality(RenderingSystemEnums::VoxelGIQuality(int(values[VOXEL_GI_QUALITY])));
+	rendering->environment_set_volumetric_fog_volume_size(values[FOG_VOLUME_SIZE], values[FOG_VOLUME_DEPTH]);
+	rendering->environment_set_volumetric_fog_filter_active(values[FOG_FILTER]);
+	rendering->sub_surface_scattering_set_quality(RenderingSystemEnums::SubSurfaceScatteringQuality(int(values[SSS_QUALITY])));
+	rendering->camera_attributes_set_dof_blur_quality(RenderingSystemEnums::DOFBlurQuality(int(values[DOF_QUALITY])), GET_PROJECT_SETTING("rendering/camera/depth_of_field/depth_of_field_use_jitter"));
+	rendering->environment_glow_set_use_bicubic_upscale(values[GLOW_BICUBIC]);
+	rendering->lightmaps_set_bicubic_filter(values[LIGHTMAP_BICUBIC]);
+}
+
+void QualityProfile::apply(Viewport *out_viewport) const {
+	RETURN_IF_NULL(out_viewport);
+	_apply_to_viewport(out_viewport);
+	_apply_to_renderer();
+}
+
+void QualityProfile::register_members() {
+	ClassRegistry::bind_static_method("QualityProfile", D_METHOD("for_tier", "tier"), &QualityProfile::for_tier);
+	ClassRegistry::bind_method(D_METHOD("set_value", "setting", "value"), &QualityProfile::set_value);
+	ClassRegistry::bind_method(D_METHOD("get_value", "setting"), &QualityProfile::get_value);
+	ClassRegistry::bind_method(D_METHOD("apply", "viewport"), &QualityProfile::apply);
+
+	for (int i = 0; i < SETTING_MAX; i++) {
+		ADD_PROPERTYI(PropertyInfo(SETTINGS[i].type, SETTINGS[i].name, SETTINGS[i].hint, SETTINGS[i].hint_string), "set_value", "get_value", i);
+	}
+
+	BIND_ENUM_VALUE(TIER_POTATO);
+	BIND_ENUM_VALUE(TIER_LOW);
+	BIND_ENUM_VALUE(TIER_MEDIUM);
+	BIND_ENUM_VALUE(TIER_HIGH);
+	BIND_ENUM_VALUE(TIER_ULTRA);
+	BIND_ENUM_VALUE(TIER_MAX);
+
+	BIND_ENUM_VALUE(RENDER_SCALE);
+	BIND_ENUM_VALUE(UPSCALER);
+	BIND_ENUM_VALUE(MSAA_3D);
+	BIND_ENUM_VALUE(SCREEN_SPACE_AA);
+	BIND_ENUM_VALUE(MESH_LOD_PIXELS);
+	BIND_ENUM_VALUE(ANISOTROPY);
+	BIND_ENUM_VALUE(SHADOW_ATLAS_SIZE);
+	BIND_ENUM_VALUE(SUN_SHADOW_SIZE);
+	BIND_ENUM_VALUE(SHADOW_FILTER);
+	BIND_ENUM_VALUE(SSAO_QUALITY);
+	BIND_ENUM_VALUE(SSIL_QUALITY);
+	BIND_ENUM_VALUE(SSR_HALF_SIZE);
+	BIND_ENUM_VALUE(SDFGI_RAYS);
+	BIND_ENUM_VALUE(VOXEL_GI_QUALITY);
+	BIND_ENUM_VALUE(FOG_VOLUME_SIZE);
+	BIND_ENUM_VALUE(FOG_VOLUME_DEPTH);
+	BIND_ENUM_VALUE(FOG_FILTER);
+	BIND_ENUM_VALUE(SSS_QUALITY);
+	BIND_ENUM_VALUE(DOF_QUALITY);
+	BIND_ENUM_VALUE(GLOW_BICUBIC);
+	BIND_ENUM_VALUE(LIGHTMAP_BICUBIC);
+	BIND_ENUM_VALUE(SETTING_MAX);
+}
+
+// A new profile starts as the medium tier.
+QualityProfile::QualityProfile() {
+	for (int i = 0; i < SETTING_MAX; i++) {
+		values[i] = as_type(SETTINGS[i].type, SETTINGS[i].tiers[TIER_MEDIUM]);
+	}
+}
