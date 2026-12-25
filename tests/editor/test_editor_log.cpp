@@ -40,6 +40,8 @@ TEST_CASE("[Editor] A place is read out of error text") {
 	CHECK(graph.warning);
 	CHECK(problem_function(graph.path) == "open");
 	CHECK(problem_place(graph) == "door.ograph, at step 3");
+	CHECK(problem_file(graph.path) == "res://things/door.ograph");
+	CHECK(problem_file(script.path) == script.path);
 
 	// The engine's own source is not a place in the project.
 	const LogProblem engine = read_problem("[url]core/io/file.cpp:40[/url] - Could not open.", false);

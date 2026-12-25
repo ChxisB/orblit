@@ -269,7 +269,7 @@ void ScriptEditorDebugger::_clear_execution() {
 
 	const Dictionary frame = row->get_metadata(0);
 	{
-		const Ref<Script> script = ResourceLoader::load(frame["file"]);
+		const Ref<Script> script = ResourceLoader::load(problem_file(frame["file"]));
 		emit_signal(CACHED_NAME("clear_execution"), script);
 	}
 	stack.frames->clear();

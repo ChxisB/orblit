@@ -82,10 +82,15 @@ String problem_function(const String &in_path) {
 	return mark < 0 ? String() : in_path.substr(mark + String(GRAPH_MARK).length());
 }
 
+String problem_file(const String &in_path) {
+	const String function = problem_function(in_path);
+	return function.is_empty() ? in_path : in_path.trim_suffix("#" + function);
+}
+
 String problem_place(const LogProblem &in_problem) {
-	const String function = problem_function(in_problem.path);
-	if (function.is_empty()) {
-		return vformat(TTR("%s, line %d"), in_problem.path.get_file(), in_problem.line);
+	const String file = problem_file(in_problem.path).get_file();
+	if (problem_function(in_problem.path).is_empty()) {
+		return vformat(TTR("%s, line %d"), file, in_problem.line);
 	}
-	return vformat(TTR("%s, at step %d"), in_problem.path.trim_suffix("#" + function).get_file(), in_problem.line);
+	return vformat(TTR("%s, at step %d"), file, in_problem.line);
 }

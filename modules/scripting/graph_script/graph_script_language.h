@@ -60,6 +60,7 @@ public:
 	virtual int debug_get_stack_level_line(int in_level) const override;
 	virtual String debug_get_stack_level_function(int in_level) const override;
 	virtual String debug_get_stack_level_source(int in_level) const override;
+	virtual Vector<StackInfo> debug_get_current_stack_info() override;
 	virtual void debug_get_stack_level_locals(int in_level, List<String> *out_locals, List<Variant> *out_values, int in_max_subitems = -1, int in_max_depth = -1) override;
 	virtual void debug_get_stack_level_members(int in_level, List<String> *out_members, List<Variant> *out_values, int in_max_subitems = -1, int in_max_depth = -1) override;
 	virtual ScriptInstance *debug_get_stack_level_instance(int in_level) override;

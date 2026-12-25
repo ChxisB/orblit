@@ -212,7 +212,7 @@ void EditorLog::_meta_clicked(const String &in_meta) {
 // A graph script's place is a function and a step. Any other is a line, counted from one.
 void EditorLog::_open_place(const String &in_path, int in_line) {
 	const String function = problem_function(in_path);
-	const String path = function.is_empty() ? in_path : in_path.trim_suffix("#" + function);
+	const String path = problem_file(in_path);
 	if (!ResourceLoader::exists(path)) {
 		return;
 	}

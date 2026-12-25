@@ -200,6 +200,7 @@ void GraphCall::fail(const GraphCompiledStep &in_step_arg, const String &in_mess
 		return;
 	}
 	failed = true;
+	failed_step = in_step_arg.id;
 	GraphScriptLanguage::get_singleton()->report_error(vformat("Function '%s', step %d: %s", function->name, in_step_arg.id, in_message));
 	GraphDebug::on_error();
 }
