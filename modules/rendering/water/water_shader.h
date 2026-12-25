@@ -73,8 +73,9 @@ constexpr const char *FAR_SIDE = R"GLSL(if (!FRONT_FACING && CAMERA_POSITION_WOR
 constexpr const char *UNDERSIDE = R"GLSL(if (!FRONT_FACING) {
 		float window = smoothstep(0.62, 0.7, abs(dot(VIEW, normal)));
 		ALBEDO = deep_color * (1.0 - window);
-		EMISSION = textureLod(screen_texture, SCREEN_UV + normal.xy * refraction, 0.0).rgb * window;
-		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+		vec3 level_up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+		EMISSION = textureLod(screen_texture, SCREEN_UV + (normal - level_up).xy * refraction, 0.0).rgb * window;
+		NORMAL = level_up;
 		ROUGHNESS = 1.0;
 		SPECULAR = 0.0;
 		RADIANCE = vec4(0.0);
@@ -268,7 +269,14 @@ vec4 reflect_scene(vec3 origin, vec3 direction, mat4 projection, mat4 inv_projec
 	return vec4(textureLod(screen_texture, hit, 0.0).rgb, weight * inside.x * inside.y);
 }
 
-void shade(vec2 screen_uv, float depth, vec3 normal, float extra_foam, out vec3 albedo, out vec3 emission, out float roughness) {
+// Where the screen behind the water is read. Only the tilt of the surface from level bends the
+// view. A bent read that lands on something in front of the water is dropped.
+vec2 behind_uv(vec2 screen_uv, vec3 tilt, float depth, float surface_z, mat4 inv_projection) {
+	vec2 bent = screen_uv + tilt.xy * refraction * (1.0 - clamp(depth / clarity, 0.0, 1.0));
+	return scene_z(bent, inv_projection) < surface_z ? bent : screen_uv;
+}
+
+void shade(vec2 behind_at, float depth, float extra_foam, out vec3 albedo, out vec3 emission, out float roughness) {
 	bool poly = poly_steps > 0.0;
 	float deep = clamp(depth / clarity, 0.0, 1.0);
 	deep = poly ? floor(deep * poly_steps) / poly_steps : deep;
@@ -276,7 +284,7 @@ void shade(vec2 screen_uv, float depth, vec3 normal, float extra_foam, out vec3 
 	float pulse = poly ? 1.0 : 0.65 + 0.35 * sin(time * 1.7 + depth * 9.0);
 	float foam = clamp(shore * pulse + extra_foam, 0.0, 1.0);
 	foam = poly ? step(0.5, foam) : foam;
-	vec3 behind = textureLod(screen_texture, screen_uv + normal.xy * refraction * (1.0 - deep), 0.0).rgb;
+	vec3 behind = textureLod(screen_texture, behind_at, 0.0).rgb;
 	float body = mix(0.1, 1.0, deep);
 	albedo = mix(mix(shallow_color, deep_color, deep) * body, vec3(0.9), foam);
 	emission = behind * (1.0 - body) * (1.0 - foam);
@@ -322,12 +330,13 @@ void fragment() {
 	vec3 emitted;
 	float rough;
 	float foam = min(crest_foam(vertex_fold, rest_point, length(fwidth(rest_point))) + ripple.a, 1.0);
-	shade(SCREEN_UV, depth, normal, foam, albedo, emitted, rough);
+	vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+	shade(behind_uv(SCREEN_UV, normal - up, depth, VERTEX.z, INV_PROJECTION_MATRIX), depth, foam, albedo, emitted, rough);
 	ALBEDO = albedo;
 	BACKLIGHT = crest_glow(vertex_fold, albedo, foam);
 	EMISSION = emitted * bed_light(VERTEX, depth, INV_VIEW_MATRIX, PROJECTION_MATRIX);
 	ROUGHNESS = rough;
-	NORMAL = above_horizon(normal, VIEW, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+	NORMAL = above_horizon(normal, VIEW, up);
 	float mirror = FRONT_FACING ? mirror_share(rough) : 0.0;
 	RADIANCE = mirror > 0.0 ? reflect_scene(VERTEX, reflect(-VIEW, NORMAL), PROJECTION_MATRIX, INV_PROJECTION_MATRIX) * vec4(vec3(1.0), mirror) : vec4(0.0);
 	%UNDERSIDE%
@@ -440,7 +449,7 @@ void fragment() {
 	vec3 emitted;
 	float rough;
 	float foam = min(crest_foam(fold, rest_point, footprint) + ripple.a, 1.0);
-	shade(SCREEN_UV, depth, normal, foam, albedo, emitted, rough);
+	shade(behind_uv(SCREEN_UV, normal - up, depth, VERTEX.z, INV_PROJECTION_MATRIX), depth, foam, albedo, emitted, rough);
 	ALBEDO = albedo;
 	BACKLIGHT = crest_glow(fold, albedo, foam);
 	EMISSION = emitted * bed_light(VERTEX, depth, INV_VIEW_MATRIX, PROJECTION_MATRIX);
@@ -485,11 +494,12 @@ void fragment() {
 	vec3 albedo;
 	vec3 emitted;
 	float rough;
-	shade(SCREEN_UV, depth, normal, flow.b * (0.6 + 0.4 * wobble), albedo, emitted, rough);
+	vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+	shade(behind_uv(SCREEN_UV, normal - up, depth, VERTEX.z, INV_PROJECTION_MATRIX), depth, flow.b * (0.6 + 0.4 * wobble), albedo, emitted, rough);
 	ALBEDO = albedo;
 	EMISSION = emitted * bed_light(VERTEX, depth, INV_VIEW_MATRIX, PROJECTION_MATRIX);
 	ROUGHNESS = rough;
-	NORMAL = above_horizon(normal, VIEW, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+	NORMAL = above_horizon(normal, VIEW, up);
 	float mirror = FRONT_FACING ? mirror_share(rough) : 0.0;
 	RADIANCE = mirror > 0.0 ? reflect_scene(VERTEX, reflect(-VIEW, NORMAL), PROJECTION_MATRIX, INV_PROJECTION_MATRIX) * vec4(vec3(1.0), mirror) : vec4(0.0);
 	%UNDERSIDE%
