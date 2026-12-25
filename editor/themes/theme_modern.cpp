@@ -1037,6 +1037,18 @@ static void _shape_graph_steps(const Ref<EditorTheme> &in_theme, const EditorPal
 	in_theme->set_stylebox("panel_selected", "GraphStepNode", body_selected);
 	in_theme->set_stylebox("slot", "GraphStepNode", EditorThemeManager::make_empty_stylebox(16, 0, 16, 0));
 	in_theme->set_constant("separation", "GraphStepNode", EDSCALE_RND(8));
+
+	// The step a stopped game is waiting at keeps a warning edge, selected or not.
+	const Color paused_edge = in_theme->get_color("warning_color", EditorStringName(Editor));
+	Ref<StyleBoxFlat> title_paused = title_selected->duplicate();
+	title_paused->set_border_color(paused_edge);
+	Ref<StyleBoxFlat> body_paused = body_selected->duplicate();
+	body_paused->set_border_color(paused_edge);
+	in_theme->set_type_variation("GraphStepNodePaused", "GraphStepNode");
+	in_theme->set_stylebox("titlebar", "GraphStepNodePaused", title_paused);
+	in_theme->set_stylebox("titlebar_selected", "GraphStepNodePaused", title_paused);
+	in_theme->set_stylebox(SCENE_NAME(panel), "GraphStepNodePaused", body_paused);
+	in_theme->set_stylebox("panel_selected", "GraphStepNodePaused", body_paused);
 }
 
 // A number field of a vector is a sunk field of its own. The axis letters use one colour set on every palette.

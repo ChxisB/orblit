@@ -7,7 +7,10 @@
 #include "core/object/callable_mp.h"
 #include "core/object/editor_language.h"
 #include "editor/debugger/editor_debugger_node.h"
+#include "editor/debugger/script_editor_debugger.h"
 #include "editor/editor_node.h"
+#include "editor/log_digest.h"
+#include "editor/script/graph_script_editor.h"
 #include "editor/script/script_editor_plugin.h"
 #include "editor/script/text_editor.h"
 #include "editor/settings/editor_settings.h"
@@ -24,6 +27,21 @@ Ref<Script> debuggable_script(const Ref<RefCounted> &in_object) {
 	}
 	const bool has_origin = script->has_source_code() || script->get_path().is_resource_file();
 	return has_origin ? script : Ref<Script>();
+}
+
+// The signal carries a script and a number. Only the stack frame names the function of that step.
+String paused_function_name() {
+	const ScriptEditorDebugger *debugger = EditorDebuggerNode::get_singleton()->get_current_debugger();
+	return problem_function(debugger->get_stack_script_file());
+}
+
+// A graph keeps one mark, and any change means the old one is stale.
+void move_paused_step(GraphScriptEditor *in_graph, const Ref<Script> &in_script, int in_line, bool in_set_arg) {
+	in_graph->clear_paused_step();
+	if (in_set_arg && in_graph->get_edited_resource()->get_path() == in_script->get_path()) {
+		// A line is one less than the step number.
+		in_graph->set_paused_step(paused_function_name(), in_line + 1);
+	}
 }
 
 } // namespace
@@ -64,6 +82,10 @@ void DocumentEditorContainer::_change_execution(Ref<RefCounted> in_script, int i
 		return;
 	}
 	for (int tab = 0; tab < tab_container->get_tab_count(); tab++) {
+		if (GraphScriptEditor *graph = Object::cast_to<GraphScriptEditor>(tab_container->get_tab_control(tab))) {
+			move_paused_step(graph, script, in_line, in_set_arg);
+			continue;
+		}
 		TextEditorBase *text_tab = Object::cast_to<TextEditorBase>(tab_container->get_tab_control(tab));
 		if (!text_tab) {
 			continue;

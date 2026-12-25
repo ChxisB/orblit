@@ -381,6 +381,7 @@ void GraphScriptEditor::_rebuild() {
 	_spread_steps();
 	_frame_steps();
 	_mark_bookmarks();
+	_mark_paused_step();
 
 	// A refusal stays up until the next edit, and a function that does not compile says why.
 	if (status->get_text().is_empty()) {
@@ -398,11 +399,14 @@ void GraphScriptEditor::_frame_steps() {
 	}
 	const int asked = step_to_show;
 	step_to_show = -1;
+	centered_step = -1;
 	if (_find_node(asked)) {
 		frame_pending = false;
 		// Twice, for the reason below.
 		_reveal(asked);
 		_reveal(asked);
+		centered_step = asked;
+		centered_offset = graph->get_scroll_offset();
 		return;
 	}
 	Vector2 top_left(Math::INF, Math::INF);
@@ -419,6 +423,19 @@ void GraphScriptEditor::_frame_steps() {
 	// The canvas clamps to the scroll range it had before these steps. The first call takes the new range, so the second lands.
 	graph->set_scroll_offset(view);
 	graph->set_scroll_offset(view);
+}
+
+// A new tab's canvas is still small when it is first framed, so a step that was asked for goes back to the
+// middle as the canvas grows. A view that has been moved since stays where it is.
+void GraphScriptEditor::_on_canvas_resized() {
+	_frame_steps();
+	const GraphStepNode *node = _find_node(centered_step);
+	if (node && graph->get_scroll_offset() == centered_offset) {
+		// Twice, because the canvas clamps to the scroll range of its old size.
+		_center_on(node);
+		_center_on(node);
+		centered_offset = graph->get_scroll_offset();
+	}
 }
 
 // Steps that overlap move apart. Steps that are not selected are placed first, in the document's order, so
@@ -452,7 +469,11 @@ void GraphScriptEditor::_reveal(int in_step_id) {
 	}
 	cursor = in_step_id;
 	graph->set_selected(node);
-	graph->set_scroll_offset((node->get_position_offset() + node->get_size() / 2) * graph->get_zoom() - graph->get_size() / 2);
+	_center_on(node);
+}
+
+void GraphScriptEditor::_center_on(const GraphStepNode *in_node) {
+	graph->set_scroll_offset((in_node->get_position_offset() + in_node->get_size() / 2) * graph->get_zoom() - graph->get_size() / 2);
 }
 
 // The marks of steps the function lost go too, because a new step can take the same number.
@@ -568,6 +589,26 @@ void GraphScriptEditor::_on_function_picked(const String &in_function) {
 	cursor = -1;
 	frame_pending = true;
 	_queue_rebuild();
+}
+
+void GraphScriptEditor::set_paused_step(const String &in_function, int in_step_id) {
+	paused_function = in_function;
+	paused_step = in_step_id;
+	show_step(in_function, in_step_id);
+}
+
+void GraphScriptEditor::clear_paused_step() {
+	paused_step = -1;
+	_mark_paused_step();
+}
+
+// A step number repeats between functions, so the open one has to match too.
+void GraphScriptEditor::_mark_paused_step() {
+	for (int i = 0; i < graph->get_child_count(); i++) {
+		if (GraphStepNode *node = Object::cast_to<GraphStepNode>(graph->get_child(i))) {
+			node->set_paused(function == paused_function && node->get_step_id() == paused_step);
+		}
+	}
 }
 
 void GraphScriptEditor::show_step(const String &in_function, int in_step_id) {
@@ -1092,7 +1133,7 @@ GraphScriptEditor::GraphScriptEditor() {
 	graph->connect(CACHED_NAME("connection_from_empty"), member_callable(this, &GraphScriptEditor::_on_connection_from_empty));
 	graph->connect(CACHED_NAME("delete_nodes_request"), member_callable(this, &GraphScriptEditor::_on_delete_nodes_request));
 	graph->connect(CACHED_NAME("end_node_move"), member_callable(this, &GraphScriptEditor::_on_end_node_move));
-	graph->connect(SCENE_NAME(resized), member_callable(this, &GraphScriptEditor::_frame_steps));
+	graph->connect(SCENE_NAME(resized), member_callable(this, &GraphScriptEditor::_on_canvas_resized));
 	graph->connect(CACHED_NAME("popup_request"), member_callable(this, &GraphScriptEditor::_on_popup_request));
 	graph->connect(CACHED_NAME("copy_nodes_request"), member_callable(this, &GraphScriptEditor::_on_copy_request));
 	graph->connect(CACHED_NAME("cut_nodes_request"), member_callable(this, &GraphScriptEditor::_on_cut_request));
