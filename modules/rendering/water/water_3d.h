@@ -66,6 +66,7 @@ private:
 	void write_crests();
 	void write_look();
 	void update_frame_processing();
+	void follow_layer_mask();
 
 protected:
 	void _notification(int in_what);

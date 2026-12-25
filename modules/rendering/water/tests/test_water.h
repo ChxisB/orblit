@@ -226,6 +226,19 @@ TEST_CASE("[Stage][Water3D] A layer over the view draws the water from inside") 
 	heap_delete(water);
 }
 
+TEST_CASE("[Stage][Water3D] A camera that leaves the water out gets no fog from it") {
+	Water3D *water = heap_new(Water3D);
+	const MeshInstance3D *layer = Object::cast_to<MeshInstance3D>(water->get_child(0, true));
+	REQUIRE(layer);
+	water->set_layer_mask(2);
+	Stage::get_singleton()->get_root()->add_child(water);
+	CHECK_EQ(layer->get_layer_mask(), 2u);
+	water->set_layer_mask(4);
+	water->notification(Entity::NOTIFICATION_INTERNAL_FRAME);
+	CHECK_EQ(layer->get_layer_mask(), 4u);
+	heap_delete(water);
+}
+
 TEST_CASE("[WaterShader] The sea shader compiles for every renderer") {
 	for (const int count : { 8, 16, 32 }) {
 		const String code = WaterShader::sea_code(count, 16);
@@ -292,6 +305,11 @@ TEST_CASE("[WaterShader] The lake and river shaders compile") {
 	for (const int steps : { 0, 8, 16 }) {
 		check_compiles(WaterShader::river_code(steps));
 	}
+}
+
+TEST_CASE("[WaterShader] A river shows every back face, as it has no waves to hide") {
+	CHECK_FALSE(WaterShader::river_code(8).contains("discard"));
+	CHECK(WaterShader::lake_code(4, 8).contains("discard"));
 }
 
 TEST_CASE("[WaterShader] All three shaders draw the surface from below") {

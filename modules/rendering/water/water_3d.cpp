@@ -170,6 +170,7 @@ void Water3D::_notification(int in_what) {
 				system->add_surface(this);
 			}
 			update_frame_processing();
+			follow_layer_mask();
 		} break;
 
 		case NOTIFICATION_EXIT_STAGE: {
@@ -180,7 +181,17 @@ void Water3D::_notification(int in_what) {
 
 		case NOTIFICATION_INTERNAL_FRAME: {
 			set_time(time + get_frame_delta() * time_scale);
+			follow_layer_mask();
 		} break;
+	}
+}
+
+// A camera that leaves the water out must not see its fog either.
+// shortcut: stopped water follows a new mask only as it enters the stage. Make the setter
+// virtual if that matters.
+void Water3D::follow_layer_mask() {
+	if (layer->get_layer_mask() != get_layer_mask()) {
+		layer->set_layer_mask(get_layer_mask());
 	}
 }
 

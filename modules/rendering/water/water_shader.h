@@ -77,11 +77,15 @@ uniform float depth_is_signed = 0.0;
 uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
 uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear_mipmap;
 
+// The projection's depth of what is behind a pixel.
+float scene_depth(vec2 screen_uv) {
+	return textureLod(depth_texture, screen_uv, 0.0).x * (1.0 + depth_is_signed) - depth_is_signed;
+}
+
 // The view depth of what is behind a pixel. Only two rows of the inverse projection bear on it,
 // so this skips the rest of the matrix.
 float scene_z(vec2 screen_uv, mat4 inv_projection) {
-	float raw = textureLod(depth_texture, screen_uv, 0.0).x;
-	float depth = raw * (1.0 + depth_is_signed) - depth_is_signed;
+	float depth = scene_depth(screen_uv);
 	return (inv_projection[2][2] * depth + inv_projection[3][2]) / (inv_projection[2][3] * depth + inv_projection[3][3]);
 }
 
@@ -115,9 +119,10 @@ float caustic_light(vec3 point, float depth, float reach) {
 }
 
 // The light on the bed seen through shallow water. The bed lies on the same view ray as the
-// surface.
-float bed_light(vec3 surface, float depth, mat4 inv_view) {
-	return caustic_light((inv_view * vec4(surface * (1.0 - depth / surface.z), 1.0)).xyz, depth, clarity);
+// surface. That ray runs from the eye, or straight ahead in an orthographic view.
+float bed_light(vec3 surface, float depth, mat4 inv_view, mat4 projection) {
+	vec3 to_eye = mix(-surface, vec3(0.0, 0.0, 1.0), projection[3][3]);
+	return caustic_light((inv_view * vec4(surface - to_eye * (depth / to_eye.z), 1.0)).xyz, depth, clarity);
 }
 
 // Rough water smears what it reflects into the sky, so the search fades out and then stops.
@@ -281,10 +286,11 @@ void vertex() {
 
 void fragment() {
 	%FAR_SIDE%
+	// The engine turns a back face's normal over. Work with the upward one.
+	vec3 normal = normalize(FRONT_FACING ? NORMAL : -NORMAL);
 	if (poly_steps > 0.0) {
-		NORMAL = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+		normal = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
 	}
-	vec3 normal = normalize(NORMAL);
 	float depth = water_depth(SCREEN_UV, VERTEX.z, INV_PROJECTION_MATRIX);
 	vec3 albedo;
 	vec3 emitted;
@@ -293,7 +299,7 @@ void fragment() {
 	shade(SCREEN_UV, depth, normal, foam, albedo, emitted, rough);
 	ALBEDO = albedo;
 	BACKLIGHT = crest_glow(vertex_fold, albedo, foam);
-	EMISSION = emitted * bed_light(VERTEX, depth, INV_VIEW_MATRIX);
+	EMISSION = emitted * bed_light(VERTEX, depth, INV_VIEW_MATRIX, PROJECTION_MATRIX);
 	ROUGHNESS = rough;
 	NORMAL = above_horizon(normal, VIEW, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
 	float mirror = FRONT_FACING ? mirror_share(rough) : 0.0;
@@ -406,7 +412,7 @@ void fragment() {
 	shade(SCREEN_UV, depth, normal, foam, albedo, emitted, rough);
 	ALBEDO = albedo;
 	BACKLIGHT = crest_glow(fold, albedo, foam);
-	EMISSION = emitted * bed_light(VERTEX, depth, INV_VIEW_MATRIX);
+	EMISSION = emitted * bed_light(VERTEX, depth, INV_VIEW_MATRIX, PROJECTION_MATRIX);
 	// Unseen slopes blur the highlight instead of glittering.
 	ROUGHNESS = pow(clamp(pow(rough, 4.0) + 2.0 * unseen, 0.0, 1.0), 0.25);
 	NORMAL = above_horizon(normal, VIEW, up);
@@ -432,7 +438,6 @@ float ripple(vec2 p) {
 }
 
 void fragment() {
-	%FAR_SIDE%
 	vec3 flow = texture(flow_map, UV2).rgb;
 	vec2 direction = vec2((flow.r - 0.5) * 2.0, flow.g) * flow_speed;
 	// Two copies of the pattern slide downstream and fade in turn. Each runs two seconds a cycle.
@@ -451,7 +456,7 @@ void fragment() {
 	float rough;
 	shade(SCREEN_UV, depth, normal, flow.b * (0.6 + 0.4 * wobble), albedo, emitted, rough);
 	ALBEDO = albedo;
-	EMISSION = emitted * bed_light(VERTEX, depth, INV_VIEW_MATRIX);
+	EMISSION = emitted * bed_light(VERTEX, depth, INV_VIEW_MATRIX, PROJECTION_MATRIX);
 	ROUGHNESS = rough;
 	NORMAL = above_horizon(normal, VIEW, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
 	float mirror = FRONT_FACING ? mirror_share(rough) : 0.0;
@@ -518,15 +523,20 @@ void vertex() {
 	mat4 to_water = inverse(MODEL_MATRIX);
 	view_to_water = to_water * INV_VIEW_MATRIX;
 	eye = (to_water * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
-	level = drawn_height(eye.xz);
-	vec4 near_point = INV_PROJECTION_MATRIX * vec4(VERTEX.xy, 1.0, 1.0);
-	vec3 start = (view_to_water * vec4(near_point.xyz / near_point.w, 1.0)).xyz;
-	above = start.y - drawn_height(start.xz);
 	// How far the near plane reaches from the eye.
 	vec4 corner = INV_PROJECTION_MATRIX * vec4(1.0, 1.0, 1.0, 1.0);
 	float margin = 2.0 * length(corner.xyz / corner.w);
-	bool wet = eye.y < level + margin && (half_size.x < 0.0 || all(lessThan(abs(eye.xz), half_size + margin)));
-	POSITION = wet ? vec4(VERTEX.xy, 1.0, 1.0) : vec4(2.0, 2.0, 1.0, 1.0);
+	POSITION = vec4(2.0, 2.0, 1.0, 1.0);
+	// Over every crest or off the lake is dry, and costs no wave.
+	if (eye.y < wave_reach + margin && (half_size.x < 0.0 || all(lessThan(abs(eye.xz), half_size + margin)))) {
+		level = drawn_height(eye.xz);
+		vec4 near_point = INV_PROJECTION_MATRIX * vec4(VERTEX.xy, 1.0, 1.0);
+		vec3 start = (view_to_water * vec4(near_point.xyz / near_point.w, 1.0)).xyz;
+		above = start.y - drawn_height(start.xz);
+		if (eye.y < level + margin) {
+			POSITION = vec4(VERTEX.xy, 1.0, 1.0);
+		}
+	}
 }
 
 void fragment() {
@@ -534,13 +544,17 @@ void fragment() {
 	if (above > 0.0) {
 		discard;
 	}
+	// The points the pixel's ray starts at and ends at. It starts on the near plane, so an
+	// orthographic view reads right too.
 	vec4 near_point = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, 1.0, 1.0);
 	vec3 ray = near_point.xyz / near_point.w;
-	vec3 seen = ray * (scene_z(SCREEN_UV, INV_PROJECTION_MATRIX) / ray.z);
+	vec4 far_point = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, scene_depth(SCREEN_UV), 1.0);
+	vec3 seen = far_point.xyz / far_point.w;
+	vec3 from = (view_to_water * vec4(ray, 1.0)).xyz;
 	vec3 there = (view_to_water * vec4(seen, 1.0)).xyz;
 	// Looking up and out, the ray leaves the water at the surface.
-	float share = there.y > level ? clamp((level - eye.y) / max(there.y - eye.y, 0.0001), 0.0, 1.0) : 1.0;
-	float through = exp(-length(seen) * share / (clarity * 4.0));
+	float share = there.y > level ? clamp((level - from.y) / max(there.y - from.y, 0.0001), 0.0, 1.0) : 1.0;
+	float through = exp(-length(seen - ray) * share / (clarity * 4.0));
 	ALBEDO = mix(deep_color, shallow_color, 0.25) * (1.0 - through);
 	ALPHA = 1.0 - through;
 	// Lit like the top of the water, so a night stays dark.
@@ -551,7 +565,7 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	RADIANCE = vec4(0.0, 0.0, 0.0, 1.0);
 	// The web of light on what stands in the water, as more of the colour already on screen.
-	float web = share < 1.0 ? 0.0 : max(caustic_light(there, level - there.y, clarity * 4.0) - 1.0, 0.0);
+	float web = share < 1.0 ? 0.0 : max(caustic_light((INV_VIEW_MATRIX * vec4(seen, 1.0)).xyz, level - there.y, clarity * 4.0) - 1.0, 0.0);
 	EMISSION = web > 0.0 ? textureLod(screen_texture, SCREEN_UV, 0.0).rgb * web * through : vec3(0.0);
 }
 )GLSL";
