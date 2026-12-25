@@ -4,7 +4,6 @@
 #include "tile_set_atlas_source_editor.h"
 
 #include "core/object/callable_mp.h"
-#include "core/object/class_registry.h"
 
 String TileSetAtlasSourceEditor::TileSetAtlasSourceProxyObject::_stored_name(const StringName &in_name) {
 	// The source keeps its display name in the resource name property.
