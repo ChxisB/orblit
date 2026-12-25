@@ -49,6 +49,11 @@ float water_depth(vec2 screen_uv, float surface_z, mat4 inv_projection) {
 	return max(surface_z - scene_z(screen_uv, inv_projection), 0.0);
 }
 
+// Rough water smears what it reflects into the sky, so the search fades out and then stops.
+float mirror_share(float roughness) {
+	return 1.0 - smoothstep(0.25, 0.4, roughness);
+}
+
 // A ray reflected below the horizon would show the sky's ground, or search the bed, where real
 // water meets more water. Tilting the normal keeps the ray level at the lowest.
 vec3 above_horizon(vec3 normal, vec3 to_eye, vec3 up) {
@@ -227,7 +232,8 @@ void fragment() {
 	EMISSION = emitted;
 	ROUGHNESS = rough;
 	NORMAL = above_horizon(normalize(NORMAL), VIEW, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
-	RADIANCE = rough < 0.3 ? reflect_scene(VERTEX, reflect(-VIEW, NORMAL), PROJECTION_MATRIX, INV_PROJECTION_MATRIX) : vec4(0.0);
+	float mirror = mirror_share(rough);
+	RADIANCE = mirror > 0.0 ? reflect_scene(VERTEX, reflect(-VIEW, NORMAL), PROJECTION_MATRIX, INV_PROJECTION_MATRIX) * vec4(vec3(1.0), mirror) : vec4(0.0);
 }
 )GLSL";
 
@@ -337,7 +343,8 @@ void fragment() {
 	// Unseen slopes blur the highlight instead of glittering.
 	ROUGHNESS = pow(clamp(pow(rough, 4.0) + 2.0 * unseen, 0.0, 1.0), 0.25);
 	NORMAL = above_horizon(normal, VIEW, up);
-	RADIANCE = ROUGHNESS < 0.3 ? reflect_scene(VERTEX, reflect(-VIEW, NORMAL), PROJECTION_MATRIX, INV_PROJECTION_MATRIX) : vec4(0.0);
+	float mirror = mirror_share(ROUGHNESS);
+	RADIANCE = mirror > 0.0 ? reflect_scene(VERTEX, reflect(-VIEW, NORMAL), PROJECTION_MATRIX, INV_PROJECTION_MATRIX) * vec4(vec3(1.0), mirror) : vec4(0.0);
 }
 )GLSL";
 
@@ -378,7 +385,8 @@ void fragment() {
 	EMISSION = emitted;
 	ROUGHNESS = rough;
 	NORMAL = above_horizon(normal, VIEW, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
-	RADIANCE = rough < 0.3 ? reflect_scene(VERTEX, reflect(-VIEW, NORMAL), PROJECTION_MATRIX, INV_PROJECTION_MATRIX) : vec4(0.0);
+	float mirror = mirror_share(rough);
+	RADIANCE = mirror > 0.0 ? reflect_scene(VERTEX, reflect(-VIEW, NORMAL), PROJECTION_MATRIX, INV_PROJECTION_MATRIX) * vec4(vec3(1.0), mirror) : vec4(0.0);
 }
 )GLSL";
 

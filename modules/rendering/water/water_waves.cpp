@@ -27,6 +27,12 @@ constexpr float PEAK_FALLOFF = 0.625f;
 constexpr float SWELL_SPREAD = 0.35f;
 constexpr float CHOP_SPREAD = 1.4f;
 constexpr float GOLDEN_ANGLE = 2.399963f;
+
+// The sea shader's drawn_weight. A wave needs two cells a length to be drawn at all and four
+// to be drawn whole.
+float drawn_share(float in_k, float in_cell) {
+	return CLAMP(float(Math::PI) / (in_k * MAX(in_cell, CMP_EPSILON)) - 1.0f, 0.0f, 1.0f);
+}
 } //namespace
 
 int WaterWaves::terms_for_renderer(const String &in_method) {
@@ -100,9 +106,7 @@ Vector<WaterWaves::Term> WaterWaves::make_ocean_terms(const WaterWaveSettings &i
 	const float lean = slopes > 0.0f ? CLAMP(in_settings.steepness, 0.0f, 1.0f) / slopes : 0.0f;
 	for (Term &term : made) {
 		term.lean = lean * term.amplitude;
-		// The sea shader's drawn_weight. A wave needs two cells a length to be drawn at all
-		// and four to be drawn whole.
-		term.drawn = CLAMP(float(Math::PI) / (term.k * MAX(in_cell, CMP_EPSILON)) - 1.0f, 0.0f, 1.0f);
+		term.drawn = drawn_share(term.k, in_cell);
 	}
 	return made;
 }
@@ -114,10 +118,10 @@ WaterWaves WaterWaves::ocean(const WaterWaveSettings &in_settings, int in_count,
 	return WaterWaves(make_ocean_terms(in_settings, in_count, in_cell));
 }
 
-float WaterWaves::fold_spread() const {
+float WaterWaves::fold_spread(float in_cell) const {
 	float sum = 0.0f;
 	for (const Term &term : terms) {
-		const float squeeze = term.k * term.lean;
+		const float squeeze = term.k * term.lean * drawn_share(term.k, in_cell);
 		sum += squeeze * squeeze;
 	}
 	return Math::sqrt(0.5f * sum);

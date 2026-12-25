@@ -71,8 +71,8 @@ public:
 
 	const Vector<Term> &get_terms() const { return terms; }
 	// The standard deviation of the squeeze, which is one minus the up part of the slope the
-	// shader sums. Crests stand above zero.
-	float fold_spread() const;
+	// shader sums, over the waves a grid of `in_cell` draws. Zero takes every wave.
+	float fold_spread(float in_cell) const;
 	// Where a point at rest ends up. The result is an offset from the rest point.
 	Vector3 displacement(const Vector2 &in_rest, double in_time) const;
 	// The height of the surface above a point of the ground plane, after the sideways shift.

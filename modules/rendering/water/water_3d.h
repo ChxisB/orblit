@@ -40,6 +40,7 @@ private:
 	float refraction = 0.05f;
 	float foam_depth = 0.35f;
 	bool reflections = true;
+	bool pixel_waves = true;
 	float crest_light = 1.0f;
 	float crest_foam = 0.5f;
 	Style style = STYLE_SMOOTH;

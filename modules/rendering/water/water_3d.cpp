@@ -41,7 +41,8 @@ void Water3D::rebuild_surface() {
 	const int steps = WaterShader::reflect_steps_for_renderer(method);
 	shader->set_code(ocean ? WaterShader::sea_code(terms, steps) : WaterShader::lake_code(terms, steps));
 	material->set_shader(shader);
-	material->set_shader_parameter("pixel_waves", method == "forward_plus");
+	pixel_waves = method == "forward_plus";
+	material->set_shader_parameter("pixel_waves", pixel_waves);
 	material->set_shader_parameter("ring_cells", ClipmapMesh::CELLS);
 	if (ocean) {
 		if (sea.is_null()) {
@@ -98,7 +99,9 @@ void Water3D::write_waves() {
 }
 
 void Water3D::write_crests() {
-	const WaterShader::Crest crest = WaterShader::crest_for({ waves.fold_spread(), wave_settings.height / wave_settings.wavelength, crest_light, crest_foam });
+	// A sea lit from its vertices only squeezes by the waves its cells draw.
+	const float cell = ocean && !pixel_waves ? sea_cell() : 0.0f;
+	const WaterShader::Crest crest = WaterShader::crest_for({ waves.fold_spread(cell), wave_settings.height / wave_settings.wavelength, crest_light, crest_foam });
 	material->set_shader_parameter("fold_scale", crest.fold_scale);
 	material->set_shader_parameter("crest_light", crest.light);
 	material->set_shader_parameter("foam_from", crest.foam_from);

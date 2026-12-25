@@ -55,7 +55,7 @@
 			How many bands the depth color has when [member style] is [constant STYLE_LOW_POLY]. It cannot go below [code]2[/code]. The smooth style ignores it.
 		</member>
 		<member name="crest_foam" type="float" setter="set_crest_foam" getter="get_crest_foam" default="0.5">
-			How much the steepest crests break into white foam, from [code]0[/code] to [code]1[/code]. Only waves whose [member wave_height] is over a twentieth of [member wavelength] break, so calm water stays clear.
+			How much the steepest crests break into white foam, from [code]0[/code] to [code]1[/code]. Waves whose [member wave_height] is under [code]0.045[/code] of [member wavelength] never break, so calm water stays clear.
 		</member>
 		<member name="crest_light" type="float" setter="set_crest_light" getter="get_crest_light" default="1.0">
 			How strongly light shows through the thin tops of waves. It is seen most when the sun is low and beyond the water.

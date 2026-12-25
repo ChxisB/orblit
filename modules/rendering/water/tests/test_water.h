@@ -153,9 +153,12 @@ TEST_CASE("[WaterWaves] An ocean leaves out the waves its cells cannot draw") {
 TEST_CASE("[WaterWaves] The fold spread says how far the waves squeeze the surface") {
 	WaterWaveSettings settings;
 	settings.steepness = 0.5f;
-	CHECK(WaterWaves(settings, 8).fold_spread() == doctest::Approx(0.125f));
+	CHECK(WaterWaves(settings, 8).fold_spread(0.0f) == doctest::Approx(0.125f));
+	// Cells too coarse for any wave leave nothing squeezed.
+	CHECK_EQ(WaterWaves(settings, 8).fold_spread(1000.0f), 0.0f);
+	CHECK(WaterWaves(settings, 8).fold_spread(1.0f) < 0.125f);
 	settings.steepness = 0.0f;
-	CHECK_EQ(WaterWaves(settings, 8).fold_spread(), 0.0f);
+	CHECK_EQ(WaterWaves(settings, 8).fold_spread(0.0f), 0.0f);
 }
 
 TEST_CASE("[WaterShader] Only steep water glows and foams") {
