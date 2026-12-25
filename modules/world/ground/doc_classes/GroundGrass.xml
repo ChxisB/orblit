@@ -42,7 +42,7 @@
 			The color at the tip of a blade.
 		</member>
 		<member name="wind" type="Vector2" setter="set_wind" getter="get_wind" default="Vector2(0.28, 0.1)">
-			The direction the wind blows on the X and Z axes. Its length is how hard it blows.
+			The direction the wind blows on the X and Z axes. Its length is how hard it blows. While a [Wind3D] blows, grass follows it instead, and 10 meters a second bends it like a length of [code]1[/code].
 		</member>
 	</members>
 </class>
