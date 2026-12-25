@@ -56,7 +56,7 @@ private:
 };
 
 // Reads "[url]file:line[/url] - message", as the error handler writes it, or a message alone.
-LogProblem read_problem(const String &in_text, bool in_warning);
+[[nodiscard]] LogProblem read_problem(const String &in_text, bool in_warning);
 // A graph script names the function after the file, as in "res://door.ograph#open".
-String problem_function(const String &in_path);
-String problem_place(const LogProblem &in_problem);
+[[nodiscard]] String problem_function(const String &in_path);
+[[nodiscard]] String problem_place(const LogProblem &in_problem);

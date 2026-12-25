@@ -4,6 +4,7 @@
 #pragma once
 
 #include "scene/debugger/canvas_item_manipulator.h"
+#include "scene/stage/canvas_item.h"
 
 // Geometry and drag rules of the 2D editor that need no widgets.
 namespace CanvasItemEditorRules {
@@ -105,6 +106,10 @@ struct KeyChannels {
 };
 
 [[nodiscard]] KeyChannels key_channels_for_drag(CanvasItemManipulator::DragType in_drag);
+
+// The keyable properties that differ from a saved edit state. A scale drag and a resize
+// drag share a drag type on a control, so only the values can tell them apart.
+[[nodiscard]] Vector<StringName> keyable_changes(CanvasItem *in_item, const Dictionary &in_before);
 
 // The zoom that fits a rectangle into the view with a small margin.
 [[nodiscard]] real_t zoom_to_frame(const Size2 &in_view_size, const Size2 &in_rect_size);

@@ -150,7 +150,6 @@ void ScriptEditorDebugger::_leave_break() {
 	profiler->disable_seeking();
 	visual_profiler->set_enabled(true);
 
-	_set_reason_text(TTRC("Execution resumed."), MESSAGE_SUCCESS);
 	emit_signal(CACHED_NAME("breaked"), false, false, "", false);
 	_mute_audio_on_break(false);
 	_update_buttons_state();
@@ -159,7 +158,7 @@ void ScriptEditorDebugger::_leave_break() {
 void ScriptEditorDebugger::_thread_debug_enter(uint64_t in_thread_id) {
 	RETURN_IF(!threads_debugged.has(in_thread_id));
 	const ThreadDebugged &paused = threads_debugged[in_thread_id];
-	_set_reason_text(paused.error, MESSAGE_ERROR);
+	_set_reason_text(paused.error);
 	// The reason of a plain stop says nothing the banner does not.
 	stack.reason->set_visible(!paused.error.is_empty() && paused.error != "Breakpoint" && paused.error != "Step");
 	stack.title->set_text(TTRC("Paused"));
@@ -277,14 +276,7 @@ void ScriptEditorDebugger::_clear_execution() {
 	inspector->clear_stack_variables();
 }
 
-void ScriptEditorDebugger::_set_reason_text(const String &in_reason, MessageType in_type_arg) {
-	StringName color = CACHED_NAME("success_color");
-	if (in_type_arg == MESSAGE_ERROR) {
-		color = CACHED_NAME("error_color");
-	} else if (in_type_arg == MESSAGE_WARNING) {
-		color = CACHED_NAME("warning_color");
-	}
-	stack.reason->add_theme_color_override(CACHED_NAME("default_color"), get_theme_color(color, EditorStringName(Editor)));
+void ScriptEditorDebugger::_set_reason_text(const String &in_reason) {
 	stack.reason->set_text(in_reason);
 	_update_reason_content_height();
 

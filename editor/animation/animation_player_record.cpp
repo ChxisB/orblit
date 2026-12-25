@@ -160,14 +160,15 @@ void AnimationPlayerEditor::_take_a_player() {
 }
 
 // RESET holds the values a scene is saved with, so Record never writes into it.
+// A library's own RESET is listed with the library's name in front.
 String AnimationPlayerEditor::_find_recordable_animation() const {
 	const String current = _get_current();
-	if (!current.is_empty() && current != SCENE_NAME(RESET)) {
+	if (!current.is_empty() && current.get_file() != SCENE_NAME(RESET)) {
 		return current;
 	}
 	for (int i = 0; i < animation->get_item_count(); i++) {
 		const String listed = animation->get_item_text(i);
-		if (!animation->is_item_separator(i) && listed != SCENE_NAME(RESET)) {
+		if (!animation->is_item_separator(i) && listed.get_file() != SCENE_NAME(RESET)) {
 			return listed;
 		}
 	}

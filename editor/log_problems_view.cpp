@@ -106,7 +106,7 @@ void LogProblemsView::_show_said(const Vector<LogEntry> &in_said) {
 
 void LogProblemsView::_show_engine_line(int in_lines) {
 	engine_line->set_visible(in_lines > 0);
-	engine_line->set_text(vformat(TTRN("› %d message from the engine itself. Nothing in your game to fix.", "› %d messages from the engine itself. Nothing in your game to fix.", in_lines), in_lines));
+	engine_line->set_text(vformat(TTRN("› %d more message from the editor. See Everything.", "› %d more messages from the editor. See Everything.", in_lines), in_lines));
 }
 
 void LogProblemsView::show_digest(const LogDigest &in_digest, bool in_some_hidden) {

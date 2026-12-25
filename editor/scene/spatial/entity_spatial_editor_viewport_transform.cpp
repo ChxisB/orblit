@@ -405,6 +405,9 @@ void Entity3DEditorViewport::commit_transform() {
 	for (const KeyValue<Entity3D *, Transform3D> &child : _edit.children_original_globals) {
 		history->add_do_method(child.key, "set_global_transform", child.key->get_global_transform());
 		history->add_undo_method(child.key, "set_global_transform", child.value);
+		// A child that stays put has moved within its parent, so playback needs its key too.
+		animation_editor->note_change(child.key, channel);
+		animation_editor->note_change(child.key, "position");
 	}
 	history->commit_action();
 

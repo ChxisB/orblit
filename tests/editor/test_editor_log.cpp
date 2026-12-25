@@ -115,7 +115,7 @@ TEST_CASE("[Stage][Editor] A problem keeps its card while it happens again") {
 
 	CHECK(TestClicks::find_button(view, "Open the Line") == open);
 	CHECK(view->get_engine_line()->is_visible());
-	CHECK(view->get_engine_line()->get_text().contains("1 message"));
+	CHECK(view->get_engine_line()->get_text().contains("1 more message"));
 
 	heap_delete(view);
 }

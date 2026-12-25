@@ -31,16 +31,9 @@ namespace {
 
 using namespace CanvasItemEditorRules;
 
-// Record keys what the drag changed. A control is resized rather than scaled.
-void record_drag(AnimationPlayerEditor *in_editor, CanvasItem *in_item, const KeyChannels &in_channels) {
-	if (in_channels.location) {
-		in_editor->note_change(in_item, "position");
-	}
-	if (in_channels.rotation) {
-		in_editor->note_change(in_item, "rotation");
-	}
-	if (in_channels.scale) {
-		in_editor->note_change(in_item, Object::cast_to<Control>(in_item) ? "size" : "scale");
+void record_change(AnimationPlayerEditor *in_editor, CanvasItem *in_item, const Dictionary &in_before) {
+	for (const StringName &property : keyable_changes(in_item, in_before)) {
+		in_editor->note_change(in_item, property);
 	}
 }
 
@@ -540,6 +533,21 @@ void CanvasItemEditor::_add_commit_steps(const List<CanvasItem *> &in_items, boo
 	}
 }
 
+void CanvasItemEditor::_record_drags(const List<CanvasItem *> &in_items, bool in_commit_bones) {
+	AnimationPlayerEditor *animation_editor = AnimationPlayerEditor::get_singleton();
+	for (CanvasItem *item : in_items) {
+		CanvasItemEditorSelectedItem *selected_item = editor_selection->get_node_editor_data<CanvasItemEditorSelectedItem>(item);
+		CONTINUE_IF(!selected_item);
+		record_change(animation_editor, item, selected_item->undo_state);
+		CONTINUE_IF(!in_commit_bones);
+		CanvasItem *ancestor = item;
+		for (const Dictionary &saved : selected_item->pre_drag_bones_undo_state) {
+			ancestor = Object::cast_to<CanvasItem>(ancestor->get_parent());
+			record_change(animation_editor, ancestor, saved);
+		}
+	}
+}
+
 void CanvasItemEditor::_commit_canvas_state_requested(const Array &in_selection, const String &in_message, bool in_commit_bones) {
 	message = "";
 
@@ -555,17 +563,14 @@ void CanvasItemEditor::_commit_canvas_state_requested(const Array &in_selection,
 	undo_redo->add_undo_method(viewport, "queue_redraw");
 	undo_redo->commit_action();
 
-	const KeyChannels channels = key_channels_for_drag(ci_manipulator->get_drag_type());
-	AnimationPlayerEditor *animation_editor = AnimationPlayerEditor::get_singleton();
-	if (animation_editor->is_recording()) {
-		for (CanvasItem *item : modified) {
-			record_drag(animation_editor, item, channels);
-		}
+	if (AnimationPlayerEditor::get_singleton()->is_recording()) {
+		_record_drags(modified, in_commit_bones);
 		return;
 	}
 	if (!key_auto_insert_button->is_pressed() || !key_auto_insert_button->is_visible_in_stage()) {
 		return;
 	}
+	const KeyChannels channels = key_channels_for_drag(ci_manipulator->get_drag_type());
 	if (channels.any()) {
 		_insert_animation_keys(channels.location, channels.rotation, channels.scale, true);
 	}

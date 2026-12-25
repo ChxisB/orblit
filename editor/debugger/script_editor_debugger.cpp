@@ -190,7 +190,6 @@ void ScriptEditorDebugger::start(Ref<RemoteDebuggerPeer> in_peer) {
 	speed->reset();
 	camera_override = EditorDebuggerNode::OVERRIDE_NONE;
 	set_frame_enabled(true);
-	_set_reason_text(TTRC("Debug session started."), MESSAGE_SUCCESS);
 	_update_buttons_state();
 
 	// The same keys that stop the game from the editor stop it from its window.
@@ -248,7 +247,6 @@ void ScriptEditorDebugger::_close_peer() {
 void ScriptEditorDebugger::_stop_and_notify() {
 	stop();
 	emit_signal(CACHED_NAME("stopped"));
-	_set_reason_text(TTRC("Debug session closed."), MESSAGE_WARNING);
 }
 
 void ScriptEditorDebugger::_update_buttons_state() {

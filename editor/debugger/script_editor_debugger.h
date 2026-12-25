@@ -43,12 +43,6 @@ class ScriptEditorDebugger : public MarginContainer {
 	friend class DebugAdapterParser;
 
 private:
-	enum MessageType {
-		MESSAGE_ERROR,
-		MESSAGE_WARNING,
-		MESSAGE_SUCCESS,
-	};
-
 	enum ProfilerType {
 		PROFILER_VISUAL,
 		PROFILER_SCRIPTS_SYSTEMS
@@ -265,7 +259,7 @@ private:
 	void _leave_break();
 	void _clear_execution();
 	void _stack_dump_frame_selected();
-	void _set_reason_text(const String &in_reason, MessageType in_type_arg);
+	void _set_reason_text(const String &in_reason);
 	void _update_reason_content_height();
 
 	// script_editor_debugger_errors.cpp: the Errors tab.

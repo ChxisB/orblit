@@ -96,7 +96,7 @@ void AnimationPlayerEditor::_animation_selected(int in_which) {
 
 	AnimationPlayerEditor::get_singleton()->get_track_editor()->update_keying();
 	_animation_key_editor_seek(timeline_position);
-	if (current == SCENE_NAME(RESET)) {
+	if (current.get_file() == SCENE_NAME(RESET)) {
 		_set_recording(false);
 	}
 
