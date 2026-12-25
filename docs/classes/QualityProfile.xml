@@ -6,13 +6,6 @@
 	<description>
 		A profile holds the 3D quality settings of a game in one resource. Make one for a hardware tier with [method for_tier], change any value, then call [method apply].
 		A game can also set [member ProjectSettings.rendering/quality/tier] and have the engine apply a profile at start.
-		[codeblocks]
-		[gdscript]
-		var profile = QualityProfile.for_tier(QualityProfile.TIER_LOW)
-		profile.msaa_3d = Viewport.MSAA_2X
-		profile.apply(get_viewport())
-		[/gdscript]
-		[/codeblocks]
 		The upscaler has an effect only when the 3D image is drawn below full size. [member target_fps] lets the size change while the game runs. The Compatibility renderer ignores the settings it cannot draw.
 	</description>
 	<tutorials>
