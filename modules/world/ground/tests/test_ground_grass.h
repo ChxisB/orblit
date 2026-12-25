@@ -94,6 +94,7 @@ TEST_CASE("[Stage][Ground][Ground3D] The grass node comes and goes with the gras
 	const GroundGrassSurface *surface = find_surface(ground);
 	REQUIRE(surface != nullptr);
 	CHECK(surface->get_multimesh()->get_instance_count() == (int)grass->make_cells().size());
+	CHECK(surface->get_gi_mode() == GeometryInstance3D::GI_MODE_DISABLED);
 
 	grass->set_density(4.0f);
 	CHECK(surface->get_multimesh()->get_instance_count() == (int)grass->make_cells().size());

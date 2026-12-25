@@ -166,7 +166,10 @@ void push(vec2 foot, float ground, inout vec2 bend, inout float height) {
 void vertex() {
 	int ring = int(INSTANCE_CUSTOM.z + 0.5);
 	float side = grass_spacing * float(1 << ring);
-	vec3 camera = (inverse(MODEL_MATRIX) * vec4(MAIN_CAM_INV_VIEW_MATRIX[3].xyz, 1.0)).xyz;
+	// The field only moves, turns and scales, so this undoes it without a full inverse per vertex.
+	mat3 basis = mat3(MODEL_MATRIX);
+	vec3 camera = (MAIN_CAM_INV_VIEW_MATRIX[3].xyz - MODEL_MATRIX[3].xyz) * basis /
+			vec3(dot(basis[0], basis[0]), dot(basis[1], basis[1]), dot(basis[2], basis[2]));
 	// Counting from the nearest corner keeps the camera within half a cell.
 	vec2 cell = floor(camera.xz / side + 0.5) + INSTANCE_CUSTOM.xy;
 	vec2 key = mod(cell, 4096.0) + float(ring) * 37.0;

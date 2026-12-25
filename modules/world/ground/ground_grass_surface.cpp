@@ -144,6 +144,8 @@ GroundGrassSurface::GroundGrassSurface() {
 	set_material_override(material);
 	// shortcut: blades cast no shadow. Turn it on when a strong machine tier asks for it.
 	set_cast_shadows_setting(SHADOW_CASTING_SETTING_OFF);
+	// Swaying blades only add noise to global light, at a cost.
+	set_gi_mode(GI_MODE_DISABLED);
 	// The tufts follow the camera, so no fixed box holds them.
 	set_custom_aabb(AABB(Vector3(-1e6f, -1e6f, -1e6f), Vector3(2e6f, 2e6f, 2e6f)));
 	set_internal_frame_enabled(true);
