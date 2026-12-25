@@ -172,14 +172,17 @@ Variant QualityProfile::get_value(Setting in_setting) const {
 }
 
 void QualityProfile::_apply_to_viewport(Viewport *out_viewport) const {
+// A build without 3D has none of these to set.
+#ifndef SPATIAL_DISABLED
 	out_viewport->set_scaling_3d_mode(Viewport::Scaling3DMode(int(values[UPSCALER])));
 	out_viewport->set_scaling_3d_scale(values[RENDER_SCALE]);
 	out_viewport->set_scaling_3d_min_scale(values[MIN_RENDER_SCALE]);
 	out_viewport->set_scaling_3d_target_fps(values[TARGET_FPS]);
+	out_viewport->set_anisotropic_filtering_level(Viewport::AnisotropicFiltering(int(values[ANISOTROPY])));
+#endif // SPATIAL_DISABLED
 	out_viewport->set_msaa_3d(Viewport::MSAA(int(values[MSAA_3D])));
 	out_viewport->set_screen_space_aa(Viewport::ScreenSpaceAA(int(values[SCREEN_SPACE_AA])));
 	out_viewport->set_mesh_lod_threshold(values[MESH_LOD_PIXELS]);
-	out_viewport->set_anisotropic_filtering_level(Viewport::AnisotropicFiltering(int(values[ANISOTROPY])));
 	out_viewport->set_positional_shadow_atlas_size(values[SHADOW_ATLAS_SIZE]);
 }
 

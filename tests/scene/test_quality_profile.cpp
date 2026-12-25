@@ -13,6 +13,7 @@ TEST_FORCE_LINK(test_quality_profile)
 
 namespace TestQualityProfile {
 
+#ifndef SPATIAL_DISABLED
 TEST_CASE("[Stage][QualityProfile] Each tier sets the viewport") {
 	SubViewport *viewport = heap_new(SubViewport);
 	Stage::get_singleton()->get_root()->add_child(viewport);
@@ -30,6 +31,7 @@ TEST_CASE("[Stage][QualityProfile] Each tier sets the viewport") {
 
 	heap_delete(viewport);
 }
+#endif // SPATIAL_DISABLED
 
 TEST_CASE("[QualityProfile] A new profile is the medium tier, and values can change") {
 	Ref<QualityProfile> profile;
