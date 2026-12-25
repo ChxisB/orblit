@@ -592,6 +592,8 @@ void TextureStreaming::_add_fit_candidate(RID in_state_rid, StreamingState *out_
 	candidate.format = out_state->format;
 	candidate.range = TextureStreamingFit::resolve_lod_range(system_range, texture_range);
 	candidate.request_mip = uint8_t(out_state->smoother.update(out_state->feedback_mip, in_ticks_msec, 0.00005f));
+	// The view's need drifts a level a second, so budget cuts follow the camera.
+	candidate.view_mip = uint8_t(out_state->view_smoother.update(out_state->feedback_mip, in_ticks_msec, 0.001f));
 	candidate.unseen_msec = out_state->requested_tick_msec > 0 ? in_ticks_msec - out_state->requested_tick_msec : 0;
 	out_state->feedback_mip = INVALID_MIP;
 
@@ -632,7 +634,7 @@ void TextureStreaming::_apply_fit() {
 		state->fit_mip.store(candidate.target_mip, std::memory_order_relaxed);
 
 		memory += TextureStreamingFit::get_bytes_at_mip(candidate.width, candidate.height, candidate.format, current);
-		misses += current > CLAMP(candidate.request_mip, candidate.range.min_lod, candidate.range.max_lod);
+		misses += TextureStreamingFit::is_miss(candidate, current);
 
 		if (candidate.target_mip > current) {
 			_queue_reload(candidate.state_rid, state);

@@ -23,7 +23,8 @@ struct Candidate {
 	uint32_t height = 0;
 	Image::Format format = Image::FORMAT_MAX;
 	LodRange range;
-	uint8_t request_mip = 0; // What the shaders asked for.
+	uint8_t request_mip = 0; // The level to load, held for a while.
+	uint8_t view_mip = 0; // What the screen needs now.
 	uint8_t target_mip = 0; // What fits.
 	uint64_t unseen_msec = 0;
 	uint64_t bytes = 0; // The size at target_mip.
@@ -63,6 +64,10 @@ uint8_t decay_mip(uint8_t in_mip, uint64_t in_unseen_msec, uint64_t in_msec_per_
 uint32_t get_automatic_budget_mb(int64_t in_physical_bytes);
 
 uint64_t get_total_bytes(const LocalVector<Candidate> &in_candidates);
+
+// Whether the view draws this texture blurrier than it asks for. One that has
+// not been on screen for a moment is not drawn, so it never counts.
+bool is_miss(const Candidate &in_candidate, uint8_t in_current_mip);
 
 // Raises the target level of the least needed textures until the total is under
 // the budget. A budget of zero means no limit.

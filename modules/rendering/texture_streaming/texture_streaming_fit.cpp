@@ -10,18 +10,19 @@ namespace TextureStreamingFit {
 
 namespace {
 
-// Puts the texture to shrink next on top of the heap. One sharper than asked
-// goes first, then the longest unseen, then the largest.
-struct ShrinkOrder {
-	static bool _is_over_sharp(const Candidate &in_candidate) {
-		return in_candidate.target_mip < CLAMP(in_candidate.request_mip, in_candidate.range.min_lod, in_candidate.range.max_lod);
-	}
+// How many levels sharper the target is than the screen needs.
+int spare_levels(const Candidate &in_candidate) {
+	return int(CLAMP(in_candidate.view_mip, in_candidate.range.min_lod, in_candidate.range.max_lod)) - int(in_candidate.target_mip);
+}
 
+// Puts the texture to shrink next on top of the heap. The one with the most
+// spare detail goes first, then the longest unseen, then the largest.
+struct ShrinkOrder {
 	_FORCE_INLINE_ bool operator()(const Candidate *in_a, const Candidate *in_b) const {
-		const bool a_over_sharp = _is_over_sharp(*in_a);
-		const bool b_over_sharp = _is_over_sharp(*in_b);
-		if (a_over_sharp != b_over_sharp) {
-			return b_over_sharp;
+		const int a_spare = spare_levels(*in_a);
+		const int b_spare = spare_levels(*in_b);
+		if (a_spare != b_spare) {
+			return a_spare < b_spare;
 		}
 		if (in_a->unseen_msec != in_b->unseen_msec) {
 			return in_a->unseen_msec < in_b->unseen_msec;
@@ -99,6 +100,11 @@ uint64_t get_total_bytes(const LocalVector<Candidate> &in_candidates) {
 		total += candidate.bytes;
 	}
 	return total;
+}
+
+bool is_miss(const Candidate &in_candidate, uint8_t in_current_mip) {
+	const uint8_t needed = CLAMP(in_candidate.view_mip, in_candidate.range.min_lod, in_candidate.range.max_lod);
+	return in_candidate.unseen_msec < 100 && in_current_mip > needed;
 }
 
 void fit_to_budget(LocalVector<Candidate> &out_candidates, uint64_t in_budget_bytes, LocalVector<Candidate *> &out_heap) {

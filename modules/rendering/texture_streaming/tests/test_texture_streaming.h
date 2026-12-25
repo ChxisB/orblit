@@ -19,6 +19,7 @@ static Candidate make_candidate(uint8_t in_request_mip, uint64_t in_unseen_msec)
 	candidate.format = Image::FORMAT_RGBA8;
 	candidate.range = { 0, 3 };
 	candidate.request_mip = in_request_mip;
+	candidate.view_mip = in_request_mip;
 	candidate.unseen_msec = in_unseen_msec;
 	candidate.bytes = get_bytes_at_mip(1024, 1024, Image::FORMAT_RGBA8, 0);
 	return candidate;
@@ -83,6 +84,15 @@ TEST_CASE("[TextureStreaming] A texture sharper than asked shrinks before an old
 	CHECK(get_total_bytes(candidates) <= budget);
 }
 
+TEST_CASE("[TextureStreaming] A texture the camera has moved away from shrinks first") {
+	LocalVector<Candidate> candidates = { make_candidate(0, 0), make_candidate(0, 0) };
+	candidates[1].view_mip = 2;
+	LocalVector<Candidate *> heap;
+	fit_to_budget(candidates, get_total_bytes(candidates) * 3 / 4, heap);
+	CHECK(candidates[0].target_mip == 0);
+	CHECK(candidates[1].target_mip > 0);
+}
+
 TEST_CASE("[TextureStreaming] One byte over the budget is enough to shrink") {
 	LocalVector<Candidate> candidates = { make_candidate(0, 0), make_candidate(0, 0) };
 	LocalVector<Candidate *> heap;
@@ -115,6 +125,14 @@ TEST_CASE("[TextureStreaming] The automatic budget follows the machine's memory"
 	CHECK(get_automatic_budget_mb(gigabyte) == 256);
 	CHECK(get_automatic_budget_mb(8 * gigabyte) == 1024);
 	CHECK(get_automatic_budget_mb(64 * gigabyte) == 2048);
+}
+
+TEST_CASE("[TextureStreaming] Only a texture on screen can be a miss") {
+	Candidate candidate = make_candidate(1, 0);
+	CHECK(is_miss(candidate, 2));
+	CHECK_FALSE(is_miss(candidate, 1));
+	candidate.unseen_msec = 1000;
+	CHECK_FALSE(is_miss(candidate, 2));
 }
 
 } // namespace TestTextureStreaming

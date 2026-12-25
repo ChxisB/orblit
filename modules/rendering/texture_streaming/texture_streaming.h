@@ -332,6 +332,7 @@ private:
 		}
 
 		TextureStreamingFit::MipSmoother smoother;
+		TextureStreamingFit::MipSmoother view_smoother;
 	};
 
 	RID_Owner<StreamingState, true> streaming_info_owner;
