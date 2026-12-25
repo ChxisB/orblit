@@ -5,7 +5,6 @@
 
 #include "core/config/project_settings.h"
 #include "core/containers/local_vector.h"
-#include "core/containers/sort_array.h"
 #include "core/math/math_funcs.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
