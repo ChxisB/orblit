@@ -15,6 +15,18 @@ constexpr float MAX_SPREAD = 1.05f;
 constexpr float GOLDEN = 0.618034f;
 // The sideways shift is a contraction, so a few passes find the rest point of a world point.
 constexpr int INVERSION_STEPS = 8;
+// Meters. A pass that moves the rest point by less than this has found it.
+constexpr float FOUND = 0.002f;
+// The longest wave of a sea is this much longer than the peak, and the shortest this much shorter.
+constexpr float OCEAN_LONGEST = 1.6f;
+constexpr float OCEAN_SHORTEST = 1.0f / 30.0f;
+// How fast waves longer than the peak die away.
+constexpr float PEAK_FALLOFF = 0.625f;
+// The turn from the wind of the longest and the shortest wave of a sea, at most. A long swell
+// runs with the wind and short chop goes every way.
+constexpr float SWELL_SPREAD = 0.35f;
+constexpr float CHOP_SPREAD = 1.4f;
+constexpr float GOLDEN_ANGLE = 2.399963f;
 } //namespace
 
 int WaterWaves::terms_for_renderer(const String &in_method) {
@@ -46,32 +58,105 @@ Vector<WaterWaves::Term> WaterWaves::make_terms(const WaterWaveSettings &in_sett
 	return made;
 }
 
+int WaterWaves::ocean_terms_for_renderer(const String &in_method) {
+	if (in_method == "mobile") {
+		return MAX_OCEAN_TERMS / 2;
+	}
+	if (in_method == "gl_compatibility") {
+		return MAX_OCEAN_TERMS / 4;
+	}
+	return MAX_OCEAN_TERMS;
+}
+
+Vector<WaterWaves::Term> WaterWaves::make_ocean_terms(const WaterWaveSettings &in_settings, int in_count, float in_cell) {
+	const int count = CLAMP(in_count, 1, MAX_OCEAN_TERMS);
+	const float peak = MAX(in_settings.wavelength, MIN_WAVELENGTH);
+	const float ratio = Math::pow(OCEAN_SHORTEST / OCEAN_LONGEST, 1.0f / MAX(count - 1, 1));
+	Vector<Term> made;
+	float length = peak * OCEAN_LONGEST;
+	float energy = 0.0f;
+	for (int i = 0; i < count; i++, length *= ratio) {
+		const float reach = Math::lerp(SWELL_SPREAD, CHOP_SPREAD, float(i) / MAX(count - 1, 1));
+		const float spread = (Math::fmod(i * GOLDEN + 0.5f, 1.0f) - 0.5f) * 2.0f * reach;
+		const float angle = in_settings.direction + spread;
+		Term term;
+		term.direction = Vector2(Math::cos(angle), Math::sin(angle));
+		term.k = float(Math::TAU) / MAX(length, MIN_WAVELENGTH);
+		term.omega = MAX(in_settings.speed, 0.0f) * Math::sqrt(GRAVITY * term.k);
+		term.phase = Math::fmod(i * GOLDEN_ANGLE, float(Math::TAU));
+		const float past_peak = length / peak;
+		term.amplitude = length * Math::exp(-PEAK_FALLOFF * past_peak * past_peak);
+		energy += 0.5f * term.amplitude * term.amplitude;
+		made.push_back(term);
+	}
+	// The significant wave height is four times the root of the energy.
+	const float scale = MAX(in_settings.height, 0.0f) / (4.0f * Math::sqrt(energy));
+	float slopes = 0.0f;
+	for (Term &term : made) {
+		term.amplitude *= scale;
+		slopes += term.amplitude * term.k;
+	}
+	// The reach is shared by amplitude, so the sum of k times reach is the steepness.
+	const float lean = slopes > 0.0f ? CLAMP(in_settings.steepness, 0.0f, 1.0f) / slopes : 0.0f;
+	for (Term &term : made) {
+		term.lean = lean * term.amplitude;
+		// The sea shader's drawn_weight. A wave needs two cells a length to be drawn at all
+		// and four to be drawn whole.
+		term.drawn = CLAMP(float(Math::PI) / (term.k * MAX(in_cell, CMP_EPSILON)) - 1.0f, 0.0f, 1.0f);
+	}
+	return made;
+}
+
 WaterWaves::WaterWaves(const WaterWaveSettings &in_settings, int in_count) :
 		terms(make_terms(in_settings, in_count)) {}
 
-Vector2 WaterWaves::sideways(const Vector2 &in_rest, double in_time) const {
+WaterWaves WaterWaves::ocean(const WaterWaveSettings &in_settings, int in_count, float in_cell) {
+	return WaterWaves(make_ocean_terms(in_settings, in_count, in_cell));
+}
+
+WaterWaves::Clock WaterWaves::clock_at(double in_time) const {
+	Clock clock;
+	for (int i = 0; i < terms.size(); i++) {
+		clock.turn[i] = terms[i].phase - float(Math::fmod(terms[i].omega * in_time, Math::TAU));
+	}
+	return clock;
+}
+
+Vector2 WaterWaves::sideways(const Vector2 &in_rest, const Clock &in_clock) const {
 	Vector2 shift;
-	for (const Term &term : terms) {
-		const double phase = term.k * term.direction.dot(in_rest) - term.omega * in_time;
-		shift += term.direction * (term.lean * float(Math::cos(phase)));
+	const Term *term = terms.ptr();
+	for (int i = 0; i < terms.size(); i++) {
+		const float phase = term[i].k * term[i].direction.dot(in_rest) + in_clock.turn[i];
+		shift += term[i].direction * (term[i].lean * term[i].drawn * Math::cos(phase));
 	}
 	return shift;
 }
 
-Vector3 WaterWaves::displacement(const Vector2 &in_rest, double in_time) const {
-	float rise = 0.0f;
-	for (const Term &term : terms) {
-		const double phase = term.k * term.direction.dot(in_rest) - term.omega * in_time;
-		rise += term.amplitude * float(Math::sin(phase));
+float WaterWaves::rise(const Vector2 &in_rest, const Clock &in_clock) const {
+	float height = 0.0f;
+	const Term *term = terms.ptr();
+	for (int i = 0; i < terms.size(); i++) {
+		height += term[i].amplitude * term[i].drawn * Math::sin(term[i].k * term[i].direction.dot(in_rest) + in_clock.turn[i]);
 	}
-	const Vector2 shift = sideways(in_rest, in_time);
-	return Vector3(shift.x, rise, shift.y);
+	return height;
+}
+
+Vector3 WaterWaves::displacement(const Vector2 &in_rest, double in_time) const {
+	const Clock clock = clock_at(in_time);
+	const Vector2 shift = sideways(in_rest, clock);
+	return Vector3(shift.x, rise(in_rest, clock), shift.y);
 }
 
 float WaterWaves::height_at(const Vector2 &in_point, double in_time) const {
+	const Clock clock = clock_at(in_time);
 	Vector2 rest = in_point;
 	for (int i = 0; i < INVERSION_STEPS; i++) {
-		rest = in_point - sideways(rest, in_time);
+		const Vector2 next = in_point - sideways(rest, clock);
+		const bool found = next.distance_squared_to(rest) < FOUND * FOUND;
+		rest = next;
+		if (found) {
+			break;
+		}
 	}
-	return displacement(rest, in_time).y;
+	return rise(rest, clock);
 }

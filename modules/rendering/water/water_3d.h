@@ -12,8 +12,9 @@
 
 // A lake or a sea: a flat grid that the vertex shader lifts with a sum of waves. The number of
 // waves follows the renderer, so every tier draws the surface and the lookup reads the same
-// table the shader runs. The grid lies on the local XZ plane, centered on the origin. The lookup
-// treats the entity as upright, so turn it around Y and scale it, but do not tilt it.
+// table the shader runs. A lake's grid lies on the local XZ plane, centered on the origin. An
+// ocean has no edge: its grid follows the camera. The lookup treats the entity as upright, so
+// turn it around Y and scale it, but do not tilt it.
 // The clock runs while `time_scale` is not zero. It writes one uniform a frame, and nothing
 // while paused.
 class Water3D final : public MeshInstance3D, public WaterSurface {
@@ -27,6 +28,7 @@ public:
 	};
 
 private:
+	bool ocean = false;
 	Vector2 size = Vector2(64, 64);
 	float cell_size = 1.0f;
 	WaterWaveSettings wave_settings;
@@ -43,8 +45,11 @@ private:
 	WaterWaves waves{ WaterWaveSettings(), 1 };
 	int terms = 1;
 	Ref<PlaneMesh> plane;
+	Ref<ArrayMesh> sea;
 	Ref<ShaderMaterial> material;
 
+	float sea_cell() const;
+	void rebuild_surface();
 	void rebuild_grid();
 	void rebuild_waves();
 	void write_waves();
@@ -57,6 +62,11 @@ protected:
 	static void register_members();
 
 public:
+	// An ocean reaches the horizon. It ignores `size` and reads `wave_height` as the significant
+	// wave height and `wavelength` as the peak of the spectrum.
+	void set_ocean(bool in_ocean);
+	bool is_ocean() const { return ocean; }
+
 	void set_size(const Vector2 &in_size_arg);
 	Vector2 get_size() const { return size; }
 	void set_cell_size(float in_cell_size);

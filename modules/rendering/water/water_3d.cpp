@@ -7,30 +7,89 @@
 
 #include "core/object/class_registry.h"
 #include "core/os/os.h"
+#include "scene/resources/mesh.h"
 #include "scene/resources/shader.h"
 
 namespace {
 constexpr float MIN_SIZE = 0.5f;
 constexpr float MIN_CELL = 0.1f;
+// The clipmap reaches 4096 cells, so finer ones would end the sea before the horizon.
+constexpr float MIN_SEA_CELL = 1.0f;
+// The sea moves with the camera, so its bounds cover any level sideways.
+constexpr float SEA_REACH = 1e6f;
+
+Ref<ArrayMesh> make_clipmap_mesh() {
+	const ClipmapMesh::Mesh clipmap = ClipmapMesh::build();
+	Array arrays;
+	arrays.resize(Mesh::ARRAY_MAX);
+	arrays[Mesh::ARRAY_VERTEX] = clipmap.vertices;
+	arrays[Mesh::ARRAY_INDEX] = clipmap.indices;
+	Ref<ArrayMesh> mesh;
+	mesh.instantiate();
+	mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, arrays);
+	return mesh;
+}
 } //namespace
 
+// Everything that differs between a lake and an ocean.
+void Water3D::rebuild_surface() {
+	const String method = OS::get_singleton()->get_current_rendering_method();
+	terms = ocean ? WaterWaves::ocean_terms_for_renderer(method) : WaterWaves::terms_for_renderer(method);
+	// A material only takes its values when the shader it is given already has code.
+	Ref<Shader> shader;
+	shader.instantiate();
+	shader->set_code(ocean ? WaterShader::sea_code(terms) : WaterShader::lake_code(terms));
+	material->set_shader(shader);
+	material->set_shader_parameter("pixel_waves", method == "forward_plus");
+	material->set_shader_parameter("ring_cells", ClipmapMesh::CELLS);
+	if (ocean) {
+		if (sea.is_null()) {
+			sea = make_clipmap_mesh();
+		}
+		// Only the shader places these vertices, so they are not the entity's mesh. Picking
+		// and baking would read them as eight grids stacked at the origin.
+		set_mesh(Ref<Mesh>());
+		set_base(sea->get_rid());
+	} else {
+		set_mesh(plane);
+		set_custom_aabb(AABB());
+	}
+	rebuild_grid();
+	rebuild_waves();
+}
+
+float Water3D::sea_cell() const {
+	return MAX(cell_size, MIN_SEA_CELL);
+}
+
 void Water3D::rebuild_grid() {
+	material->set_shader_parameter("vertex_spacing", sea_cell());
 	plane->set_size(size);
 	plane->set_subdivide_width(CLAMP(int(Math::ceil(size.x / cell_size)), 1, MAX_CELLS) - 1);
 	plane->set_subdivide_depth(CLAMP(int(Math::ceil(size.y / cell_size)), 1, MAX_CELLS) - 1);
 }
 
 void Water3D::rebuild_waves() {
-	waves = WaterWaves(wave_settings, terms);
+	waves = ocean ? WaterWaves::ocean(wave_settings, terms, sea_cell()) : WaterWaves(wave_settings, terms);
+	if (ocean) {
+		// Thin bounds pair only with lamps and probes near the surface.
+		// shortcut: the sea is one instance, so Mobile and Compatibility light all of it with
+		// eight lamps at most. Split it into tiles when a level puts more on the water.
+		float crest = 1.0f;
+		for (const WaterWaves::Term &term : waves.get_terms()) {
+			crest += term.amplitude;
+		}
+		set_custom_aabb(AABB(Vector3(-SEA_REACH, -crest, -SEA_REACH), Vector3(SEA_REACH, crest, SEA_REACH) * 2.0f));
+	}
 	write_waves();
 }
 
 void Water3D::write_waves() {
 	PackedVector4Array direction;
-	PackedVector2Array shape;
+	PackedVector3Array shape;
 	for (const WaterWaves::Term &term : waves.get_terms()) {
 		direction.push_back(Vector4(term.direction.x, term.direction.y, term.k, term.omega));
-		shape.push_back(Vector2(term.amplitude, term.lean));
+		shape.push_back(Vector3(term.amplitude, term.lean, term.phase));
 	}
 	material->set_shader_parameter("wave_dir", direction);
 	material->set_shader_parameter("wave_amp", shape);
@@ -55,6 +114,12 @@ void Water3D::_validate_property(PropertyInfo &in_property) const {
 	if (in_property.name == "mesh" || in_property.name == "material_override") {
 		in_property.usage = PROPERTY_USAGE_NONE;
 	}
+	if (ocean && in_property.name == "custom_aabb") {
+		in_property.usage = PROPERTY_USAGE_NONE;
+	}
+	if (ocean && in_property.name == "size") {
+		in_property.usage = PROPERTY_USAGE_STORAGE;
+	}
 }
 
 void Water3D::_notification(int in_what) {
@@ -78,6 +143,15 @@ void Water3D::_notification(int in_what) {
 	}
 }
 
+void Water3D::set_ocean(bool in_ocean) {
+	if (ocean == in_ocean) {
+		return;
+	}
+	ocean = in_ocean;
+	rebuild_surface();
+	notify_property_list_changed();
+}
+
 void Water3D::set_size(const Vector2 &in_size_arg) {
 	size = Vector2(MAX(in_size_arg.x, MIN_SIZE), MAX(in_size_arg.y, MIN_SIZE));
 	rebuild_grid();
@@ -86,6 +160,8 @@ void Water3D::set_size(const Vector2 &in_size_arg) {
 void Water3D::set_cell_size(float in_cell_size) {
 	cell_size = MAX(in_cell_size, MIN_CELL);
 	rebuild_grid();
+	// An ocean's table holds how much of each wave its cells draw.
+	rebuild_waves();
 }
 
 void Water3D::set_wave_height(float in_height_arg) {
@@ -167,7 +243,7 @@ WaterReading Water3D::read(const Vector3 &in_world_point) const {
 	const Transform3D to_world = get_global_transform();
 	const Vector3 local = to_world.affine_inverse().xform(in_world_point);
 	WaterReading reading;
-	if (Math::abs(local.x) > size.x * 0.5f || Math::abs(local.z) > size.y * 0.5f) {
+	if (!ocean && (Math::abs(local.x) > size.x * 0.5f || Math::abs(local.z) > size.y * 0.5f)) {
 		return reading;
 	}
 	reading.over_water = true;
@@ -181,6 +257,8 @@ float Water3D::get_height_at(const Vector3 &in_world_point) const {
 }
 
 void Water3D::register_members() {
+	ClassRegistry::bind_method(D_METHOD("set_ocean", "ocean"), &Water3D::set_ocean);
+	ClassRegistry::bind_method(D_METHOD("is_ocean"), &Water3D::is_ocean);
 	ClassRegistry::bind_method(D_METHOD("set_size", "size"), &Water3D::set_size);
 	ClassRegistry::bind_method(D_METHOD("get_size"), &Water3D::get_size);
 	ClassRegistry::bind_method(D_METHOD("set_cell_size", "meters"), &Water3D::set_cell_size);
@@ -217,6 +295,7 @@ void Water3D::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_height_at", "world_point"), &Water3D::get_height_at);
 
 	ADD_GROUP("Surface", "");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "ocean"), "set_ocean", "is_ocean");
 	ADD_PROPERTY(PropertyInfo(Variant::VECTOR2, "size", PROPERTY_HINT_NONE, "suffix:m"), "set_size", "get_size");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cell_size", PROPERTY_HINT_RANGE, "0.1,16,0.1,or_greater,suffix:m"), "set_cell_size", "get_cell_size");
 
@@ -242,20 +321,13 @@ void Water3D::register_members() {
 }
 
 Water3D::Water3D() {
-	terms = WaterWaves::terms_for_renderer(OS::get_singleton()->get_current_rendering_method());
 	plane.instantiate();
-	Ref<Shader> shader;
-	shader.instantiate();
-	shader->set_code(WaterShader::lake_code(terms));
 	material.instantiate();
-	material->set_shader(shader);
 	material->set_shader_parameter("depth_is_signed", OS::get_singleton()->get_current_rendering_method() == "gl_compatibility" ? 1.0f : 0.0f);
-	set_mesh(plane);
 	set_material_override(material);
 	// The surface is lit by the sky, and a shadow on the sea floor would be wrong.
 	set_cast_shadows_setting(SHADOW_CASTING_SETTING_OFF);
-	rebuild_grid();
-	rebuild_waves();
+	rebuild_surface();
 	write_look();
 	set_time(0.0);
 }

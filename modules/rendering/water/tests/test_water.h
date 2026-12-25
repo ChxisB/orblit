@@ -100,6 +100,91 @@ TEST_CASE("[WaterWaves] Flat settings give a flat sea") {
 	CHECK_EQ(waves.height_at(Vector2(3, 4), 12.0), 0.0f);
 }
 
+TEST_CASE("[WaterWaves] An ocean table follows the renderer and keeps the height and steepness") {
+	CHECK_EQ(WaterWaves::ocean_terms_for_renderer("forward_plus"), 32);
+	CHECK_EQ(WaterWaves::ocean_terms_for_renderer("mobile"), 16);
+	CHECK_EQ(WaterWaves::ocean_terms_for_renderer("gl_compatibility"), 8);
+	WaterWaveSettings settings;
+	settings.height = 2.0f;
+	settings.wavelength = 60.0f;
+	settings.steepness = 0.6f;
+	for (const int count : { 8, 16, 32 }) {
+		const WaterWaves waves = WaterWaves::ocean(settings, count, 0.01f);
+		REQUIRE_EQ(waves.get_terms().size(), count);
+		float energy = 0.0f;
+		float reach = 0.0f;
+		float last_k = 0.0f;
+		for (const WaterWaves::Term &term : waves.get_terms()) {
+			CHECK_GE(term.k, last_k);
+			last_k = term.k;
+			energy += term.amplitude * term.amplitude * 0.5f;
+			reach += term.lean * term.k;
+		}
+		// The significant wave height is four standard deviations of the surface.
+		CHECK(4.0f * Math::sqrt(energy) == doctest::Approx(settings.height));
+		CHECK(reach == doctest::Approx(settings.steepness));
+	}
+}
+
+TEST_CASE("[WaterWaves] The lookup finds the drawn height on an ocean") {
+	WaterWaveSettings settings;
+	settings.height = 2.0f;
+	settings.wavelength = 60.0f;
+	settings.steepness = 0.6f;
+	const WaterWaves waves = WaterWaves::ocean(settings, WaterWaves::MAX_OCEAN_TERMS, 1.0f);
+	RandomPCG random(7);
+	float worst = 0.0f;
+	for (int i = 0; i < 1000; i++) {
+		const Vector2 rest(random.random(-500.0f, 500.0f), random.random(-500.0f, 500.0f));
+		const double time = random.random(0.0f, 600.0f);
+		const Vector3 moved = waves.displacement(rest, time);
+		const float found = waves.height_at(rest + Vector2(moved.x, moved.z), time);
+		worst = MAX(worst, Math::abs(found - moved.y));
+	}
+	CHECK_LT(worst, 0.02f * settings.height);
+}
+
+TEST_CASE("[WaterWaves] An ocean leaves out the waves its cells cannot draw") {
+	const WaterWaveSettings settings;
+	const WaterWaves coarse = WaterWaves::ocean(settings, 16, 1000.0f);
+	CHECK_EQ(coarse.height_at(Vector2(3, 4), 12.0), 0.0f);
+}
+
+TEST_CASE("[WaterShader] The sea shader compiles for every renderer") {
+	for (const int count : { 8, 16, 32 }) {
+		const String code = WaterShader::sea_code(count);
+		CHECK_FALSE(code.contains(WaterShader::TERMS_MARK));
+		check_compiles(code);
+	}
+}
+
+TEST_CASE("[Stage][Water3D] An ocean has no edge and draws the clipmap") {
+	Water3D *water = heap_new(Water3D);
+	Stage::get_singleton()->get_root()->add_child(water);
+	CHECK(Math::is_nan(water->get_height_at(Vector3(5000, 0, 5000))));
+	water->set_ocean(true);
+	CHECK_FALSE(Math::is_nan(water->get_height_at(Vector3(5000, 0, 5000))));
+	// Only the shader places the sea's vertices, so no mesh is there to pick or bake.
+	CHECK(water->get_mesh().is_null());
+	CHECK(water->get_base().is_valid());
+	water->set_ocean(false);
+	CHECK(Math::is_nan(water->get_height_at(Vector3(5000, 0, 5000))));
+	const Ref<PlaneMesh> plane = water->get_mesh();
+	CHECK(plane.is_valid());
+	heap_delete(water);
+}
+
+// A material keeps its values only when the shader it is given already has code.
+TEST_CASE("[Stage][Water3D] A new surface gives the material a new shader with code") {
+	Water3D *water = heap_new(Water3D);
+	const Ref<ShaderMaterial> material = water->get_material_override();
+	const Ref<Shader> lake = material->get_shader();
+	water->set_ocean(true);
+	CHECK(material->get_shader() != lake);
+	CHECK_FALSE(material->get_shader()->get_code().is_empty());
+	heap_delete(water);
+}
+
 TEST_CASE("[WaterShader] The lake and river shaders compile") {
 	for (const int count : { 3, 4, 8 }) {
 		check_compiles(WaterShader::lake_code(count));

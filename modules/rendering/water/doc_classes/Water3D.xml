@@ -10,7 +10,8 @@
 		Water reads the depth of the screen and the colour of the screen, so it needs a renderer that gives both. The entity casts no shadows.
 		In a game the entity moves its clock each frame and writes one shader value. With [member time_scale] at [code]0[/code] the frame work is off and the water holds still. In the editor the water stays still.
 		Set [member style] to [constant STYLE_LOW_POLY] for faceted water. The faces are the cells of the grid, so a coarse [member cell_size] gives large facets, and a short [member wavelength] on a coarse grid looks jagged by design.
-		The mesh has at most 256 cells on a side, however large [member size] is. A wide sea needs a larger [member cell_size].
+		The mesh of a lake has at most 256 cells on a side, however large [member size] is. For a sea to the horizon, set [member ocean]. Its mesh follows the camera, with cells of [member cell_size] near it, at least 1 meter, and coarser ones far away. Waves too short for the cells fade out. [method get_height_at] leaves out what the near cells cannot draw, so it matches the surface near the camera.
+		An ocean has no [member MeshInstance3D.mesh]. A click in the editor does not select it, and baked navigation and lighting leave it out. Mobile and Compatibility light it with eight lamps at most.
 		While the entity is in the stage, it is also known to [WaterSystem].
 	</description>
 	<tutorials>
@@ -20,7 +21,7 @@
 			<return type="float" />
 			<param index="0" name="world_point" type="Vector3" />
 			<description>
-				Returns the world Y of the surface at the X and Z of [param world_point], at the time the shader draws now. Returns [code]NaN[/code] outside [member size]. The entity is read as level.
+				Returns the world Y of the surface at the X and Z of [param world_point], at the time the shader draws now. Returns [code]NaN[/code] outside [member size], unless [member ocean] is on. The entity is read as level.
 			</description>
 		</method>
 		<method name="get_time" qualifiers="const">
@@ -58,6 +59,9 @@
 		</member>
 		<member name="foam_depth" type="float" setter="set_foam_depth" getter="get_foam_depth" default="0.35">
 			The depth in meters under which foam shows at the shore.
+		</member>
+		<member name="ocean" type="bool" setter="set_ocean" getter="is_ocean" default="false">
+			Draws a sea to the horizon and ignores [member size]. [member wave_height] is then the significant wave height and [member wavelength] the peak of a spectrum of 32 waves, 16 on Mobile and 8 on Compatibility.
 		</member>
 		<member name="refraction" type="float" setter="set_refraction" getter="get_refraction" default="0.05">
 			How far the picture under the water bends, as a fraction of the screen. [code]0[/code] turns bending off.
