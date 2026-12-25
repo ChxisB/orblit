@@ -276,7 +276,6 @@ const Recipe *get_recipes(int &out_count) {
 		{ { "first_person", TTRC("First person"), TTRC("Walk and look around a small level."), "GuiVisibilityVisible", ProjectTemplates::TONE_INFO }, build_first_person, add_movement_actions },
 		{ { "interface_app", TTRC("Interface app"), TTRC("Menus and forms, no game."), "CanvasLayer", ProjectTemplates::TONE_SUCCESS }, build_interface_app, nullptr },
 		{ { "block_wilds", TTRC("Block Wilds"), TTRC("Dig, craft and light an endless cube world."), "GridMap", ProjectTemplates::TONE_ACCENT, "block-wilds" }, nullptr, nullptr },
-		{ { "night_ridge", TTRC("Night ridge"), TTRC("Find six fuse cells while a Warden hunts by sight and sound."), "SpotLight3D", ProjectTemplates::TONE_WARNING, "night-ridge" }, nullptr, nullptr },
 		{ { "drone_yard", TTRC("Drone yard"), TTRC("Shoot ten rounds of drones in first or third person."), "RayCast3D", ProjectTemplates::TONE_INFO, "drone-yard" }, nullptr, nullptr },
 		{ { "drone_yard_touch", TTRC("Drone yard for touch"), TTRC("The same yard with sticks and buttons on screen."), "VirtualJoystick", ProjectTemplates::TONE_INFO, "drone-yard-touch" }, nullptr, nullptr },
 		{ { "quay_clash", TTRC("Quay clash"), TTRC("An arena shooter for up to eight players, with bots."), "NetworkSession", ProjectTemplates::TONE_INFO, "quay-clash" }, nullptr, nullptr },
