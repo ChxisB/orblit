@@ -220,6 +220,7 @@ void EditorInspector::_property_changed(const String &in_path, const Variant &in
 	changing -= bump;
 
 	_notify_if_restart_required(in_path);
+	emit_signal(CACHED_NAME("property_user_edited"), in_path);
 }
 
 void EditorInspector::_multiple_properties_changed(const Vector<String> &in_paths, const Array &in_values_arg, bool in_changing) {
@@ -238,6 +239,10 @@ void EditorInspector::_multiple_properties_changed(const Vector<String> &in_path
 	changing += bump;
 	undo_redo->commit_action();
 	changing -= bump;
+
+	for (const String &path : in_paths) {
+		emit_signal(CACHED_NAME("property_user_edited"), path);
+	}
 }
 
 void EditorInspector::_property_keyed(const String &in_path, bool in_advance) {

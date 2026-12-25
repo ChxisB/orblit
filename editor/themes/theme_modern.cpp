@@ -387,6 +387,17 @@ static void _shape_launcher_buttons(const Ref<EditorTheme> &in_theme, const Edit
 	_set_wordmark(in_theme, "LauncherArtWordmark", LAUNCHER_ART_TEXT);
 }
 
+// Record wears the error colour, so it never passes for an ordinary button. Down fills it.
+static void _shape_record_button(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const Color error = in_theme->get_color("error_color", EditorStringName(Editor));
+	const int radius = _capsule_radius();
+	const Ref<StyleBoxFlat> idle = _box(Color(0, 0, 0, 0), error, radius, 12);
+	const Ref<StyleBoxFlat> down = _box(Color(error, 0.18), error, radius, 12);
+	in_theme->set_type_variation("RecordButton", "Button");
+	_set_button_states(in_theme, "RecordButton", idle, _box(in_palette.raised, error, radius, 12), down);
+	_set_color_set(in_theme, "RecordButton", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" }, error);
+}
+
 // A bottom panel is made of raised cards, and an empty one of an icon in a ring over its words.
 static void _shape_boards(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
 	// The card radius and the island's padding add up to the island's own radius.
@@ -407,6 +418,7 @@ static void _shape_boards(const Ref<EditorTheme> &in_theme, const EditorPalette 
 	for (const StringName &label : { CACHED_NAME("BoardCardTitle"), CACHED_NAME("BoardTitle"), CACHED_NAME("BoardNote"), CACHED_NAME("BoardFigure") }) {
 		in_theme->set_stylebox(CoreStringName(normal), label, in_theme->get_stylebox(CoreStringName(normal), "LabelNoMargin"));
 	}
+	_shape_record_button(in_theme, in_palette);
 }
 
 // A label that carries its own space above and below, since a box container gaps every child the same.

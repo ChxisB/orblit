@@ -2,9 +2,11 @@
 /*  animation_player_animations.cpp                                       */
 
 #include "editor/animation/animation_player_editor_plugin.h"
+#include "editor/animation/animation_starters.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/settings/editor_settings.h"
+#include "scene/scene_string_names.h"
 #include "scene/stage/stage.h"
 #include "scene/ui/option_button.h"
 
@@ -23,6 +25,18 @@ const StringName *anims_find_writable(const AnimationPlayer *in_player, const Lo
 		}
 	}
 	return nullptr;
+}
+
+// A RESET that is there keeps its values and takes only the properties it lacks.
+void anims_add_reset(EditorUndoRedoManager *in_history, const Ref<AnimationLibrary> &in_library, const Ref<Animation> &in_reset) {
+	if (!in_library->has_animation(SCENE_NAME(RESET))) {
+		in_history->add_do_method(in_library.ptr(), "add_animation", SCENE_NAME(RESET), in_reset);
+		in_history->add_undo_method(in_library.ptr(), "remove_animation", SCENE_NAME(RESET));
+		return;
+	}
+	const Ref<Animation> held = in_library->get_animation(SCENE_NAME(RESET));
+	in_history->add_do_method(in_library.ptr(), "add_animation", SCENE_NAME(RESET), AnimationStarters::merge_reset(held, in_reset));
+	in_history->add_undo_method(in_library.ptr(), "add_animation", SCENE_NAME(RESET), held);
 }
 
 } //namespace
@@ -82,6 +96,9 @@ void AnimationPlayerEditor::_animation_selected(int in_which) {
 
 	AnimationPlayerEditor::get_singleton()->get_track_editor()->update_keying();
 	_animation_key_editor_seek(timeline_position);
+	if (current == SCENE_NAME(RESET)) {
+		_set_recording(false);
+	}
 
 	emit_signal("animation_selected", current);
 }
@@ -356,8 +373,13 @@ void AnimationPlayerEditor::_commit_new(const String &in_new_name) {
 		}
 	}
 
-	String library_name = library->get_item_metadata(library->get_selected());
+	_commit_added(library->get_item_metadata(library->get_selected()), new_anim, Ref<Animation>());
+}
+
+void AnimationPlayerEditor::_commit_added(const String &in_library, const Ref<Animation> &in_anim, const Ref<Animation> &in_reset) {
+	String library_name = in_library;
 	Ref<AnimationLibrary> al = anims_get_library(player, library_name);
+	const String new_name = in_anim->get_name();
 
 	EditorUndoRedoManager *history = EditorUndoRedoManager::get_singleton();
 	history->create_action(TTR("Add Animation"));
@@ -369,8 +391,11 @@ void AnimationPlayerEditor::_commit_new(const String &in_new_name) {
 		library_name = "";
 	}
 
-	history->add_do_method(al.ptr(), "add_animation", in_new_name, new_anim);
-	history->add_undo_method(al.ptr(), "remove_animation", in_new_name);
+	history->add_do_method(al.ptr(), "add_animation", new_name, in_anim);
+	history->add_undo_method(al.ptr(), "remove_animation", new_name);
+	if (in_reset.is_valid()) {
+		anims_add_reset(history, al, in_reset);
+	}
 	_record_player_changed(history);
 	if (!animation->has_selectable_items()) {
 		history->add_do_method(this, "_start_onion_skinning");
@@ -381,7 +406,7 @@ void AnimationPlayerEditor::_commit_new(const String &in_new_name) {
 	}
 	history->commit_action();
 
-	_select_after_edit(AnimationPlayerRules::get_path_prefix(library_name) + in_new_name);
+	_select_after_edit(AnimationPlayerRules::get_path_prefix(library_name) + new_name);
 }
 
 void AnimationPlayerEditor::_commit_duplicate(const String &in_new_name) {

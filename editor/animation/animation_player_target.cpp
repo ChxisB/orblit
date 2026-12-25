@@ -103,9 +103,9 @@ void AnimationPlayerEditor::_node_removed(Entity *in_node_arg) {
 	}
 	player = nullptr;
 	pin->set_pressed(false);
+	_set_recording(false);
 
 	set_frame_enabled(false);
-	track_editor->show_select_node_warning(true);
 	track_editor->set_animation(Ref<Animation>(), true);
 	track_editor->set_root(nullptr);
 	_update_player();
@@ -154,6 +154,9 @@ void AnimationPlayerEditor::edit(AnimationMixer *in_node_arg, AnimationPlayer *i
 		tree->disconnect(CACHED_NAME("animation_player_changed"), on_player_changed);
 	}
 
+	if (player != in_player) {
+		_set_recording(false);
+	}
 	original_node = in_node_arg;
 	player = in_player;
 	is_dummy = in_is_dummy;
@@ -178,7 +181,6 @@ void AnimationPlayerEditor::edit(AnimationMixer *in_node_arg, AnimationPlayer *i
 			_stop_onion_skinning();
 		}
 	}
-	track_editor->show_select_node_warning(player == nullptr);
 
 	library_editor->set_animation_mixer(fetch_mixer_for_library());
 	_ensure_dummy_player();
@@ -221,6 +223,7 @@ void AnimationPlayerEditor::_restore_player(const Dictionary &in_state) {
 	if (player) {
 		_unwatch_player(player);
 	}
+	_set_recording(false);
 	player = Object::cast_to<AnimationPlayer>(saved);
 	_watch_player(player);
 
@@ -395,6 +398,7 @@ void AnimationPlayerEditor::_update_player() {
 	// The flag stays set when there is no player, and the next frame notification clears it.
 	if (!player) {
 		AnimationPlayerEditor::get_singleton()->get_track_editor()->update_keying();
+		_update_board();
 		return;
 	}
 
@@ -412,6 +416,7 @@ void AnimationPlayerEditor::_update_player() {
 		_show_picked_animation();
 	}
 	_update_animation();
+	_update_board();
 }
 
 void AnimationPlayerEditor::_current_animation_changed(const StringName &in_name_arg) {

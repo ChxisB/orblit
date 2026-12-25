@@ -31,6 +31,19 @@ namespace {
 
 using namespace CanvasItemEditorRules;
 
+// Record keys what the drag changed. A control is resized rather than scaled.
+void record_drag(AnimationPlayerEditor *in_editor, CanvasItem *in_item, const KeyChannels &in_channels) {
+	if (in_channels.location) {
+		in_editor->note_change(in_item, "position");
+	}
+	if (in_channels.rotation) {
+		in_editor->note_change(in_item, "rotation");
+	}
+	if (in_channels.scale) {
+		in_editor->note_change(in_item, Object::cast_to<Control>(in_item) ? "size" : "scale");
+	}
+}
+
 [[nodiscard]] String key_name(KeyModifierMask in_modifier) {
 	return keycode_get_string((Key)in_modifier);
 }
@@ -542,10 +555,17 @@ void CanvasItemEditor::_commit_canvas_state_requested(const Array &in_selection,
 	undo_redo->add_undo_method(viewport, "queue_redraw");
 	undo_redo->commit_action();
 
+	const KeyChannels channels = key_channels_for_drag(ci_manipulator->get_drag_type());
+	AnimationPlayerEditor *animation_editor = AnimationPlayerEditor::get_singleton();
+	if (animation_editor->is_recording()) {
+		for (CanvasItem *item : modified) {
+			record_drag(animation_editor, item, channels);
+		}
+		return;
+	}
 	if (!key_auto_insert_button->is_pressed() || !key_auto_insert_button->is_visible_in_stage()) {
 		return;
 	}
-	const KeyChannels channels = key_channels_for_drag(ci_manipulator->get_drag_type());
 	if (channels.any()) {
 		_insert_animation_keys(channels.location, channels.rotation, channels.scale, true);
 	}

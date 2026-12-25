@@ -75,9 +75,11 @@ void AnimationPlayerEditor::_on_frame() {
 	finishing = false;
 	const bool warn_inactive = player && !is_dummy && !player->is_active();
 	track_editor->show_inactive_player_warning(warn_inactive);
+	_key_pending_changes();
 	if (player == nullptr) {
 		return;
 	}
+	_sync_header();
 
 	updating = true;
 	if (!player->is_playing()) {
@@ -155,6 +157,8 @@ void AnimationPlayerEditor::_apply_theme_icons() {
 		{ onion_toggle, "Onion" },
 		{ onion_skinning, "GuiTabMenuHl" },
 		{ pin, "Pin" },
+		{ new_button, "Add" },
+		{ more, "GuiTabMenuHl" },
 	};
 	for (const ButtonIcon &entry : button_icons) {
 		entry.button->set_button_icon(get_editor_theme_icon(StringName(entry.icon)));
@@ -199,6 +203,7 @@ void AnimationPlayerEditor::_notification(int in_what) {
 		case NOTIFICATION_VISIBILITY_CHANGED: {
 			_find_player();
 			_ensure_dummy_player();
+			_update_board();
 		} break;
 
 		case NOTIFICATION_TRANSLATION_CHANGED:
@@ -218,6 +223,8 @@ void AnimationPlayerEditor::_notification(int in_what) {
 			_update_playback_tooltips();
 			_apply_panel_style();
 			EditorNode::get_singleton()->connect("scene_changed", member_callable(this, &AnimationPlayerEditor::_find_player));
+			EditorNode::get_singleton()->get_editor_selection()->connect("selection_changed", member_callable(this, &AnimationPlayerEditor::_update_board));
+			_update_board();
 		} break;
 	}
 }
@@ -255,6 +262,9 @@ void AnimationPlayerEditor::shortcut_input(const Ref<InputEvent> &in_ev) {
 	} else if (ED_IS_SHORTCUT("animation_editor/go_to_previous_keyframe", in_ev)) {
 		go_to_nearest_keyframe(true);
 		accept_event();
+	} else if (!tool_anim->is_disabled() && tool_anim->get_popup()->activate_item_by_event(in_ev, false)) {
+		// The tool menu sits under More, where its own shortcuts do not reach.
+		accept_event();
 	}
 }
 
@@ -266,6 +276,7 @@ void AnimationPlayerEditorPlugin::_notification(int in_what) {
 	AnimationTrackEditor *track_editor = anim_editor->get_track_editor();
 	Entity3DEditor::get_singleton()->connect(CACHED_NAME("transform_3d_key_request"), member_callable(this, &AnimationPlayerEditorPlugin::_transform_3d_key_request));
 	InspectorDock::get_inspector_singleton()->connect(CACHED_NAME("property_keyed"), member_callable(this, &AnimationPlayerEditorPlugin::_property_keyed));
+	InspectorDock::get_inspector_singleton()->connect(CACHED_NAME("property_user_edited"), member_callable(anim_editor, &AnimationPlayerEditor::note_inspector_edit));
 	track_editor->connect(CACHED_NAME("keying_changed"), member_callable(this, &AnimationPlayerEditorPlugin::_update_keying));
 	InspectorDock::get_inspector_singleton()->connect(CACHED_NAME("edited_object_changed"), member_callable(track_editor, &AnimationTrackEditor::update_keying));
 	set_force_draw_over_forwarding_enabled();
