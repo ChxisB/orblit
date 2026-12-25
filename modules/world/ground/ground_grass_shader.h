@@ -27,6 +27,8 @@ uniform vec3 tip_color : source_color;
 uniform uint slot_mask = 4294967295u;
 uniform float max_slope = 40.0;
 uniform vec2 wind = vec2(0.28, 0.1);
+// How far the gusts have moved, in noise cells.
+uniform vec2 drift = vec2(0.0);
 uniform vec4 pushers[8];
 uniform int pusher_count = 0;
 
@@ -39,41 +41,66 @@ vec4 hash4(vec2 at) {
 	return fract((p.xxyz + p.yzzw) * p.zywx);
 }
 
+// The noise repeats every 64 cells, so the drift can wrap without a jump.
+float corner_value(vec2 cell) {
+	return hash4(mod(cell, 64.0)).x;
+}
+
 float smooth_noise(vec2 at) {
 	vec2 cell = floor(at);
 	vec2 blend = smoothstep(vec2(0.0), vec2(1.0), at - cell);
-	return mix(mix(hash4(cell).x, hash4(cell + vec2(1.0, 0.0)).x, blend.x),
-			mix(hash4(cell + vec2(0.0, 1.0)).x, hash4(cell + vec2(1.0)).x, blend.x), blend.y);
+	return mix(mix(corner_value(cell), corner_value(cell + vec2(1.0, 0.0)), blend.x),
+			mix(corner_value(cell + vec2(0.0, 1.0)), corner_value(cell + vec2(1.0)), blend.x), blend.y);
 }
 
 // The height of the triangle the ground draws under a point, and its slope.
-// The ground ring that covers the point sets the cell size.
+// The finest ground ring that covers the point sets the cell size. The rings
+// stretch some cells along their edges, so the triangle is found from the
+// placed corners. A corner only ever moves one cell forward, so the four
+// cells at and before the point hold it.
 float drawn_height(vec2 at, vec2 camera, out vec2 slope, out bool present) {
 	float cell = vertex_spacing;
-	for (int level = 0; level < 7; level++) {
-		vec2 center = floor(camera / (2.0 * cell)) * 2.0 * cell;
-		if (all(lessThanEqual(abs(at - center), vec2(float(ring_cells / 2) * cell)))) {
+	int level = 0;
+	for (; level < 7; level++) {
+		vec2 middle = floor(camera / (2.0 * cell)) * 2.0 * cell;
+		if (all(lessThanEqual(abs(at - middle), vec2(float(ring_cells / 2) * cell)))) {
 			break;
 		}
 		cell *= 2.0;
 	}
-	vec2 corner = floor(at / cell) * cell;
-	vec2 part = (at - corner) / cell;
-	// A ground cell splits from (1, 0) to (0, 1).
-	bool upper = part.x + part.y > 1.0;
-	bool has_x;
-	bool has_z;
-	bool has_third;
-	float at_x = height_at(corner + vec2(cell, 0.0), has_x);
-	float at_z = height_at(corner + vec2(0.0, cell), has_z);
-	float third = height_at(upper ? corner + vec2(cell) : corner, has_third);
-	present = has_x && has_z && has_third;
-	if (upper) {
-		slope = vec2(third - at_z, third - at_x) / cell;
-		return third + (at_z - third) * (1.0 - part.x) + (at_x - third) * (1.0 - part.y);
+	ivec2 under = ivec2(floor((at - floor(camera / (2.0 * cell)) * 2.0 * cell) / cell));
+	slope = vec2(0.0);
+	present = false;
+	for (int i = 0; i < 8; i++) {
+		// A ground cell splits from (1, 0) to (0, 1).
+		ivec2 first = under - ivec2((i >> 1) & 1, i >> 2);
+		ivec2 a = first + ivec2(i & 1);
+		ivec2 b = first + ivec2(1, 0);
+		ivec2 c = first + ivec2(0, 1);
+		vec2 from = place(a, level, camera);
+		vec2 to_b = place(b, level, camera) - from;
+		vec2 to_c = place(c, level, camera) - from;
+		float area = to_b.x * to_c.y - to_b.y * to_c.x;
+		if (abs(area) < 0.0001 * cell * cell) {
+			continue;
+		}
+		vec2 to_at = at - from;
+		float u = (to_at.x * to_c.y - to_at.y * to_c.x) / area;
+		float v = (to_b.x * to_at.y - to_b.y * to_at.x) / area;
+		if (min(u, v) < -0.001 || u + v > 1.001) {
+			continue;
+		}
+		bool has_a;
+		bool has_b;
+		bool has_c;
+		float low = surface_height(a, level, camera, has_a);
+		float rise_b = surface_height(b, level, camera, has_b) - low;
+		float rise_c = surface_height(c, level, camera, has_c) - low;
+		present = has_a && has_b && has_c;
+		slope = vec2(rise_b * to_c.y - rise_c * to_b.y, rise_c * to_b.x - rise_b * to_c.x) / area;
+		return low + u * rise_b + v * rise_c;
 	}
-	slope = vec2(at_x - third, at_z - third) / cell;
-	return third + dot(slope, part) * cell;
+	return 0.0;
 }
 
 // Whether the paint under a point grows grass, and its color. `roll` picks a
@@ -117,6 +144,25 @@ bool out_of_view(vec4 clip, vec2 margin) {
 	return clip.w < -margin.x || abs(clip.x) > clip.w + margin.x || abs(clip.y) > clip.w + margin.y;
 }
 
+// How far the wind bends a blade. Gusts roll across the field downwind, with a
+// small flutter on top.
+vec2 wind_bend(vec2 foot, float phase) {
+	float gust = smooth_noise(foot * 0.15 - drift);
+	return wind * (0.3 + 1.6 * gust * gust + 0.15 * sin(TIME * 6.0 + phase * TAU));
+}
+
+// Blades part around each pusher and flatten under it.
+void push(vec2 foot, float ground, inout vec2 bend, inout float height) {
+	for (int i = 0; i < pusher_count; i++) {
+		vec2 away = foot - pushers[i].xz;
+		float close = 1.0 - length(away) / max(pushers[i].w, 0.0001);
+		if (close > 0.0 && abs(pushers[i].y - ground) < pushers[i].w + 2.0) {
+			bend += away / max(length(away), 0.0001) * close * 1.5;
+			height *= 1.0 - 0.6 * close;
+		}
+	}
+}
+
 void vertex() {
 	int ring = int(INSTANCE_CUSTOM.z + 0.5);
 	float side = grass_spacing * float(1 << ring);
@@ -136,7 +182,7 @@ void vertex() {
 		ground = drawn_height(root, camera.xz, slope, present);
 		up = normalize(vec3(-slope.x, 1.0, -slope.y));
 		vec4 clip = PROJECTION_MATRIX * (VIEW_MATRIX * (MODEL_MATRIX * vec4(root.x, ground, root.y, 1.0)));
-		vec2 margin = (blade_height * 2.0 + side) * abs(vec2(PROJECTION_MATRIX[0][0], PROJECTION_MATRIX[1][1]));
+		vec2 margin = (blade_height * 2.0 + blade_width * 2.0 + side) * abs(vec2(PROJECTION_MATRIX[0][0], PROJECTION_MATRIX[1][1]));
 		if (!present || up.y < cos(radians(max_slope)) || out_of_view(clip, margin) || !grows(root, up.y, roll.z, tint)) {
 			fade = 0.0;
 		}
@@ -149,19 +195,10 @@ void vertex() {
 	vec2 foot = root + (own.yz - 0.5) * side * 0.7;
 	float height = blade_height * (0.6 + 0.8 * own.w) * fade;
 
-	// Gusts roll across the field downwind, with a small flutter on top.
-	float strength = length(wind);
-	vec2 drift = wind / max(strength, 0.0001) * TIME * (2.0 + 6.0 * strength);
-	float gust = smooth_noise((foot - drift) * 0.15);
-	vec2 bend = facing * (0.1 + 0.3 * own.y) + wind * (0.3 + 1.6 * gust * gust + 0.15 * sin(TIME * 6.0 + own.x * TAU));
-	for (int i = 0; i < pusher_count; i++) {
-		vec2 away = foot - pushers[i].xz;
-		float close = 1.0 - length(away) / max(pushers[i].w, 0.0001);
-		if (close > 0.0 && abs(pushers[i].y - ground) < pushers[i].w + 2.0) {
-			bend += away / max(length(away), 0.0001) * close * 1.5;
-			height *= 1.0 - 0.6 * close;
-		}
-	}
+	vec2 bend = facing * (0.1 + 0.3 * own.y) + wind_bend(foot, own.x);
+	push(foot, ground, bend, height);
+	// A blade lies down no further than this, so a strong wind cannot stretch it.
+	bend /= max(1.0, length(bend) / 1.4);
 	float bent = min(dot(bend, bend), 1.0);
 	vec2 flat_at = foot + bend * height * along * along + vec2(-facing.y, facing.x) * across * blade_width * (0.5 + 0.4 * float(ring));
 	float rise = ground + dot(slope, foot - root) + height * along * (1.0 - 0.4 * bent * along);

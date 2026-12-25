@@ -5,10 +5,13 @@
 
 #include "../ground_grass.h"
 #include "../ground_grass_surface.h"
+#include "../ground_palette.h"
 #include "../ground_spatial.h"
 
 #include "core/containers/hash_set.h"
 #include "scene/resources/multimesh.h"
+#include "scene/stage/stage.h"
+#include "scene/stage/window.h"
 #include "tests/test_macros.h"
 
 namespace TestGroundGrass {
@@ -81,7 +84,7 @@ TEST_CASE("[Ground][GroundGrass] Slots make a mask and a bad value is refused") 
 	CHECK(grass->get_max_slope() == 40.0f);
 }
 
-TEST_CASE("[SceneTree][Ground3D] The grass node comes and goes with the grass") {
+TEST_CASE("[Stage][Ground][Ground3D] The grass node comes and goes with the grass") {
 	Ground3D *ground = heap_new(Ground3D);
 	CHECK(find_surface(ground) == nullptr);
 
@@ -98,6 +101,89 @@ TEST_CASE("[SceneTree][Ground3D] The grass node comes and goes with the grass") 
 
 	ground->set_grass(Ref<GroundGrass>());
 	CHECK(find_surface(ground) == nullptr);
+	heap_delete(ground);
+}
+
+TEST_CASE("[Stage][Ground][Ground3D] A change of look keeps the tufts") {
+	Ground3D *ground = heap_new(Ground3D);
+	Ref<GroundGrass> grass;
+	grass.instantiate();
+	ground->set_grass(grass);
+	const GroundGrassSurface *surface = find_surface(ground);
+	REQUIRE(surface != nullptr);
+	const Ref<MultiMesh> tufts = surface->get_multimesh();
+
+	grass->set_wind(Vector2(1.0f, 0.0f));
+	grass->set_tip_color(Color(1, 0, 0));
+	CHECK(surface->get_multimesh() == tufts);
+	CHECK(Vector2(surface->get_material()->get_shader_parameter("wind")) == Vector2(1.0f, 0.0f));
+
+	grass->set_range(40.0f);
+	CHECK(surface->get_multimesh() != tufts);
+	heap_delete(ground);
+}
+
+TEST_CASE("[Stage][Ground][Ground3D] A child can set the grass while the ground starts") {
+	Ground3D *ground = heap_new(Ground3D);
+	Entity *child = heap_new(Entity);
+	ground->add_child(child);
+	Ref<GroundGrass> grass;
+	grass.instantiate();
+	child->connect(SCENE_NAME(started), member_callable(ground, &Ground3D::set_grass).bind(grass));
+	Stage::get_singleton()->get_root()->add_child(ground);
+	CHECK(find_surface(ground) != nullptr);
+	heap_delete(ground);
+}
+
+TEST_CASE("[Stage][Ground][Ground3D] A child can turn the grass off while the ground starts") {
+	Ground3D *ground = heap_new(Ground3D);
+	Entity *child = heap_new(Entity);
+	ground->add_child(child);
+	Ref<GroundGrass> grass;
+	grass.instantiate();
+	ground->set_grass(grass);
+	child->connect(SCENE_NAME(started), member_callable(ground, &Ground3D::set_grass).bind(Ref<GroundGrass>()));
+	Stage::get_singleton()->get_root()->add_child(ground);
+	Stage::get_singleton()->process(0.1);
+	CHECK(find_surface(ground) == nullptr);
+	heap_delete(ground);
+}
+
+TEST_CASE("[Stage][Ground][Ground3D] Gusts move on from where they are when the wind turns") {
+	Ground3D *ground = heap_new(Ground3D);
+	Ref<GroundGrass> grass;
+	grass.instantiate();
+	grass->set_wind(Vector2(1.0f, 0.0f));
+	ground->set_grass(grass);
+	Stage::get_singleton()->get_root()->add_child(ground);
+	const GroundGrassSurface *surface = find_surface(ground);
+	REQUIRE(surface != nullptr);
+
+	Stage::get_singleton()->process(0.5);
+	const Vector2 before = surface->get_material()->get_shader_parameter("drift");
+	CHECK(before.x > 0.0f);
+	grass->set_wind(Vector2(0.0f, 1.0f));
+	Stage::get_singleton()->process(0.5);
+	const Vector2 after = surface->get_material()->get_shader_parameter("drift");
+	CHECK(after.x == doctest::Approx(before.x));
+	CHECK(after.y > 0.0f);
+	heap_delete(ground);
+}
+
+TEST_CASE("[Stage][Ground][Ground3D] Grass follows the slots of a palette with no textures") {
+	Ground3D *ground = heap_new(Ground3D);
+	Ref<GroundGrass> grass;
+	grass.instantiate();
+	ground->set_grass(grass);
+	Ref<GroundPalette> palette;
+	palette.instantiate();
+	TypedArray<GroundSlot> slots;
+	slots.resize(2);
+	palette->set_slots(slots);
+	ground->set_palette(palette);
+	const GroundGrassSurface *surface = find_surface(ground);
+	REQUIRE(surface != nullptr);
+	CHECK(int(surface->get_material()->get_shader_parameter("slot_count")) == 2);
 	heap_delete(ground);
 }
 

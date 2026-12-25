@@ -275,7 +275,7 @@ void Ground3D::_sync_lookups(const Ref<ShaderMaterial> &in_material) const {
 
 // The paint rules the ground and its grass both follow.
 void Ground3D::_sync_rules(const Ref<ShaderMaterial> &in_material) const {
-	in_material->set_shader_parameter("slot_count", albedo_array.is_valid() ? palette->get_slot_count() : 0);
+	in_material->set_shader_parameter("slot_count", palette.is_null() ? 0 : palette->get_slot_count());
 	if (palette.is_null()) {
 		return;
 	}
@@ -288,6 +288,11 @@ void Ground3D::_sync_palette() {
 	material->set_shader_parameter("albedo_array", albedo_array);
 	material->set_shader_parameter("normal_array", normal_array);
 	_sync_rules(material);
+	// The ground shows no slot until one has a texture. The grass still counts
+	// them, since the paint says where it grows.
+	if (albedo_array.is_null()) {
+		material->set_shader_parameter("slot_count", 0);
+	}
 	if (palette.is_null()) {
 		return;
 	}
@@ -298,20 +303,41 @@ void Ground3D::_sync_palette() {
 // The grass node is made and freed with the grass, and shows it again on each change.
 void Ground3D::_draw_grass() {
 	if (grass.is_null()) {
-		if (meadow != nullptr) {
-			remove_child(meadow);
-			heap_delete(meadow);
-			meadow = nullptr;
-		}
+		_drop_grass();
 		return;
 	}
 	if (meadow == nullptr) {
 		meadow = heap_new(GroundGrassSurface);
+	}
+	_attach_grass();
+	meadow->show_grass(**grass);
+	_sync_grass();
+}
+
+// The ground refuses a child while it starts its own, so start attaches the
+// grass then.
+void Ground3D::_attach_grass() {
+	if (meadow != nullptr && meadow->get_parent() == nullptr && (!is_inside_stage() || is_ready())) {
 		// Internal, so it stays out of the scene tree dock and out of the saved scene.
 		add_child(meadow, false, INTERNAL_MODE_BACK);
 	}
-	meadow->show_grass(**grass);
-	_sync_grass();
+}
+
+void Ground3D::_drop_grass() {
+	if (meadow == nullptr) {
+		return;
+	}
+	if (meadow->get_parent() == nullptr) {
+		heap_delete(meadow);
+	} else if (is_inside_stage() && !is_ready()) {
+		// It cannot be removed during start either, so it goes after the frame.
+		meadow->hide();
+		meadow->queue_destroy();
+	} else {
+		remove_child(meadow);
+		heap_delete(meadow);
+	}
+	meadow = nullptr;
 }
 
 void Ground3D::_sync_grass() {
@@ -398,6 +424,7 @@ void Ground3D::_notification(int in_what) {
 			}
 			_build_surface();
 			_sync_material();
+			_attach_grass();
 		} break;
 		case NOTIFICATION_ENTER_WORLD: {
 			collision.set_transform(get_global_transform());

@@ -104,6 +104,8 @@ class Ground3D : public Entity3D {
 	void _sync_lookups(const Ref<ShaderMaterial> &in_material) const;
 	void _sync_rules(const Ref<ShaderMaterial> &in_material) const;
 	void _draw_grass();
+	void _attach_grass();
+	void _drop_grass();
 	void _sync_grass();
 	void _sync_palette();
 	void _rebuild_palette();
