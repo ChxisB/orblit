@@ -153,9 +153,9 @@ void TileSetAtlasSourceEditor::AtlasTileProxyObject::edit(Ref<TileSetAtlasSource
 
 	const Callable refresh_list = member_callable((Object *)this, &Object::notify_property_list_changed);
 	for (const TileSelection &old_tile : edited) {
-		TileData *data = _find_tile_data(old_tile);
-		if (data && data->is_connected(CoreStringName(property_list_changed), refresh_list)) {
-			data->disconnect(CoreStringName(property_list_changed), refresh_list);
+		TileData *tile_data = _find_tile_data(old_tile);
+		if (tile_data && tile_data->is_connected(CoreStringName(property_list_changed), refresh_list)) {
+			tile_data->disconnect(CoreStringName(property_list_changed), refresh_list);
 		}
 	}
 
@@ -163,9 +163,9 @@ void TileSetAtlasSourceEditor::AtlasTileProxyObject::edit(Ref<TileSetAtlasSource
 	edited = RBSet<TileSelection>(in_tiles);
 
 	for (const TileSelection &new_tile : in_tiles) {
-		TileData *data = _find_tile_data(new_tile);
-		if (data && !data->is_connected(CoreStringName(property_list_changed), refresh_list)) {
-			data->connect(CoreStringName(property_list_changed), refresh_list);
+		TileData *tile_data = _find_tile_data(new_tile);
+		if (tile_data && !tile_data->is_connected(CoreStringName(property_list_changed), refresh_list)) {
+			tile_data->connect(CoreStringName(property_list_changed), refresh_list);
 		}
 	}
 
@@ -311,10 +311,10 @@ TileSetAtlasSourceEditor::AtlasTileProxyObject::Verdict TileSetAtlasSourceEditor
 bool TileSetAtlasSourceEditor::AtlasTileProxyObject::_set_tile_data(const StringName &in_name, const Variant &in_value) {
 	bool any_accepted = false;
 	for (const TileSelection &tile : edited) {
-		TileData *data = source->get_tile_data(tile.tile, tile.alternative);
-		RETURN_VALUE_IF_NULL(data, false);
+		TileData *tile_data = source->get_tile_data(tile.tile, tile.alternative);
+		RETURN_VALUE_IF_NULL(tile_data, false);
 		bool accepted = false;
-		data->set(in_name, in_value, &accepted);
+		tile_data->set(in_name, in_value, &accepted);
 		any_accepted |= accepted;
 	}
 	if (any_accepted) {
@@ -386,10 +386,10 @@ TileSetAtlasSourceEditor::AtlasTileProxyObject::Verdict TileSetAtlasSourceEditor
 bool TileSetAtlasSourceEditor::AtlasTileProxyObject::_get_tile_data(const StringName &in_name, Variant &out_ret) const {
 	// The first tile that has the property wins, the same as when several entities are edited together.
 	for (const TileSelection &tile : edited) {
-		TileData *data = source->get_tile_data(tile.tile, tile.alternative);
-		RETURN_VALUE_IF_NULL(data, false);
+		TileData *tile_data = source->get_tile_data(tile.tile, tile.alternative);
+		RETURN_VALUE_IF_NULL(tile_data, false);
 		bool found = false;
-		out_ret = data->get(in_name, &found);
+		out_ret = tile_data->get(in_name, &found);
 		if (found) {
 			return true;
 		}
@@ -453,12 +453,12 @@ void TileSetAtlasSourceEditor::AtlasTileProxyObject::_list_animation(List<Proper
 void TileSetAtlasSourceEditor::AtlasTileProxyObject::_list_tile_data(List<PropertyInfo> *out_list) const {
 	TileAtlasRules::CommonPropertyTally tally;
 	for (const TileSelection &tile : edited) {
-		TileData *data = source->get_tile_data(tile.tile, tile.alternative);
-		RETURN_IF_NULL(data);
+		TileData *tile_data = source->get_tile_data(tile.tile, tile.alternative);
+		RETURN_IF_NULL(tile_data);
 
 		List<PropertyInfo> own_properties;
-		data->get_property_list(&own_properties);
-		tally.add_tile(own_properties, data->is_allowing_transform());
+		tile_data->get_property_list(&own_properties);
+		tally.add_tile(own_properties, tile_data->is_allowing_transform());
 	}
 	for (const PropertyInfo &shared : tally.shared_by(edited.size())) {
 		out_list->push_back(shared);
