@@ -54,6 +54,12 @@
 		<member name="color_steps" type="int" setter="set_color_steps" getter="get_color_steps" default="4">
 			How many bands the depth color has when [member style] is [constant STYLE_LOW_POLY]. It cannot go below [code]2[/code]. The smooth style ignores it.
 		</member>
+		<member name="crest_foam" type="float" setter="set_crest_foam" getter="get_crest_foam" default="0.5">
+			How much the steepest crests break into white foam, from [code]0[/code] to [code]1[/code]. Only waves whose [member wave_height] is over a twentieth of [member wavelength] break, so calm water stays clear.
+		</member>
+		<member name="crest_light" type="float" setter="set_crest_light" getter="get_crest_light" default="1.0">
+			How strongly light shows through the thin tops of waves. It is seen most when the sun is low and beyond the water.
+		</member>
 		<member name="deep_color" type="Color" setter="set_deep_color" getter="get_deep_color" default="Color(0.02, 0.12, 0.25, 1)">
 			The colour of deep water.
 		</member>

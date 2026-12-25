@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "core/math/math_funcs.h"
 #include "core/string/ustring.h"
 #include "scene/resources/spatial/clipmap_mesh.h"
 
@@ -54,6 +55,34 @@ vec3 above_horizon(vec3 normal, vec3 to_eye, vec3 up) {
 	vec3 ray = reflect(-to_eye, normal);
 	ray -= up * min(dot(ray, up), 0.0);
 	return normalize(to_eye + normalize(ray));
+}
+
+// Thin crests. `fold` is how far the waves squeeze the surface, and `fold_scale` is one over
+// the spread of it, so the limits below hold for a pond and for a storm.
+uniform float crest_light = 0.0;
+uniform float fold_scale = 0.0;
+uniform float foam_from = 2.0;
+uniform float foam_gain = 0.0;
+
+// Broken water where the waves squeeze hardest, in ragged patches. Patches finer than the
+// pixel would shimmer, so they smooth out with distance.
+float crest_foam(float fold, vec2 at, float footprint) {
+	float over = fold * fold_scale - foam_from;
+	// Most of the sea has no foam, so it skips the noise.
+	if (over <= 0.0 || foam_gain <= 0.0) {
+		return 0.0;
+	}
+	float ragged = sin(at.x * 1.7 + sin(at.y * 1.3 + time)) * sin(at.y * 2.3 + sin(at.x * 1.9 - time * 0.7));
+	ragged *= 1.0 - smoothstep(0.7, 2.0, footprint);
+	ragged += 0.5 * sin(at.x * 5.1 + at.y * 3.7) * sin(at.y * 6.3 - at.x * 2.9) * (1.0 - smoothstep(0.2, 0.6, footprint));
+	return clamp(over * 1.5 * (1.0 + ragged), 0.0, 1.0) * foam_gain;
+}
+
+// Light through the thin top of a wave, and through foam, which stays white against a low sun.
+// The engine multiplies it by the albedo, so divide that out of the water's share.
+vec3 crest_glow(float fold, vec3 albedo, float foam) {
+	vec3 water = shallow_color * (crest_light * clamp((fold * fold_scale - 0.5) * 0.35, 0.0, 1.0)) / max(albedo, vec3(0.04));
+	return mix(water, vec3(0.6), foam);
 }
 
 // The engine's own screen reflections skip see-through surfaces, so water searches the screen
@@ -160,6 +189,8 @@ render_mode specular_schlick_ggx;
 
 uniform vec4 wave_dir[%TERMS%];
 uniform vec3 wave_amp[%TERMS%];
+varying vec2 rest_point;
+varying float vertex_fold;
 )GLSL";
 
 constexpr const char *LAKE_BODY = R"GLSL(
@@ -175,6 +206,8 @@ void vertex() {
 		slope.xz -= wave_dir[i].xy * wave_dir[i].z * wave_amp[i].x * c;
 		slope.y -= wave_dir[i].z * wave_amp[i].y * s;
 	}
+	rest_point = VERTEX.xz;
+	vertex_fold = 1.0 - slope.y;
 	VERTEX += offset;
 	NORMAL = normalize(slope);
 }
@@ -187,8 +220,10 @@ void fragment() {
 	vec3 albedo;
 	vec3 emitted;
 	float rough;
-	shade(SCREEN_UV, depth, NORMAL, 0.0, albedo, emitted, rough);
+	float foam = crest_foam(vertex_fold, rest_point, length(fwidth(rest_point)));
+	shade(SCREEN_UV, depth, NORMAL, foam, albedo, emitted, rough);
 	ALBEDO = albedo;
+	BACKLIGHT = crest_glow(vertex_fold, albedo, foam);
 	EMISSION = emitted;
 	ROUGHNESS = rough;
 	NORMAL = above_horizon(normalize(NORMAL), VIEW, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
@@ -211,6 +246,7 @@ uniform int ring_cells = 64;
 // Light each pixel with every wave it can show. Off, the normal comes from the vertices.
 uniform bool pixel_waves = true;
 varying vec2 rest_point;
+varying float vertex_fold;
 )GLSL";
 
 constexpr const char *SEA_BODY = R"GLSL(
@@ -255,7 +291,9 @@ void vertex() {
 		offset += sea_offset(clipmap_place(index + seam, level, camera, vertex_spacing, ring_cells), camera, slope);
 		offset *= 0.5;
 		slope.y += 1.0;
+		slope *= 0.5;
 	}
+	vertex_fold = 1.0 - slope.y;
 	VERTEX = vec3(rest_point.x, 0.0, rest_point.y) + offset;
 	NORMAL = normalize(slope);
 }
@@ -266,10 +304,11 @@ void fragment() {
 	// The slope variance of the waves too short for this pixel, and of all of them.
 	float unseen = 0.0;
 	float total = 0.0;
+	float fold = vertex_fold;
+	float footprint = length(fwidth(rest_point));
 	if (poly_steps > 0.0) {
 		normal = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
 	} else {
-		float footprint = length(fwidth(rest_point));
 		vec3 slope = vec3(0.0, 1.0, 0.0);
 		for (int i = 0; i < %TERMS%; i++) {
 			float weight = drawn_weight(wave_dir[i].z, footprint);
@@ -282,6 +321,7 @@ void fragment() {
 				slope.y -= wave_dir[i].z * wave_amp[i].y * sin(phase) * weight;
 			}
 		}
+		fold = pixel_waves ? 1.0 - slope.y : fold;
 		// Vertex normals keep waves a far pixel cannot show, so they flatten out instead.
 		normal = pixel_waves ? normalize((VIEW_MATRIX * vec4(MODEL_NORMAL_MATRIX * slope, 0.0)).xyz) : normalize(mix(normal, up, unseen / max(total, 1e-6)));
 	}
@@ -289,8 +329,10 @@ void fragment() {
 	vec3 albedo;
 	vec3 emitted;
 	float rough;
-	shade(SCREEN_UV, depth, normal, 0.0, albedo, emitted, rough);
+	float foam = crest_foam(fold, rest_point, footprint);
+	shade(SCREEN_UV, depth, normal, foam, albedo, emitted, rough);
 	ALBEDO = albedo;
+	BACKLIGHT = crest_glow(fold, albedo, foam);
 	EMISSION = emitted;
 	// Unseen slopes blur the highlight instead of glittering.
 	ROUGHNESS = pow(clamp(pow(rough, 4.0) + 2.0 * unseen, 0.0, 1.0), 0.25);
@@ -339,6 +381,33 @@ void fragment() {
 	RADIANCE = rough < 0.3 ? reflect_scene(VERTEX, reflect(-VIEW, NORMAL), PROJECTION_MATRIX, INV_PROJECTION_MATRIX) : vec4(0.0);
 }
 )GLSL";
+
+// What the waves and the author give the crests.
+struct CrestInputs {
+	float fold_spread = 0.0f;
+	// Wave height over wavelength. Only steep water glows and breaks.
+	float height_ratio = 0.0f;
+	float light = 1.0f;
+	float foam = 0.5f;
+};
+
+// The uniforms of the crests.
+struct Crest {
+	float fold_scale = 0.0f;
+	float light = 0.0f;
+	float foam_from = 0.0f;
+	float foam_gain = 0.0f;
+};
+
+inline Crest crest_for(const CrestInputs &in) {
+	Crest crest;
+	crest.fold_scale = in.fold_spread > 0.0f ? 1.0f / in.fold_spread : 0.0f;
+	crest.light = in.light * Math::smoothstep(0.01f, 0.05f, in.height_ratio);
+	// More foam starts it lower on the crest, from two and a half spreads down to a half.
+	crest.foam_from = Math::lerp(2.5f, 0.5f, in.foam);
+	crest.foam_gain = Math::smoothstep(0.045f, 0.08f, in.height_ratio) * MIN(1.0f, 2.0f * in.foam);
+	return crest;
+}
 
 // A step is a depth read a pixel, so phones take half and the compatibility renderer none.
 // More steps than these cost time without changing the picture.

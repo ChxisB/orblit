@@ -114,6 +114,15 @@ WaterWaves WaterWaves::ocean(const WaterWaveSettings &in_settings, int in_count,
 	return WaterWaves(make_ocean_terms(in_settings, in_count, in_cell));
 }
 
+float WaterWaves::fold_spread() const {
+	float sum = 0.0f;
+	for (const Term &term : terms) {
+		const float squeeze = term.k * term.lean;
+		sum += squeeze * squeeze;
+	}
+	return Math::sqrt(0.5f * sum);
+}
+
 WaterWaves::Clock WaterWaves::clock_at(double in_time) const {
 	Clock clock;
 	for (int i = 0; i < terms.size(); i++) {

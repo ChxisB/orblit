@@ -40,6 +40,8 @@ private:
 	float refraction = 0.05f;
 	float foam_depth = 0.35f;
 	bool reflections = true;
+	float crest_light = 1.0f;
+	float crest_foam = 0.5f;
 	Style style = STYLE_SMOOTH;
 	int color_steps = 4;
 
@@ -54,6 +56,7 @@ private:
 	void rebuild_grid();
 	void rebuild_waves();
 	void write_waves();
+	void write_crests();
 	void write_look();
 	void update_frame_processing();
 
@@ -98,6 +101,12 @@ public:
 	// renderer draws none.
 	void set_reflections(bool in_reflections);
 	bool has_reflections() const { return reflections; }
+	// How strongly light shows through thin crests. It needs waves to be steep.
+	void set_crest_light(float in_strength);
+	float get_crest_light() const { return crest_light; }
+	// How much the steepest crests break into foam, from 0 to 1.
+	void set_crest_foam(float in_amount);
+	float get_crest_foam() const { return crest_foam; }
 
 	// Low poly draws every face of the grid flat, bands the depth color and gives the foam a hard
 	// edge. A larger `cell_size` gives larger faces. The height lookup is the same in both styles.

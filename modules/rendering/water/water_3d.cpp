@@ -94,6 +94,15 @@ void Water3D::write_waves() {
 	}
 	material->set_shader_parameter("wave_dir", direction);
 	material->set_shader_parameter("wave_amp", shape);
+	write_crests();
+}
+
+void Water3D::write_crests() {
+	const WaterShader::Crest crest = WaterShader::crest_for({ waves.fold_spread(), wave_settings.height / wave_settings.wavelength, crest_light, crest_foam });
+	material->set_shader_parameter("fold_scale", crest.fold_scale);
+	material->set_shader_parameter("crest_light", crest.light);
+	material->set_shader_parameter("foam_from", crest.foam_from);
+	material->set_shader_parameter("foam_gain", crest.foam_gain);
 }
 
 void Water3D::write_look() {
@@ -225,6 +234,16 @@ void Water3D::set_reflections(bool in_reflections) {
 	write_look();
 }
 
+void Water3D::set_crest_light(float in_strength) {
+	crest_light = MAX(in_strength, 0.0f);
+	write_crests();
+}
+
+void Water3D::set_crest_foam(float in_amount) {
+	crest_foam = CLAMP(in_amount, 0.0f, 1.0f);
+	write_crests();
+}
+
 void Water3D::set_style(Style in_style) {
 	RETURN_IF_BAD_INDEX(int(in_style), int(STYLE_LOW_POLY) + 1);
 	style = in_style;
@@ -292,6 +311,10 @@ void Water3D::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_foam_depth"), &Water3D::get_foam_depth);
 	ClassRegistry::bind_method(D_METHOD("set_reflections", "enabled"), &Water3D::set_reflections);
 	ClassRegistry::bind_method(D_METHOD("has_reflections"), &Water3D::has_reflections);
+	ClassRegistry::bind_method(D_METHOD("set_crest_light", "strength"), &Water3D::set_crest_light);
+	ClassRegistry::bind_method(D_METHOD("get_crest_light"), &Water3D::get_crest_light);
+	ClassRegistry::bind_method(D_METHOD("set_crest_foam", "amount"), &Water3D::set_crest_foam);
+	ClassRegistry::bind_method(D_METHOD("get_crest_foam"), &Water3D::get_crest_foam);
 	ClassRegistry::bind_method(D_METHOD("set_style", "style"), &Water3D::set_style);
 	ClassRegistry::bind_method(D_METHOD("get_style"), &Water3D::get_style);
 	ClassRegistry::bind_method(D_METHOD("set_color_steps", "steps"), &Water3D::set_color_steps);
@@ -323,6 +346,8 @@ void Water3D::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "refraction", PROPERTY_HINT_RANGE, "0,0.5,0.001"), "set_refraction", "get_refraction");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "foam_depth", PROPERTY_HINT_RANGE, "0.01,5,0.01,suffix:m"), "set_foam_depth", "get_foam_depth");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "reflections"), "set_reflections", "has_reflections");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "crest_light", PROPERTY_HINT_RANGE, "0,4,0.01,or_greater"), "set_crest_light", "get_crest_light");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "crest_foam", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_crest_foam", "get_crest_foam");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "style", PROPERTY_HINT_ENUM, "Smooth,Low Poly"), "set_style", "get_style");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "color_steps", PROPERTY_HINT_RANGE, "2,12,1,or_greater"), "set_color_steps", "get_color_steps");
 

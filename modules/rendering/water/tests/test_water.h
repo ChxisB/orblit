@@ -150,6 +150,41 @@ TEST_CASE("[WaterWaves] An ocean leaves out the waves its cells cannot draw") {
 	CHECK_EQ(coarse.height_at(Vector2(3, 4), 12.0), 0.0f);
 }
 
+TEST_CASE("[WaterWaves] The fold spread says how far the waves squeeze the surface") {
+	WaterWaveSettings settings;
+	settings.steepness = 0.5f;
+	CHECK(WaterWaves(settings, 8).fold_spread() == doctest::Approx(0.125f));
+	settings.steepness = 0.0f;
+	CHECK_EQ(WaterWaves(settings, 8).fold_spread(), 0.0f);
+}
+
+TEST_CASE("[WaterShader] Only steep water glows and foams") {
+	const WaterShader::Crest pond = WaterShader::crest_for({ 0.125f, 0.005f, 1.0f, 0.5f });
+	CHECK_EQ(pond.light, 0.0f);
+	CHECK_EQ(pond.foam_gain, 0.0f);
+	const WaterShader::Crest storm = WaterShader::crest_for({ 0.125f, 0.1f, 1.0f, 0.5f });
+	CHECK(storm.fold_scale == doctest::Approx(8.0f));
+	CHECK_EQ(storm.light, 1.0f);
+	CHECK_EQ(storm.foam_gain, 1.0f);
+	CHECK(storm.foam_from == doctest::Approx(1.5f));
+	CHECK_EQ(WaterShader::crest_for({ 0.0f, 0.1f, 1.0f, 0.5f }).fold_scale, 0.0f);
+}
+
+TEST_CASE("[Stage][Water3D] Crest light and foam follow the waves and the settings") {
+	Water3D *water = heap_new(Water3D);
+	water->set_wave_height(1.2f);
+	const Ref<ShaderMaterial> material = water->get_material_override();
+	CHECK(float(material->get_shader_parameter("foam_gain")) == doctest::Approx(1.0f));
+	CHECK(float(material->get_shader_parameter("crest_light")) == doctest::Approx(1.0f));
+	water->set_crest_foam(0.0f);
+	water->set_crest_light(2.0f);
+	CHECK_EQ(float(material->get_shader_parameter("foam_gain")), 0.0f);
+	CHECK(float(material->get_shader_parameter("crest_light")) == doctest::Approx(2.0f));
+	water->set_wave_height(0.0f);
+	CHECK_EQ(float(material->get_shader_parameter("crest_light")), 0.0f);
+	heap_delete(water);
+}
+
 TEST_CASE("[WaterShader] The sea shader compiles for every renderer") {
 	for (const int count : { 8, 16, 32 }) {
 		const String code = WaterShader::sea_code(count, 16);
