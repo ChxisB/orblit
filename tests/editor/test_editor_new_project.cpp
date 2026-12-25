@@ -380,7 +380,7 @@ TEST_CASE("[Editor][NewProject] A download that fails warns, keeps the form read
 
 	ProjectForm *form = heap_new(ProjectForm);
 	form->set_mode(ProjectForm::MODE_NEW);
-	form->choose_template("night_ridge");
+	form->choose_template("drone_yard");
 	TestProjectFormAccessor::set_name(form, "Failed Test");
 	TestProjectFormAccessor::set_path(form, folder);
 	TestProjectFormAccessor::show_step(form, ProjectForm::STEP_CREATE);
@@ -460,7 +460,7 @@ TEST_CASE("[Editor][NewProject] Each starter kit has a 16 by 9 screenshot built 
 		CHECK_MESSAGE(picture->get_width() >= 400, entry.id);
 		CHECK_MESSAGE(Math::abs(float(picture->get_width()) / picture->get_height() - 16.0f / 9.0f) < 0.02f, entry.id);
 	}
-	CHECK(kits == 6);
+	CHECK(kits == 5);
 	CHECK(ProjectTemplateCard::load_picture("no-such-kit").is_null());
 }
 
