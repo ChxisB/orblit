@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../ground_grass.h"
+#include "../ground_grass_shader.h"
 #include "../ground_grass_surface.h"
 #include "../ground_palette.h"
 #include "../ground_spatial.h"
@@ -196,6 +197,12 @@ TEST_CASE("[Stage][Ground][Ground3D] The world's wind takes over the grass while
 	Stage::get_singleton()->process(0.5);
 	CHECK(Vector2(surface->get_material()->get_shader_parameter("wind")) == Vector2(1.0f, 0.0f));
 	heap_delete(ground);
+}
+
+TEST_CASE("[Ground][GroundGrass] The grass takes the world's weather") {
+	const String code = GroundGrassShader::get_code();
+	CHECK(code.contains("orblit_surface_weather.x"));
+	CHECK_FALSE(code.contains("// weather"));
 }
 
 TEST_CASE("[Stage][Ground][Ground3D] Grass follows the slots of a palette with no textures") {

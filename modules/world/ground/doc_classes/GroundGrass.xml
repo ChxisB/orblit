@@ -9,6 +9,7 @@
 		No grass grows on a hole, over a missing tile, on a slope steeper than [member max_slope], or on paint of a slot that is not in [member slots]. The color layer of the ground tints the blades.
 		An entity in the [code]grass_push[/code] group parts the blades near it. The first eight entities of the group push.
 		The blades cast no shadow.
+		Rain darkens the blades and snow settles on them, as on the ground, with the tips left showing.
 		Emits [signal Resource.changed] whenever a value changes, and the ground draws its grass again.
 	</description>
 	<tutorials>

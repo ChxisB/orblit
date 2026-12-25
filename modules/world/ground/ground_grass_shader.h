@@ -5,6 +5,8 @@
 
 #include "ground_shader.h"
 
+#include "scene/resources/world_weather.h"
+
 // Places one tuft of three blades for each instance. The instance holds a ring
 // cell counted from the camera, so tufts stay put in the world while the rings
 // follow. A tuft that shows nothing collapses to a point and costs no pixels.
@@ -163,6 +165,7 @@ void push(vec2 foot, float ground, inout vec2 bend, inout float height) {
 	}
 }
 
+// weather functions
 void vertex() {
 	int ring = int(INSTANCE_CUSTOM.z + 0.5);
 	float side = grass_spacing * float(1 << ring);
@@ -222,11 +225,18 @@ void fragment() {
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.2;
 	BACKLIGHT = tip_color * 0.3 * along_blade;
+	vec3 dry = ALBEDO;
+// weather surface
+	// The tips stick out of the snow.
+	ALBEDO = mix(ALBEDO, dry, smoothstep(0.1, 0.7, along_blade));
 }
 )GLSL";
 
 inline String get_code() {
-	return String(CODE).replace("// ground lookup", GroundShader::get_lookup());
+	return String(CODE)
+			.replace("// ground lookup", GroundShader::get_lookup())
+			.replace("// weather functions", WorldWeather::SHADER_FUNCTIONS)
+			.replace("// weather surface", WorldWeather::SHADER_SURFACE);
 }
 
 } // namespace GroundGrassShader
