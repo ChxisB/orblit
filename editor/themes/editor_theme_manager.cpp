@@ -13,6 +13,8 @@
 #include "editor/themes/editor_color_map.h"
 #include "editor/themes/editor_fonts.h"
 #include "editor/themes/editor_icons.h"
+#include "editor/themes/editor_metrics.h"
+#include "editor/themes/editor_palette.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme.h"
 #include "editor/themes/theme_classic.h"
@@ -205,6 +207,7 @@ Ref<EditorTheme> EditorThemeManager::_create_base_theme(const Ref<EditorTheme> &
 
 	_populate_text_editor_styles(theme, config);
 	_populate_visual_shader_styles(theme, config);
+	_populate_dock_styles(theme, config);
 
 	OS::get_singleton()->benchmark_end_measure(get_benchmark_key(), "Create Base Theme");
 	return theme;
@@ -632,6 +635,56 @@ void EditorThemeManager::_populate_visual_shader_styles(const Ref<EditorTheme> &
 		ed_settings->set_initial_value("editors/visual_editors/category_colors/vector_color", gn_bg_color, true);
 		ed_settings->set_initial_value("editors/visual_editors/category_colors/special_color", gn_bg_color, true);
 		ed_settings->set_initial_value("editors/visual_editors/category_colors/particle_color", gn_bg_color, true);
+	}
+}
+
+static Ref<StyleBoxFlat> _dock_box(const Color &in_fill, const Color &in_edge, int in_radius, int in_pad) {
+	Ref<StyleBoxFlat> box;
+	box.instantiate();
+	box->set_bg_color(in_fill);
+	box->set_content_margin_all(EDSCALE_RND(in_pad));
+	box->set_corner_radius_all(EDSCALE_RND(in_radius));
+	box->set_border_color(in_edge);
+	box->set_border_width_all(in_edge.a > 0 ? 1 : 0);
+	return box;
+}
+
+// The cards, banners and main buttons of the bottom panels. Both theme styles share them.
+// A preset with no palette of its own gets the same shapes in the configured colors.
+void EditorThemeManager::_populate_dock_styles(const Ref<EditorTheme> &in_theme, const ThemeConfiguration &in_config) {
+	const EditorPalette *palette = in_config.palette;
+	const Color accent = in_config.accent_color;
+	const Color card_fill = palette ? palette->field : in_config.dark_color_1;
+	const Color card_edge = palette ? palette->line : in_config.separator_color;
+	const Color tint_fill = palette ? palette->accent_tint_fill : Color(accent, 0.15);
+	const Color tint_edge = palette ? palette->accent_tint_edge : Color(accent, 0.5);
+	const Color on_accent = palette ? palette->window : (accent.get_luminance() > 0.5 ? Color(0, 0, 0) : Color(1, 1, 1));
+
+	in_theme->set_type_variation("DockCard", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "DockCard", _dock_box(card_fill, card_edge, EditorMetrics::CARD_RADIUS, 8));
+	in_theme->set_type_variation("DockBanner", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "DockBanner", _dock_box(tint_fill, tint_edge, EditorMetrics::CARD_RADIUS, 12));
+	in_theme->set_color("dock_tint_color", EditorStringName(Editor), tint_fill);
+
+	in_theme->set_type_variation("DockNote", "Label");
+	in_theme->set_color(SCENE_NAME(font_color), "DockNote", palette ? palette->text_dim : in_config.font_placeholder_color);
+
+	// Text and trees that sit inside a card draw no panel of their own.
+	in_theme->set_type_variation("DockCardText", "RichTextLabel");
+	in_theme->set_stylebox("normal", "DockCardText", make_empty_stylebox(0, 0, 0, 0));
+
+	in_theme->set_type_variation("DockCardTree", "Tree");
+	in_theme->set_stylebox(SCENE_NAME(panel), "DockCardTree", make_empty_stylebox(0, 0, 0, 0));
+
+	const Ref<StyleBoxFlat> primary = _dock_box(accent, Color(0, 0, 0, 0), EditorMetrics::PILL_RADIUS, 12);
+	const Ref<StyleBoxFlat> primary_hover = _dock_box(accent.lightened(0.12), Color(0, 0, 0, 0), EditorMetrics::PILL_RADIUS, 12);
+	in_theme->set_type_variation("DockPrimaryButton", "Button");
+	in_theme->set_stylebox("normal", "DockPrimaryButton", primary);
+	in_theme->set_stylebox("hover", "DockPrimaryButton", primary_hover);
+	in_theme->set_stylebox("pressed", "DockPrimaryButton", primary_hover);
+	in_theme->set_stylebox("hover_pressed", "DockPrimaryButton", primary_hover);
+	for (const char *name : { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color" }) {
+		in_theme->set_color(name, "DockPrimaryButton", on_accent);
 	}
 }
 

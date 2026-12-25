@@ -6,6 +6,7 @@
 #include "editor/script/script_editor_base.h"
 #include "systems/rendering/shader_warnings.h"
 
+class EditorShaderStepsPanel;
 class MaterialEditor;
 class Environment;
 class ShaderMaterial;
@@ -109,6 +110,7 @@ class ShaderTextEditor : public CodeEditorBase {
 	ScrollContainer *preview_sbox = nullptr;
 	Button *update_params_btn = nullptr;
 	Button *remove_all_btn = nullptr;
+	EditorShaderStepsPanel *steps_panel = nullptr;
 
 	bool pending_update_shader_previews = false;
 
@@ -142,6 +144,9 @@ class ShaderTextEditor : public CodeEditorBase {
 	void _redraw_preview_lines();
 	void _recompile_previews();
 	void _update_parameters();
+	void _update_steps_panel();
+	void _show_steps_code();
+	void _apply_steps_code(const String &in_code);
 
 	TextShaderPreviewLineLayer *_get_preview_line_layer() const;
 	TextShaderPreview *_get_preview(int in_line) const;

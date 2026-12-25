@@ -9,6 +9,7 @@
 #include "core/object/undo_redo.h"
 #include "core/os/keyboard.h"
 #include "core/os/os.h"
+#include "core/os/time.h"
 #include "core/version.h"
 #include "editor/docks/editor_dock.h"
 #include "editor/editor_node.h"
@@ -22,6 +23,7 @@
 #include "scene/ui/box_container.h"
 #include "scene/ui/flow_container.h"
 #include "scene/ui/label.h"
+#include "scene/ui/panel_container.h"
 #include "systems/display/display_system.h"
 
 void EditorLog::_error_handler(void *in_self, const char *in_func_arg, const char *in_file, int in_line, const char *in_error_arg, const char *in_errorexp, bool in_editor_notify, ErrorHandlerType in_type_arg) {
@@ -93,15 +95,16 @@ void EditorLog::_update_theme() {
 	set_chip_icon(MSG_TYPE_WARNING, CACHED_NAME("StatusWarning"));
 	set_chip_icon(MSG_TYPE_EDITOR, CACHED_NAME("Edit"));
 
+	copy_button->set_button_icon(get_editor_theme_icon(CACHED_NAME("ActionCopy")));
 	clear_button->set_button_icon(get_editor_theme_icon(CACHED_NAME("Clear")));
 	collapse_button->set_button_icon(get_editor_theme_icon(CACHED_NAME("CombineLines")));
 	search_box->set_right_icon(get_editor_theme_icon(CACHED_NAME("Search")));
 
-	theme_cache.error_color = get_theme_color(CACHED_NAME("error_color"), EditorStringName(Editor));
 	theme_cache.error_icon = get_editor_theme_icon(CACHED_NAME("Error"));
-	theme_cache.warning_color = get_theme_color(CACHED_NAME("warning_color"), EditorStringName(Editor));
 	theme_cache.warning_icon = get_editor_theme_icon(CACHED_NAME("Warning"));
+	theme_cache.info_icon = get_editor_theme_icon(CACHED_NAME("Info"));
 	theme_cache.message_color = get_theme_color(SCENE_NAME(font_color), EditorStringName(Editor)) * Color(1, 1, 1, 0.6);
+	theme_cache.time_color = get_theme_color(CACHED_NAME("font_placeholder_color"), EditorStringName(Editor));
 }
 
 void EditorLog::_editor_settings_changed() {
@@ -240,16 +243,20 @@ void EditorLog::_process_message(const String &in_msg_arg, MessageType in_type_a
 		// instance to the messages list.
 		LogMessage &previous = messages.write[messages.size() - 1];
 		previous.count++;
+		// shortcut: with joining off, a rebuilt log gives every repeat the latest time. Keep a list if that matters.
+		previous.time = Time::get_singleton()->get_time_string_from_system();
 
 		_add_log_line(previous, collapse);
 	} else {
 		// Different message to the previous one received.
 		LogMessage message(in_msg_arg, in_type_arg, in_clear);
+		message.time = Time::get_singleton()->get_time_string_from_system();
 		_add_log_line(message);
 		messages.push_back(message);
 	}
 
 	type_filter_map[in_type_arg]->set_message_count(type_filter_map[in_type_arg]->get_message_count() + 1);
+	_update_count();
 }
 
 void EditorLog::add_message(const String &in_msg_arg, MessageType in_type_arg) {
@@ -343,20 +350,121 @@ bool EditorLog::_check_display_message(LogMessage &in_message) {
 
 	// If not found and message contains BBCode tags, also check the parsed text
 	if (!search_match && in_message.text.contains_char('[')) {
-		// Lazy initialize the BBCode parser
-		if (!bbcode_parser) {
-			bbcode_parser = heap_new(RichTextLabel);
-			bbcode_parser->set_use_bbcode(true);
-		}
-
+		RichTextLabel *parser = _get_bbcode_parser();
 		// Ensure clean state for each message
-		bbcode_parser->clear();
-		bbcode_parser->parse_bbcode(in_message.text);
-		String parsed_text = bbcode_parser->get_parsed_text();
+		parser->clear();
+		parser->parse_bbcode(in_message.text);
+		String parsed_text = parser->get_parsed_text();
 		search_match = parsed_text.containsn(search_text);
 	}
 
 	return filter_active && search_match;
+}
+
+RichTextLabel *EditorLog::_get_bbcode_parser() {
+	if (!bbcode_parser) {
+		bbcode_parser = heap_new(RichTextLabel);
+		bbcode_parser->set_use_bbcode(true);
+	}
+	return bbcode_parser;
+}
+
+String EditorLog::_get_plain_text(const LogMessage &in_message) {
+	// Only these are written as BBCode. In the others a bracket is just a bracket.
+	const bool rich = in_message.type == MSG_TYPE_STD_RICH || in_message.type == MSG_TYPE_ERROR || in_message.type == MSG_TYPE_WARNING;
+	if (!rich || !in_message.text.contains_char('[')) {
+		return in_message.text;
+	}
+	RichTextLabel *parser = _get_bbcode_parser();
+	parser->clear();
+	parser->parse_bbcode(in_message.text);
+	return parser->get_parsed_text();
+}
+
+String EditorLog::get_plain_line(const String &in_time, MessageType in_type_arg, const String &in_text, int in_count) {
+	String line = in_time + "  ";
+	if (in_type_arg == MSG_TYPE_ERROR) {
+		line += "ERROR: ";
+	} else if (in_type_arg == MSG_TYPE_WARNING) {
+		line += "WARNING: ";
+	}
+	line += in_text;
+	if (in_count > 1) {
+		line += String(U"  ×") + itos(in_count);
+	}
+	return line;
+}
+
+void EditorLog::_copy_request() {
+	PackedStringArray lines;
+	for (LogMessage message : messages) {
+		if (!_check_display_message(message)) {
+			continue;
+		}
+		const int copies = collapse ? 1 : message.count;
+		const String line = get_plain_line(message.time, message.type, _get_plain_text(message), collapse ? message.count : 1);
+		for (int i = 0; i < copies; i++) {
+			lines.push_back(line);
+		}
+	}
+	// The log drops its oldest lines past the limit, so a copy does too.
+	lines = lines.slice(MAX(0, lines.size() - line_limit));
+	DisplaySystem::get_singleton()->clipboard_set(String("\n").join(lines));
+}
+
+void EditorLog::_update_count() {
+	int total = 0;
+	for (const KeyValue<MessageType, LogFilter *> &E : type_filter_map) {
+		// Rich messages share the filter of standard ones, so it is counted once.
+		if (E.key != MSG_TYPE_STD_RICH) {
+			total += E.value->get_message_count();
+		}
+	}
+	count_label->set_text(vformat(TTRN("%d message", "%d messages", total), total));
+}
+
+void EditorLog::_add_icon(const Ref<Texture2D> &in_icon, const Color &in_modulate, const String &in_alt_text) {
+	// Icons arrive a frame after startup, and the log is redrawn then.
+	if (in_icon.is_null()) {
+		return;
+	}
+	log->add_image(in_icon, 0, 0, in_modulate, INLINE_ALIGNMENT_CENTER, Rect2(), Variant(), false, String(), RichTextLabel::IMAGE_UNIT_PIXEL, RichTextLabel::IMAGE_UNIT_PIXEL, in_alt_text);
+}
+
+// The icon and time that every line starts with.
+void EditorLog::_add_line_start(const LogMessage &in_message) {
+	switch (in_message.type) {
+		case MSG_TYPE_ERROR: {
+			_add_icon(theme_cache.error_icon, Color(1, 1, 1), TTR("Error"));
+			_set_dock_tab_icon(theme_cache.error_icon);
+		} break;
+		case MSG_TYPE_WARNING: {
+			_add_icon(theme_cache.warning_icon, Color(1, 1, 1), TTR("Warning"));
+			_set_dock_tab_icon(theme_cache.warning_icon);
+		} break;
+		case MSG_TYPE_EDITOR: {
+			_add_icon(theme_cache.info_icon, Color(1, 1, 1, 0.4), TTR("Editor message"));
+		} break;
+		default: {
+			_add_icon(theme_cache.info_icon, Color(1, 1, 1), TTR("Message"));
+		} break;
+	}
+
+	log->push_color(theme_cache.time_color);
+	log->add_text(" " + in_message.time + "  ");
+	log->pop();
+
+	// Selected text leaves the icon behind, so a problem is also named in words.
+	if (in_message.type == MSG_TYPE_ERROR || in_message.type == MSG_TYPE_WARNING) {
+		log->push_bold();
+		log->add_text(in_message.type == MSG_TYPE_ERROR ? "ERROR: " : "WARNING: ");
+		log->pop();
+	}
+
+	// Distinguish editor messages from messages printed by the project.
+	if (in_message.type == MSG_TYPE_EDITOR) {
+		log->push_color(theme_cache.message_color);
+	}
 }
 
 void EditorLog::_add_log_line(LogMessage &in_message, bool in_replace_previous) {
@@ -382,47 +490,20 @@ void EditorLog::_add_log_line(LogMessage &in_message, bool in_replace_previous) 
 		log->remove_paragraph(log->get_paragraph_count() - 2);
 	}
 
-	switch (in_message.type) {
-		case MSG_TYPE_STD: {
-		} break;
-		case MSG_TYPE_STD_RICH: {
-		} break;
-		case MSG_TYPE_ERROR: {
-			log->push_color(theme_cache.error_color);
-			Ref<Texture2D> icon = theme_cache.error_icon;
-			log->add_image(icon);
-			log->push_bold();
-			log->add_text(U" ERROR: ");
-			log->pop(); // bold
-			_set_dock_tab_icon(icon);
-		} break;
-		case MSG_TYPE_WARNING: {
-			log->push_color(theme_cache.warning_color);
-			Ref<Texture2D> icon = theme_cache.warning_icon;
-			log->add_image(icon);
-			log->push_bold();
-			log->add_text(U" WARNING: ");
-			log->pop(); // bold
-			_set_dock_tab_icon(icon);
-		} break;
-		case MSG_TYPE_EDITOR: {
-			// Distinguish editor messages from messages printed by the project
-			log->push_color(theme_cache.message_color);
-		} break;
-	}
-
-	// If collapsing, add the count of this message in bold at the start of the line.
-	if (collapse && in_message.count > 1) {
-		log->push_bold();
-		log->add_text(vformat("(%s) ", itos(in_message.count)));
-		log->pop();
-	}
+	_add_line_start(in_message);
 
 	// Note that errors and warnings only support BBCode in the file part of the message.
 	if (in_message.type == MSG_TYPE_STD_RICH || in_message.type == MSG_TYPE_ERROR || in_message.type == MSG_TYPE_WARNING) {
 		log->append_text(in_message.text);
 	} else {
 		log->add_text(in_message.text);
+	}
+	if (collapse && in_message.count > 1) {
+		log->push_color(theme_cache.time_color);
+		log->push_bold();
+		log->add_text(String(U"  ×") + itos(in_message.count));
+		log->pop(); // bold
+		log->pop(); // color
 	}
 	if (in_message.clear || in_message.type != MSG_TYPE_STD_RICH) {
 		log->pop_all(); // Pop all unclosed tags.
@@ -455,6 +536,7 @@ void EditorLog::_reset_message_counts() {
 	for (const KeyValue<MessageType, LogFilter *> &E : type_filter_map) {
 		E.value->set_message_count(0);
 	}
+	_update_count();
 }
 
 EditorLog::EditorLog() {
@@ -475,28 +557,16 @@ EditorLog::EditorLog() {
 	line_limit = int(GET_EDITOR_SETTING("run/output/max_lines"));
 	EditorSettings::get_singleton()->connect("settings_changed", member_callable(this, &EditorLog::_editor_settings_changed));
 
-	HBoxContainer *hb = heap_new(HBoxContainer);
-	add_child(hb);
-
-	VBoxContainer *vb_left = heap_new(VBoxContainer);
-	vb_left->set_custom_minimum_size(Size2(0, 90 * EDSCALE));
-	vb_left->set_v_size_flags(SIZE_EXPAND_FILL);
-	vb_left->set_h_size_flags(SIZE_EXPAND_FILL);
-	hb->add_child(vb_left);
+	VBoxContainer *main_vb = heap_new(VBoxContainer);
+	main_vb->set_custom_minimum_size(Size2(0, 90 * EDSCALE));
+	add_child(main_vb);
 
 	HFlowContainer *header_hf = heap_new(HFlowContainer);
-	header_hf->set_alignment(FlowContainer::ALIGNMENT_END);
-	vb_left->add_child(header_hf);
-
-	Label *heading = heap_new(Label(TTRC("Output")));
-	heading->set_theme_type_variation("HeaderSmall");
-	heading->set_h_size_flags(SIZE_EXPAND_FILL);
-	heading->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
-	header_hf->add_child(heading);
+	main_vb->add_child(header_hf);
 
 	// Search box
 	search_box = heap_new(LineEdit);
-	search_box->set_custom_minimum_size(Vector2(180 * EDSCALE, 0));
+	search_box->set_custom_minimum_size(Vector2(220 * EDSCALE, 0));
 	search_box->set_placeholder(TTRC("Filter Messages"));
 	search_box->set_accessibility_name(TTRC("Filter Messages"));
 	search_box->set_clear_button_enabled(true);
@@ -528,15 +598,17 @@ EditorLog::EditorLog() {
 	hbox->add_child(editor_filter->toggle_button);
 	type_filter_map.insert(MSG_TYPE_EDITOR, editor_filter);
 
-	// Collapse.
-	collapse_button = heap_new(Button);
-	collapse_button->set_theme_type_variation("BottomPanelButton");
-	collapse_button->set_focus_mode(FOCUS_ACCESSIBILITY);
-	collapse_button->set_tooltip_text(TTR("Collapse duplicate messages into one log entry. Shows number of occurrences."));
-	collapse_button->set_toggle_mode(true);
-	collapse_button->set_pressed(false);
-	collapse_button->connect(SCENE_NAME(toggled), member_callable(this, &EditorLog::_set_collapse));
-	header_hf->add_child(collapse_button);
+	Control *gap = heap_new(Control);
+	gap->set_h_size_flags(SIZE_EXPAND_FILL);
+	header_hf->add_child(gap);
+
+	copy_button = heap_new(Button);
+	copy_button->set_accessibility_name(TTRC("Copy Log"));
+	copy_button->set_tooltip_text(TTRC("Copy the messages shown."));
+	copy_button->set_theme_type_variation("BottomPanelButton");
+	copy_button->set_focus_mode(FOCUS_ACCESSIBILITY);
+	copy_button->connect(SCENE_NAME(pressed), member_callable(this, &EditorLog::_copy_request));
+	header_hf->add_child(copy_button);
 
 	// Clear.
 	clear_button = heap_new(Button);
@@ -547,19 +619,43 @@ EditorLog::EditorLog() {
 	clear_button->connect(SCENE_NAME(pressed), member_callable(this, &EditorLog::_clear_request));
 	header_hf->add_child(clear_button);
 
+	PanelContainer *card = heap_new(PanelContainer);
+	card->set_theme_type_variation("DockCard");
+	card->set_v_size_flags(SIZE_EXPAND_FILL);
+	main_vb->add_child(card);
+
 	// Log - Rich Text Label.
 	log = heap_new(RichTextLabel);
+	log->set_theme_type_variation("DockCardText");
 	log->set_threaded(true);
 	log->set_use_bbcode(true);
 	log->set_scroll_follow(true);
 	log->set_selection_enabled(true);
 	log->set_context_menu_enabled(true);
 	log->set_focus_mode(FOCUS_CLICK);
-	log->set_v_size_flags(SIZE_EXPAND_FILL);
-	log->set_h_size_flags(SIZE_EXPAND_FILL);
 	log->set_deselect_on_focus_loss_enabled(false);
 	log->connect("meta_clicked", member_callable(this, &EditorLog::_meta_clicked));
-	vb_left->add_child(log);
+	card->add_child(log);
+
+	HBoxContainer *footer = heap_new(HBoxContainer);
+	main_vb->add_child(footer);
+
+	// Collapse.
+	collapse_button = heap_new(Button);
+	collapse_button->set_text(TTRC("Join repeated messages"));
+	collapse_button->set_theme_type_variation("EditorLogFilterButton");
+	collapse_button->set_focus_mode(FOCUS_ACCESSIBILITY);
+	collapse_button->set_tooltip_text(TTR("Collapse duplicate messages into one log entry. Shows number of occurrences."));
+	collapse_button->set_toggle_mode(true);
+	collapse_button->set_pressed(false);
+	collapse_button->connect(SCENE_NAME(toggled), member_callable(this, &EditorLog::_set_collapse));
+	footer->add_child(collapse_button);
+
+	count_label = heap_new(Label);
+	count_label->set_theme_type_variation("DockNote");
+	count_label->set_h_size_flags(SIZE_EXPAND_FILL);
+	count_label->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_RIGHT);
+	footer->add_child(count_label);
 
 	add_message(ORBLIT_VERSION_FULL_NAME " (c) 2026-present Orblit Engine contributors.");
 

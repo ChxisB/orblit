@@ -3,12 +3,12 @@
 
 #pragma once
 
-#include "core/os/thread.h"
 #include "editor/docks/editor_dock.h"
 #include "scene/ui/button.h"
 #include "scene/ui/line_edit.h"
 #include "scene/ui/rich_text_label.h"
 
+class Label;
 class Timer;
 class UndoRedo;
 
@@ -30,6 +30,8 @@ private:
 		MessageType type;
 		int count = 1;
 		bool clear = true;
+		// When the message was last written, as HH:MM:SS.
+		String time;
 
 		LogMessage() {}
 
@@ -41,13 +43,12 @@ private:
 	};
 
 	struct {
-		Color error_color;
 		Ref<Texture2D> error_icon;
-
-		Color warning_color;
 		Ref<Texture2D> warning_icon;
+		Ref<Texture2D> info_icon;
 
 		Color message_color;
+		Color time_color;
 	} theme_cache;
 
 	// Encapsulates all data and functionality regarding filters.
@@ -117,7 +118,9 @@ private:
 
 	RichTextLabel *log = nullptr;
 
+	Button *copy_button = nullptr;
 	Button *clear_button = nullptr;
+	Label *count_label = nullptr;
 
 	Button *collapse_button = nullptr;
 	bool collapse = false;
@@ -138,6 +141,13 @@ private:
 	void _meta_clicked(const String &in_meta);
 	void _clear_request();
 	static void _undo_redo_cbk(void *in_self, const String &in_name_arg);
+
+	void _copy_request();
+	String _get_plain_text(const LogMessage &in_message);
+	RichTextLabel *_get_bbcode_parser();
+	void _update_count();
+	void _add_icon(const Ref<Texture2D> &in_icon, const Color &in_modulate, const String &in_alt_text);
+	void _add_line_start(const LogMessage &in_message);
 
 	void _rebuild_log();
 	void _add_log_line(LogMessage &in_message, bool in_replace_previous = false);
@@ -164,6 +174,9 @@ protected:
 	virtual void shortcut_input(const Ref<InputEvent> &in_event) override;
 
 public:
+	// One message as it reads when copied out of the log.
+	static String get_plain_line(const String &in_time, MessageType in_type_arg, const String &in_text, int in_count);
+
 	void add_message(const String &in_msg_arg, MessageType in_type_arg = MSG_TYPE_STD);
 	void register_undo_redo(UndoRedo *in_undo_redo);
 	void deinit();

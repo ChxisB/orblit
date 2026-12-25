@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "core/containers/hash_set.h"
+#include "editor/audio/editor_audio_signal_map.h"
 #include "editor/docks/editor_dock.h"
 #include "editor/plugins/editor_plugin.h"
 #include "scene/ui/button.h"
@@ -10,77 +12,34 @@
 #include "scene/ui/line_edit.h"
 #include "scene/ui/menu_button.h"
 #include "scene/ui/option_button.h"
-#include "scene/ui/panel.h"
 #include "scene/ui/panel_container.h"
 #include "scene/ui/scroll_container.h"
 #include "scene/ui/slider.h"
-#include "scene/ui/texture_progress_bar.h"
 #include "scene/ui/tree.h"
 
 class EditorAudioBuses;
 class EditorFileDialog;
-class Gradient;
-class GradientTexture2D;
 class HBoxContainer;
-class StyleBoxFlat;
+class VBoxContainer;
 class Timer;
 
 class EditorAudioBus : public PanelContainer {
 	ORBLIT_CLASS(EditorAudioBus, PanelContainer);
 
 	LineEdit *track_name = nullptr;
+	Label *volume_label = nullptr;
 	MenuButton *bus_options = nullptr;
-	VSlider *slider = nullptr;
-
-	int cc;
-	static const int CHANNELS_MAX = 4;
-
-	struct {
-		bool prev_active = false;
-
-		float peak_l;
-		float peak_r;
-
-		TextureProgressBar *vu_l = nullptr;
-		TextureProgressBar *vu_r = nullptr;
-
-		Panel *peak_indicator_l = nullptr;
-		Panel *peak_indicator_r = nullptr;
-		Timer *peak_timer_l = nullptr;
-		Timer *peak_timer_r = nullptr;
-
-		bool indicator_fall_l = false;
-		bool indicator_fall_r = false;
-	} channel[CHANNELS_MAX];
-
-	// Divides positive and negative dB values.
-	const PackedFloat32Array gradient_offsets = { 0.0, 0.72, 0.74 };
-	PackedColorArray active_gradient_colors;
-	PackedColorArray inactive_gradient_colors;
-	Color under_tint_color;
-	Color over_tint_color;
-
-	Ref<GradientTexture2D> active_bus_texture;
-	Ref<Gradient> active_gradient;
-	Ref<GradientTexture2D> inactive_bus_texture;
-	Ref<Gradient> inactive_gradient;
-
-	Ref<StyleBoxFlat> peak_indicator_stylebox_l;
-	Ref<StyleBoxFlat> peak_indicator_stylebox_r;
-
-	const float vu_width = 16;
-	const float vu_height = 128;
-	float peak_indicator_range;
+	HSlider *slider = nullptr;
+	EditorAudioLevel *level = nullptr;
+	Button *effects_button = nullptr;
+	VBoxContainer *details = nullptr;
+	float peak = -100;
 
 	OptionButton *send = nullptr;
 
 	PopupMenu *effect_options = nullptr;
 	PopupMenu *bus_popup = nullptr;
 	PopupMenu *delete_effect_popup = nullptr;
-
-	Panel *audio_value_preview_box = nullptr;
-	Label *audio_value_preview_label = nullptr;
-	Timer *preview_timer = nullptr;
 
 	Button *solo = nullptr;
 	Button *mute = nullptr;
@@ -102,8 +61,12 @@ class EditorAudioBus : public PanelContainer {
 	float _normalized_volume_to_scaled_db(float normalized);
 	float _scaled_db_to_normalized_volume(float db);
 	void _show_value(float slider_value);
-	void _hide_value_preview();
-	void _enable_indicator_fall();
+	void _update_level();
+	void open_details();
+	void _details_toggled(bool in_open);
+	void _update_details_icon();
+	bool _is_on_send_dot(const Point2 &in_point) const;
+	Variant _get_send_drag_data();
 	void _solo_toggled();
 	void _mute_toggled();
 	void _bypass_toggled();
@@ -113,7 +76,14 @@ class EditorAudioBus : public PanelContainer {
 	void _effect_selected();
 	void _delete_effect_pressed(int in_option);
 	void _effect_rmb(const Vector2 &in_pos_arg, MouseButton in_button);
-	void _update_visible_channels();
+
+	void _build_header(VBoxContainer *in_box);
+	void _build_volume(VBoxContainer *in_box);
+	void _build_actions(VBoxContainer *in_box);
+	Button *_add_switch(HBoxContainer *in_row, const String &in_tooltip, const Callable &in_on_pressed);
+	void _build_details(VBoxContainer *in_box);
+	void _build_effects_tree();
+	void _build_menus();
 
 	virtual Variant get_drag_data(const Point2 &in_point) override;
 	virtual bool can_drop_data(const Point2 &in_point, const Variant &in_data_arg) const override;
@@ -132,6 +102,9 @@ protected:
 	void _notification(int in_what);
 
 public:
+	virtual CursorShape get_cursor_shape(const Point2 &in_pos_arg = Point2()) const override;
+	virtual String get_tooltip(const Point2 &in_pos_arg) const override;
+
 	void update_bus();
 	void update_send();
 
@@ -162,10 +135,12 @@ class EditorAudioBuses : public EditorDock {
 	};
 
 	HBoxContainer *top_hb = nullptr;
+	Button *save = nullptr;
+	Button *load = nullptr;
 
 	MarginContainer *bus_mc = nullptr;
 	ScrollContainer *bus_scroll = nullptr;
-	HBoxContainer *bus_hb = nullptr;
+	EditorAudioSignalMap *signal_map = nullptr;
 
 	EditorAudioBusDrop *drop_end = nullptr;
 
@@ -180,7 +155,11 @@ class EditorAudioBuses : public EditorDock {
 	void _update_file_label();
 	void _update_file_label_size();
 
+	// Buses whose effects are showing, so a rebuild can open them again.
+	HashSet<StringName> open_buses;
+
 	void _rebuild_buses();
+	void _bus_renamed(int in_bus, const StringName &in_old_name, const StringName &in_new_name);
 	void _update_bus(int in_index);
 	void _update_sends();
 
@@ -208,6 +187,9 @@ class EditorAudioBuses : public EditorDock {
 
 	void _file_dialog_callback(const String &in_string_arg);
 
+	void _build_toolbar(VBoxContainer *in_box);
+	void _build_map(VBoxContainer *in_box);
+
 protected:
 	static void register_members();
 	void _notification(int in_what);
@@ -215,65 +197,13 @@ protected:
 	virtual void update_layout(EditorDock::DockLayout in_layout, int in_slot) override;
 
 public:
+	void set_send(int in_bus, const StringName &in_target);
+	void set_bus_open(const StringName &in_name, bool in_open);
 	void open_layout(const String &in_path);
 
 	static EditorAudioBuses *register_editor();
 
 	EditorAudioBuses();
-};
-
-class EditorAudioMeterNotches : public Control {
-	ORBLIT_CLASS(EditorAudioMeterNotches, Control);
-
-private:
-	struct AudioNotch {
-		float relative_position = 0;
-		float db_value = 0;
-		bool render_db_value = false;
-
-		_FORCE_INLINE_ AudioNotch(float out_pos_arg, float db_v, bool rndr_val) {
-			relative_position = out_pos_arg;
-			db_value = db_v;
-			render_db_value = rndr_val;
-		}
-
-		_FORCE_INLINE_ AudioNotch(const AudioNotch &n) {
-			relative_position = n.relative_position;
-			db_value = n.db_value;
-			render_db_value = n.render_db_value;
-		}
-
-		_FORCE_INLINE_ void operator=(const EditorAudioMeterNotches::AudioNotch &n) {
-			relative_position = n.relative_position;
-			db_value = n.db_value;
-			render_db_value = n.render_db_value;
-		}
-
-		_FORCE_INLINE_ AudioNotch() {}
-	};
-
-	List<AudioNotch> notches;
-
-	struct ThemeCache {
-		Color notch_color;
-
-		Ref<Font> font;
-		int font_size = 0;
-	} theme_cache;
-
-public:
-	const float line_length = 5.0f;
-	const float label_space = 2.0f;
-
-	void add_notch(float in_normalized_offset, float in_db_value, bool in_render_value = false);
-	Size2 get_minimum_size() const override;
-
-private:
-	virtual void _update_theme_item_cache() override;
-
-	static void register_members();
-	void _notification(int in_what);
-	void _draw_audio_notches();
 };
 
 class AudioBusesEditorPlugin : public EditorPlugin {

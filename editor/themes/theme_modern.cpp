@@ -3332,7 +3332,6 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 			in_theme->set_type_variation("TreeSecondary", "Tree");
 			in_theme->set_type_variation("ItemListSecondary", "ItemList");
 			in_theme->set_type_variation("EditorAudioBusEffectsTree", "Tree");
-			in_theme->set_type_variation("EditorAudioBusAddBusPanel", "PanelContainer");
 
 			Ref<StyleBoxFlat> style_sidebar = in_config.base_style->duplicate();
 			style_sidebar->set_bg_color(in_config.surface_low_color);
@@ -3372,8 +3371,6 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 			}
 			in_theme->set_stylebox(SCENE_NAME(panel), "EditorAudioBusEffectsTree", style_audio_bus_effect_tree);
 			in_theme->set_constant("h_separation", "EditorAudioBusEffectsTree", 0);
-
-			in_theme->set_stylebox(SCENE_NAME(panel), "EditorAudioBusAddBusPanel", style_audio_bus_effect_tree);
 		}
 
 		// ForegroundPanel.

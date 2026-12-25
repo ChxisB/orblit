@@ -66,7 +66,7 @@ void AnimationPlayerEditor::_node_removed(Entity *in_node_arg) {
 
 		track_editor->set_animation(Ref<Animation>(), true);
 		track_editor->set_root(nullptr);
-		track_editor->show_select_node_warning(true);
+		track_editor->set_player_missing(true);
 		_update_player();
 
 		_ensure_dummy_player();
@@ -157,6 +157,7 @@ void AnimationPlayerEditor::_notification(int in_what) {
 			}
 
 			autoplay->set_button_icon(get_editor_theme_icon(CACHED_NAME("AutoPlay")));
+			new_animation->set_button_icon(get_editor_theme_icon(CACHED_NAME("Add")));
 			play->set_button_icon(get_editor_theme_icon(CACHED_NAME("PlayStart")));
 			play_from->set_button_icon(get_editor_theme_icon(CACHED_NAME("Play")));
 			play_bw->set_button_icon(get_editor_theme_icon(CACHED_NAME("PlayStartBackwards")));
@@ -472,7 +473,7 @@ void AnimationPlayerEditor::_animation_selected(int in_which) {
 	emit_signal("animation_selected", current);
 }
 
-void AnimationPlayerEditor::_animation_new() {
+void AnimationPlayerEditor::create_animation() {
 	int count = 1;
 	String base = "new_animation";
 	String current_library_name = "";
@@ -995,12 +996,17 @@ void AnimationPlayerEditor::_update_animation() {
 	updating = false;
 }
 
+bool AnimationPlayerEditor::can_create_animation() const {
+	return !new_animation->is_disabled();
+}
+
 void AnimationPlayerEditor::_update_player() {
 	updating = true;
 
 	animation->clear();
 
 	tool_anim->set_disabled(player == nullptr);
+	new_animation->set_disabled(player == nullptr);
 	pin->set_disabled(player == nullptr);
 	_set_controls_disabled(player == nullptr);
 
@@ -1053,9 +1059,9 @@ void AnimationPlayerEditor::_update_player() {
 			no_anims_found = false;
 		}
 	}
-#define ITEM_CHECK_DISABLED(m_item) tool_anim->get_popup()->set_item_disabled(tool_anim->get_popup()->get_item_index(m_item), all_animation_libraries_are_readonly || (no_anims_found && global_animation_library_is_readonly))
-	ITEM_CHECK_DISABLED(TOOL_NEW_ANIM);
-#undef ITEM_CHECK_DISABLED
+	const bool cannot_add = all_animation_libraries_are_readonly || (no_anims_found && global_animation_library_is_readonly);
+	tool_anim->get_popup()->set_item_disabled(tool_anim->get_popup()->get_item_index(TOOL_NEW_ANIM), cannot_add);
+	new_animation->set_disabled(cannot_add);
 
 	_update_animation_list_icons();
 
@@ -1282,13 +1288,13 @@ void AnimationPlayerEditor::edit(AnimationMixer *in_node_arg, AnimationPlayer *i
 			}
 		}
 
-		track_editor->show_select_node_warning(false);
+		track_editor->set_player_missing(false);
 	} else {
 		if (onion.enabled) {
 			_stop_onion_skinning();
 		}
 
-		track_editor->show_select_node_warning(true);
+		track_editor->set_player_missing(true);
 	}
 
 	library_editor->set_animation_mixer(fetch_mixer_for_library());
@@ -1571,7 +1577,7 @@ void AnimationPlayerEditor::_animation_tool_menu(int in_option) {
 
 	switch (in_option) {
 		case TOOL_NEW_ANIM: {
-			_animation_new();
+			create_animation();
 		} break;
 		case TOOL_ANIM_LIBRARY: {
 			library_editor->set_animation_mixer(fetch_mixer_for_library());
@@ -2104,6 +2110,12 @@ AnimationPlayerEditor::AnimationPlayerEditor(AnimationPlayerEditorPlugin *in_plu
 	add_child(delete_dialog);
 	delete_dialog->connect(SCENE_NAME(confirmed), member_callable(this, &AnimationPlayerEditor::_animation_remove_confirmed));
 
+	new_animation = heap_new(Button);
+	new_animation->set_text(TTRC("New animation"));
+	new_animation->set_disabled(true);
+	new_animation->connect(SCENE_NAME(pressed), member_callable(this, &AnimationPlayerEditor::create_animation));
+	hb->add_child(new_animation);
+
 	tool_anim = heap_new(MenuButton);
 	tool_anim->set_shortcut_context(this);
 	tool_anim->set_flat(false);
@@ -2138,7 +2150,8 @@ AnimationPlayerEditor::AnimationPlayerEditor(AnimationPlayerEditorPlugin *in_plu
 	autoplay = heap_new(Button);
 	autoplay->set_theme_type_variation(SCENE_NAME(FlatButton));
 	hb->add_child(autoplay);
-	autoplay->set_tooltip_text(TTRC("Autoplay on Load"));
+	autoplay->set_text(TTRC("Play on start"));
+	autoplay->set_tooltip_text(TTRC("Play this animation as soon as the game starts."));
 
 	hb->add_child(heap_new(VSeparator));
 

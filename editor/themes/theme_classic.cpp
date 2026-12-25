@@ -1746,9 +1746,6 @@ void ThemeClassic::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edit
 		in_theme->set_stylebox(CoreStringName(normal), "EditorAudioBus", style_bottom_panel);
 		in_theme->set_stylebox("master", "EditorAudioBus", in_config.button_style_disabled);
 		in_theme->set_stylebox("focus", "EditorAudioBus", in_config.button_style_focus);
-
-		in_theme->set_type_variation("EditorAudioBusAddBusPanel", "PanelContainer");
-		in_theme->set_stylebox(SCENE_NAME(panel), "EditorAudioBusAddBusPanel", style_bottom_panel);
 	}
 
 	// Editor GUI widgets.

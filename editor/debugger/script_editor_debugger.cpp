@@ -14,6 +14,7 @@
 #include "core/string/ustring.h"
 #include "core/variant/typed_dictionary.h"
 #include "core/version.h"
+#include "editor/debugger/editor_debugger_banner.h"
 #include "editor/debugger/editor_debugger_plugin.h"
 #include "editor/debugger/editor_expression_evaluator.h"
 #include "editor/debugger/editor_performance_profiler.h"
@@ -60,7 +61,10 @@ void ScriptEditorDebugger::_put_msg(const String &in_message, const Array &in_da
 }
 
 void ScriptEditorDebugger::debug_copy() {
-	String msg = reason->get_text();
+	if (!is_breaked()) {
+		return;
+	}
+	const String msg = threads_debugged[debugging_thread_id].error;
 	if (msg.is_empty()) {
 		return;
 	}
@@ -328,7 +332,7 @@ Size2 ScriptEditorDebugger::get_minimum_size() const {
 void ScriptEditorDebugger::_thread_debug_enter(uint64_t in_thread_id) {
 	RETURN_IF(!threads_debugged.has(in_thread_id));
 	ThreadDebugged &td = threads_debugged[in_thread_id];
-	_set_reason_text(td.error, MESSAGE_ERROR);
+	_update_banner();
 	emit_signal(CACHED_NAME("breaked"), true, td.can_debug, td.error, td.has_stackdump);
 	_mute_audio_on_break(true);
 	if (!td.error.is_empty() && GET_EDITOR_SETTING("debugger/auto_switch_to_stack_trace")) {
@@ -400,7 +404,6 @@ void ScriptEditorDebugger::_msg_debug_exit(uint64_t in_thread_id, const Array &i
 
 			visual_profiler->set_enabled(true);
 
-			_set_reason_text(TTRC("Execution resumed."), MESSAGE_SUCCESS);
 			emit_signal(CACHED_NAME("breaked"), false, false, "", false);
 			_mute_audio_on_break(false);
 
@@ -509,13 +512,16 @@ void ScriptEditorDebugger::_msg_stack_dump(uint64_t in_thread_id, const Array &i
 		stack_dump_info.push_back(d);
 		s->set_metadata(0, d);
 
-		String line = itos(i) + " - " + String(d["file"]) + ":" + itos(d["line"]) + " - at function: " + String(d["function"]);
-		s->set_text(0, line);
+		s->set_text(0, itr->func);
+		s->set_text(1, EditorDebuggerBanner::get_spot_text(itr->file, itr->line));
+		s->set_custom_color(1, get_theme_color(CACHED_NAME("font_disabled_color"), EditorStringName(Editor)));
+		s->set_tooltip_text(0, itr->file);
 
 		if (i == 0) {
 			s->select(0);
 		}
 	}
+	_update_banner();
 	emit_signal(CACHED_NAME("stack_dump"), stack_dump_info);
 }
 
@@ -1015,54 +1021,6 @@ void ScriptEditorDebugger::_init_parse_message_handlers() {
 	parse_message_handlers["editor_shortcut_pressed"] = &ScriptEditorDebugger::_msg_editor_shortcut_pressed;
 }
 
-void ScriptEditorDebugger::_set_reason_text(const String &in_reason, MessageType in_type_arg) {
-	switch (in_type_arg) {
-		case MESSAGE_ERROR:
-			reason->add_theme_color_override(CACHED_NAME("default_color"), get_theme_color(CACHED_NAME("error_color"), EditorStringName(Editor)));
-			break;
-		case MESSAGE_WARNING:
-			reason->add_theme_color_override(CACHED_NAME("default_color"), get_theme_color(CACHED_NAME("warning_color"), EditorStringName(Editor)));
-			break;
-		default:
-			reason->add_theme_color_override(CACHED_NAME("default_color"), get_theme_color(CACHED_NAME("success_color"), EditorStringName(Editor)));
-			break;
-	}
-
-	reason->set_text(in_reason);
-
-	_update_reason_content_height();
-
-	const PackedInt32Array boundaries = TS->string_get_word_breaks(in_reason, "", 80);
-	PackedStringArray lines;
-	for (int i = 0; i < boundaries.size(); i += 2) {
-		const int start = boundaries[i];
-		const int end = boundaries[i + 1];
-		lines.append(in_reason.substr(start, end - start));
-	}
-
-	reason->set_tooltip_text(String("\n").join(lines));
-}
-
-void ScriptEditorDebugger::_update_reason_content_height() {
-	float margin_height = 0;
-	const Ref<StyleBox> style = reason->get_theme_stylebox(CoreStringName(normal));
-	if (style.is_valid()) {
-		margin_height += style->get_content_margin(SIDE_TOP) + style->get_content_margin(SIDE_BOTTOM);
-	}
-
-	const float content_height = margin_height + reason->get_content_height();
-
-	float content_max_height = margin_height;
-	for (int i = 0; i < 3; i++) {
-		if (i >= reason->get_line_count()) {
-			break;
-		}
-		content_max_height += reason->get_line_height(i);
-	}
-
-	reason->set_custom_minimum_size(Size2(0, CLAMP(content_height, 0, content_max_height)));
-}
-
 void ScriptEditorDebugger::_notification(int in_what) {
 	switch (in_what) {
 		case NOTIFICATION_POSTINITIALIZE: {
@@ -1097,16 +1055,13 @@ void ScriptEditorDebugger::_notification(int in_what) {
 			next->set_button_icon(get_editor_theme_icon(CACHED_NAME("DebugNext")));
 			out->set_button_icon(get_editor_theme_icon(CACHED_NAME("DebugOut")));
 			dobreak->set_button_icon(get_editor_theme_icon(CACHED_NAME("Pause")));
-			docontinue->set_button_icon(get_editor_theme_icon(CACHED_NAME("DebugContinue")));
+			docontinue->set_button_icon(get_editor_theme_icon(CACHED_NAME("MainPlay")));
 			vmem_notice_icon->set_texture(get_editor_theme_icon(CACHED_NAME("NodeInfo")));
 			vmem_refresh->set_button_icon(get_editor_theme_icon(CACHED_NAME("Reload")));
 			vmem_export->set_button_icon(get_editor_theme_icon(CACHED_NAME("Save")));
 			vmem_item_menu->set_item_icon(VMEM_MENU_SHOW_IN_FILESYSTEM, get_editor_theme_icon(CACHED_NAME("ShowInFileSystem")));
 			vmem_item_menu->set_item_icon(VMEM_MENU_SHOW_IN_EXPLORER, get_editor_theme_icon(CACHED_NAME("Filesystem")));
 			search->set_right_icon(get_editor_theme_icon(CACHED_NAME("Search")));
-
-			reason->add_theme_color_override(CACHED_NAME("default_color"), get_theme_color(CACHED_NAME("error_color"), EditorStringName(Editor)));
-			reason->add_theme_style_override(CACHED_NAME("normal"), get_theme_stylebox(CACHED_NAME("normal"), CACHED_NAME("Label"))); // Empty stylebox.
 
 			const Ref<Font> source_font = get_theme_font(CACHED_NAME("output_source"), EditorStringName(EditorFonts));
 			if (source_font.is_valid()) {
@@ -1256,7 +1211,6 @@ void ScriptEditorDebugger::start(Ref<RemoteDebuggerPeer> in_peer) {
 	set_frame_enabled(true);
 	camera_override = CameraOverride::OVERRIDE_NONE;
 
-	_set_reason_text(TTRC("Debug session started."), MESSAGE_SUCCESS);
 	_update_buttons_state();
 
 	Array quit_keys = DebuggerMarshalls::serialize_key_shortcut(ED_GET_SHORTCUT("editor/stop_running_project"));
@@ -1306,12 +1260,32 @@ void ScriptEditorDebugger::_update_buttons_state() {
 	}
 
 	thread_list_updating = false;
+	// One thread is the usual case, so there is nothing to choose.
+	thread_row->set_visible(threadss.size() > 1);
+	_update_banner();
+}
+
+void ScriptEditorDebugger::_update_banner() {
+	if (!is_session_active()) {
+		banner->show_not_running();
+		return;
+	}
+	if (!is_breaked()) {
+		banner->show_running();
+		return;
+	}
+	String place;
+	TreeItem *root = stack_dump->get_root();
+	if (root && root->get_first_child()) {
+		const Dictionary top = root->get_first_child()->get_metadata(0);
+		place = EditorDebuggerBanner::get_place_text(top["file"], top["function"], top["line"]);
+	}
+	banner->show_paused(threads_debugged[debugging_thread_id].error, place);
 }
 
 void ScriptEditorDebugger::_stop_and_notify() {
 	stop();
 	emit_signal(CACHED_NAME("stopped"));
-	_set_reason_text(TTRC("Debug session closed."), MESSAGE_WARNING);
 }
 
 void ScriptEditorDebugger::stop() {
@@ -1326,9 +1300,6 @@ void ScriptEditorDebugger::stop() {
 	if (peer.is_valid()) {
 		peer->close();
 		peer.unref();
-		reason->set_text("");
-		reason->set_tooltip_text("");
-		reason->set_custom_minimum_size(Size2(0, 0));
 	}
 
 	node_path_cache.clear();
@@ -2102,6 +2073,56 @@ void ScriptEditorDebugger::update_layout(EditorDock::DockLayout in_layout, int i
 	}
 }
 
+Button *ScriptEditorDebugger::_add_step_button(const String &in_text, const String &in_tooltip, const String &in_shortcut) {
+	Button *button = heap_new(Button);
+	button->set_text(in_text);
+	button->set_tooltip_text(in_tooltip);
+	button->set_shortcut(ED_GET_SHORTCUT(in_shortcut));
+	banner->add_control(button);
+	return button;
+}
+
+void ScriptEditorDebugger::_build_banner(VBoxContainer *in_parent) {
+	banner = heap_new(EditorDebuggerBanner);
+	in_parent->add_child(banner);
+
+	docontinue = _add_step_button(TTRC("Continue"), TTRC("Continue"), "debugger/continue");
+	docontinue->set_theme_type_variation("DockPrimaryButton");
+	docontinue->connect(SCENE_NAME(pressed), member_callable(this, &ScriptEditorDebugger::debug_continue));
+
+	next = _add_step_button(TTRC("Step over"), TTRC("Run this line and stop at the next one."), "debugger/step_over");
+	next->connect(SCENE_NAME(pressed), member_callable(this, &ScriptEditorDebugger::debug_next));
+
+	step = _add_step_button(TTRC("Step into"), TTRC("Go inside the function on this line."), "debugger/step_into");
+	step->connect(SCENE_NAME(pressed), member_callable(this, &ScriptEditorDebugger::debug_step));
+
+	out = _add_step_button(TTRC("Step out"), TTRC("Finish this function and stop where it was called."), "debugger/step_out");
+	out->connect(SCENE_NAME(pressed), member_callable(this, &ScriptEditorDebugger::debug_out));
+
+	dobreak = _add_step_button(TTRC("Pause"), TTRC("Pause the game."), "debugger/break");
+	dobreak->connect(SCENE_NAME(pressed), member_callable(this, &ScriptEditorDebugger::debug_break));
+
+	banner->add_control(heap_new(VSeparator));
+
+	skip_breakpoints = heap_new(Button);
+	skip_breakpoints->set_theme_type_variation(SCENE_NAME(FlatButton));
+	skip_breakpoints->set_tooltip_text(TTRC("Skip Breakpoints"));
+	skip_breakpoints->connect(SCENE_NAME(pressed), member_callable(this, &ScriptEditorDebugger::debug_skip_breakpoints));
+	banner->add_control(skip_breakpoints);
+
+	ignore_error_breaks = heap_new(Button);
+	ignore_error_breaks->set_theme_type_variation(SCENE_NAME(FlatButton));
+	ignore_error_breaks->set_tooltip_text(TTRC("Ignore Error Breaks"));
+	ignore_error_breaks->connect(SCENE_NAME(pressed), member_callable(this, &ScriptEditorDebugger::debug_ignore_error_breaks));
+	banner->add_control(ignore_error_breaks);
+
+	copy = heap_new(Button);
+	copy->set_theme_type_variation(SCENE_NAME(FlatButton));
+	copy->set_tooltip_text(TTRC("Copy Error"));
+	copy->connect(SCENE_NAME(pressed), member_callable(this, &ScriptEditorDebugger::debug_copy));
+	banner->add_control(copy);
+}
+
 ScriptEditorDebugger::ScriptEditorDebugger() {
 	if (unlikely(parse_message_handlers.is_empty())) {
 		_init_parse_message_handlers();
@@ -2119,82 +2140,7 @@ ScriptEditorDebugger::ScriptEditorDebugger() {
 		vbc->set_name(TTRC("Stack Trace"));
 		Control *dbg = vbc;
 
-		HBoxContainer *hbc = heap_new(HBoxContainer);
-		vbc->add_child(hbc);
-
-		reason = heap_new(RichTextLabel);
-		reason->set_focus_mode(FOCUS_ACCESSIBILITY);
-		reason->set_selection_enabled(true);
-		reason->set_context_menu_enabled(true);
-		reason->set_h_size_flags(SIZE_EXPAND_FILL);
-		reason->set_v_size_flags(SIZE_SHRINK_CENTER);
-		reason->connect(SCENE_NAME(resized), member_callable(this, &ScriptEditorDebugger::_update_reason_content_height), CONNECT_DEFERRED);
-		hbc->add_child(reason);
-
-		HBoxContainer *buttons = heap_new(HBoxContainer);
-		buttons->set_v_size_flags(SIZE_SHRINK_END);
-		hbc->add_child(buttons);
-
-		buttons->add_child(heap_new(VSeparator));
-
-		skip_breakpoints = heap_new(Button);
-		skip_breakpoints->set_theme_type_variation(SCENE_NAME(FlatButton));
-		buttons->add_child(skip_breakpoints);
-		skip_breakpoints->set_tooltip_text(TTRC("Skip Breakpoints"));
-		skip_breakpoints->connect(SCENE_NAME(pressed), member_callable(this, &ScriptEditorDebugger::debug_skip_breakpoints));
-
-		ignore_error_breaks = heap_new(Button);
-		ignore_error_breaks->set_theme_type_variation(SCENE_NAME(FlatButton));
-		ignore_error_breaks->set_tooltip_text(TTRC("Ignore Error Breaks"));
-		buttons->add_child(ignore_error_breaks);
-		ignore_error_breaks->connect(SCENE_NAME(pressed), member_callable(this, &ScriptEditorDebugger::debug_ignore_error_breaks));
-
-		buttons->add_child(heap_new(VSeparator));
-
-		copy = heap_new(Button);
-		copy->set_theme_type_variation(SCENE_NAME(FlatButton));
-		buttons->add_child(copy);
-		copy->set_tooltip_text(TTRC("Copy Error"));
-		copy->connect(SCENE_NAME(pressed), member_callable(this, &ScriptEditorDebugger::debug_copy));
-
-		buttons->add_child(heap_new(VSeparator));
-
-		step = heap_new(Button);
-		step->set_theme_type_variation(SCENE_NAME(FlatButton));
-		buttons->add_child(step);
-		step->set_tooltip_text(TTRC("Step Into"));
-		step->set_shortcut(ED_GET_SHORTCUT("debugger/step_into"));
-		step->connect(SCENE_NAME(pressed), member_callable(this, &ScriptEditorDebugger::debug_step));
-
-		next = heap_new(Button);
-		next->set_theme_type_variation(SCENE_NAME(FlatButton));
-		buttons->add_child(next);
-		next->set_tooltip_text(TTRC("Step Over"));
-		next->set_shortcut(ED_GET_SHORTCUT("debugger/step_over"));
-		next->connect(SCENE_NAME(pressed), member_callable(this, &ScriptEditorDebugger::debug_next));
-
-		out = heap_new(Button);
-		out->set_theme_type_variation(SCENE_NAME(FlatButton));
-		buttons->add_child(out);
-		out->set_tooltip_text(TTRC("Step Out"));
-		out->set_shortcut(ED_GET_SHORTCUT("debugger/step_out"));
-		out->connect(SCENE_NAME(pressed), member_callable(this, &ScriptEditorDebugger::debug_out));
-
-		buttons->add_child(heap_new(VSeparator));
-
-		dobreak = heap_new(Button);
-		dobreak->set_theme_type_variation(SCENE_NAME(FlatButton));
-		buttons->add_child(dobreak);
-		dobreak->set_tooltip_text(TTRC("Break"));
-		dobreak->set_shortcut(ED_GET_SHORTCUT("debugger/break"));
-		dobreak->connect(SCENE_NAME(pressed), member_callable(this, &ScriptEditorDebugger::debug_break));
-
-		docontinue = heap_new(Button);
-		docontinue->set_theme_type_variation(SCENE_NAME(FlatButton));
-		buttons->add_child(docontinue);
-		docontinue->set_tooltip_text(TTRC("Continue"));
-		docontinue->set_shortcut(ED_GET_SHORTCUT("debugger/continue"));
-		docontinue->connect(SCENE_NAME(pressed), member_callable(this, &ScriptEditorDebugger::debug_continue));
+		_build_banner(vbc);
 
 		HSplitContainer *sc = heap_new(HSplitContainer);
 		sc->set_v_size_flags(SIZE_EXPAND_FILL);
@@ -2203,25 +2149,29 @@ ScriptEditorDebugger::ScriptEditorDebugger() {
 		VBoxContainer *stack_vb = heap_new(VBoxContainer);
 		stack_vb->set_h_size_flags(SIZE_EXPAND_FILL);
 		sc->add_child(stack_vb);
-		HBoxContainer *thread_hb = heap_new(HBoxContainer);
-		stack_vb->add_child(thread_hb);
-		thread_hb->add_child(heap_new(Label(TTRC("Thread:"))));
+		thread_row = heap_new(HBoxContainer);
+		stack_vb->add_child(thread_row);
+		thread_row->add_child(heap_new(Label(TTRC("Thread:"))));
 		threads = heap_new(OptionButton);
-		thread_hb->add_child(threads);
+		thread_row->add_child(threads);
 		threads->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
 		threads->set_h_size_flags(SIZE_EXPAND_FILL);
 		threads->connect(SCENE_NAME(item_selected), member_callable(this, &ScriptEditorDebugger::_select_thread));
 
+		Label *stack_heading = heap_new(Label(TTRC("How it got here")));
+		stack_heading->set_theme_type_variation("HeaderSmall");
+		stack_vb->add_child(stack_heading);
+
 		stack_dump = heap_new(Tree);
+		stack_dump->set_accessibility_name(TTRC("How it got here"));
 		stack_dump->set_custom_minimum_size(Size2(150, 0) * EDSCALE);
 		stack_dump->set_allow_reselect(true);
-		stack_dump->set_columns(1);
-		stack_dump->set_column_titles_visible(true);
-		stack_dump->set_column_title(0, TTRC("Stack Frames"));
+		stack_dump->set_columns(2);
+		stack_dump->set_select_mode(Tree::SELECT_ROW);
 		stack_dump->set_hide_root(true);
 		stack_dump->set_v_size_flags(SIZE_EXPAND_FILL);
 		stack_dump->set_theme_type_variation("TreeSecondary");
-		stack_dump->connect("cell_selected", member_callable(this, &ScriptEditorDebugger::_stack_dump_frame_selected));
+		stack_dump->connect(SCENE_NAME(item_selected), member_callable(this, &ScriptEditorDebugger::_stack_dump_frame_selected));
 		stack_vb->add_child(stack_dump);
 
 		VBoxContainer *inspector_vbox = heap_new(VBoxContainer);
@@ -2229,13 +2179,17 @@ ScriptEditorDebugger::ScriptEditorDebugger() {
 		inspector_vbox->set_h_size_flags(SIZE_EXPAND_FILL);
 		sc->add_child(inspector_vbox);
 
+		Label *values_heading = heap_new(Label(TTRC("Values right now")));
+		values_heading->set_theme_type_variation("HeaderSmall");
+		inspector_vbox->add_child(values_heading);
+
 		HBoxContainer *tools_hb = heap_new(HBoxContainer);
 		inspector_vbox->add_child(tools_hb);
 
 		search = heap_new(LineEdit);
 		search->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-		search->set_placeholder(TTRC("Filter Stack Variables"));
-		search->set_accessibility_name(TTRC("Filter Stack Variables"));
+		search->set_placeholder(TTRC("Find a value"));
+		search->set_accessibility_name(TTRC("Find a value"));
 		search->set_clear_button_enabled(true);
 		tools_hb->add_child(search);
 
