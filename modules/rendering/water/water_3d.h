@@ -39,6 +39,7 @@ private:
 	float clarity = 2.5f;
 	float refraction = 0.05f;
 	float foam_depth = 0.35f;
+	bool reflections = true;
 	Style style = STYLE_SMOOTH;
 	int color_steps = 4;
 
@@ -93,6 +94,10 @@ public:
 	float get_refraction() const { return refraction; }
 	void set_foam_depth(float in_depth);
 	float get_foam_depth() const { return foam_depth; }
+	// Reflects what is on the screen, such as a jetty or the far shore. The compatibility
+	// renderer draws none.
+	void set_reflections(bool in_reflections);
+	bool has_reflections() const { return reflections; }
 
 	// Low poly draws every face of the grid flat, bands the depth color and gives the foam a hard
 	// edge. A larger `cell_size` gives larger faces. The height lookup is the same in both styles.

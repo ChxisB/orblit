@@ -63,6 +63,9 @@
 		<member name="ocean" type="bool" setter="set_ocean" getter="is_ocean" default="false">
 			Draws a sea to the horizon and ignores [member size]. [member wave_height] is then the significant wave height and [member wavelength] the peak of a spectrum of 32 waves, 16 on Mobile and 8 on Compatibility.
 		</member>
+		<member name="reflections" type="bool" setter="set_reflections" getter="has_reflections" default="true">
+			The water reflects what is on the screen, such as a jetty or the far shore. What is off the screen reflects the sky, and inside a [ReflectionProbe] the probe is used instead. Forward+ searches in 16 steps and Mobile in 8. The Compatibility renderer draws no screen reflections.
+		</member>
 		<member name="refraction" type="float" setter="set_refraction" getter="get_refraction" default="0.05">
 			How far the picture under the water bends, as a fraction of the screen. [code]0[/code] turns bending off.
 		</member>

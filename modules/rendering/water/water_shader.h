@@ -7,13 +7,15 @@
 #include "scene/resources/spatial/clipmap_mesh.h"
 
 // The surface shaders of the lake, the sea and the river. All read the scene depth and the screen
-// behind the water, so the shore fades, the bottom bends and foam gathers where the water is
-// shallow. None uses a texture file. Foam and ripples come from sines, so a build of any
-// tier draws them without an asset.
+// behind the water, so the shore fades, the bottom bends, foam gathers where the water is
+// shallow and what stands on the shore is reflected. None uses a texture file. Foam and ripples
+// come from sines, so a build of any tier draws them without an asset.
 namespace WaterShader {
 
 // The lake needs a table of waves as long as the renderer draws. The river needs no table.
 constexpr const char *TERMS_MARK = "%TERMS%";
+// How many steps a reflection searches the screen with. None draws no screen reflection.
+constexpr const char *STEPS_MARK = "%STEPS%";
 
 // The fewest depth bands a low poly surface can have. One band would be a flat color.
 constexpr int MIN_POLY_STEPS = 2;
@@ -33,13 +35,107 @@ uniform float depth_is_signed = 0.0;
 uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
 uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear_mipmap;
 
+// The view depth of what is behind a pixel. Only two rows of the inverse projection bear on it,
+// so this skips the rest of the matrix.
+float scene_z(vec2 screen_uv, mat4 inv_projection) {
+	float raw = textureLod(depth_texture, screen_uv, 0.0).x;
+	float depth = raw * (1.0 + depth_is_signed) - depth_is_signed;
+	return (inv_projection[2][2] * depth + inv_projection[3][2]) / (inv_projection[2][3] * depth + inv_projection[3][3]);
+}
+
 // How far the water stands above what is behind it, in meters along the view.
 float water_depth(vec2 screen_uv, float surface_z, mat4 inv_projection) {
-	float raw = texture(depth_texture, screen_uv).x;
-	float depth = raw * (1.0 + depth_is_signed) - depth_is_signed;
-	vec4 view = inv_projection * vec4(screen_uv * 2.0 - 1.0, depth, 1.0);
-	view.xyz /= view.w;
-	return max(-view.z + surface_z, 0.0);
+	return max(surface_z - scene_z(screen_uv, inv_projection), 0.0);
+}
+
+// A ray reflected below the horizon would show the sky's ground, or search the bed, where real
+// water meets more water. Tilting the normal keeps the ray level at the lowest.
+vec3 above_horizon(vec3 normal, vec3 to_eye, vec3 up) {
+	vec3 ray = reflect(-to_eye, normal);
+	ray -= up * min(dot(ray, up), 0.0);
+	return normalize(to_eye + normalize(ray));
+}
+
+// The engine's own screen reflections skip see-through surfaces, so water searches the screen
+// itself. A second camera would draw the scene twice.
+uniform bool reflections = true;
+
+const int REFLECT_STEPS = %STEPS%;
+const int REFINE_STEPS = 4;
+// Meters a reflected ray runs. The screen's edge ends most searches first.
+const float REFLECT_REACH = 1000.0;
+
+// A ray in view space as it lies on the screen. Along it one over w changes evenly, and so does
+// z over w, which gives the depth of each point without a matrix.
+struct ScreenRay {
+	vec2 start;
+	vec2 travel;
+	vec2 inv_w;
+	vec2 z_over_w;
+};
+
+float ray_z(ScreenRay ray, float at) {
+	return mix(ray.z_over_w.x, ray.z_over_w.y, at) / mix(ray.inv_w.x, ray.inv_w.y, at);
+}
+
+// Above zero, the scene at this point of the ray is nearer than the ray.
+float behind_scene(ScreenRay ray, float at, mat4 inv_projection) {
+	return scene_z(ray.start + ray.travel * at, inv_projection) - ray_z(ray, at);
+}
+
+// Halves the span that holds the first hit.
+float refine_hit(ScreenRay ray, vec2 span, mat4 inv_projection) {
+	for (int i = 0; i < REFINE_STEPS; i++) {
+		float middle = 0.5 * (span.x + span.y);
+		span = behind_scene(ray, middle, inv_projection) > 0.0 ? vec2(span.x, middle) : vec2(middle, span.y);
+	}
+	return span.y;
+}
+
+// How far along the ray it first goes behind the scene, from 0 to 1. Below zero, it never does.
+float find_hit(ScreenRay ray, mat4 inv_projection) {
+	vec2 room = mix(ray.start, 1.0 - ray.start, step(0.0, ray.travel)) / max(abs(ray.travel), vec2(1e-6));
+	float stride = min(1.0, min(room.x, room.y)) / float(max(REFLECT_STEPS, 1));
+	float last_z = ray_z(ray, 0.0);
+	for (int i = 1; i <= REFLECT_STEPS; i++) {
+		float at = stride * float(i);
+		float z = ray_z(ray, at);
+		float behind = behind_scene(ray, at, inv_projection);
+		// Farther behind than one step could carry it, the ray is passing behind a thing.
+		if (behind > 0.0 && behind < 2.0 * (last_z - z) + 0.5) {
+			return refine_hit(ray, vec2(at - stride, at), inv_projection);
+		}
+		last_z = z;
+	}
+	return -1.0;
+}
+
+// What a reflected ray sees on the screen, in view space. Alpha is how far to trust it, and
+// zero leaves the sky and the probes.
+vec4 reflect_scene(vec3 origin, vec3 direction, mat4 projection, mat4 inv_projection) {
+	// A ray that turns back toward the eye comes from looking down, where water reflects too
+	// little to pay for a search. One that comes at the camera would need the far side of
+	// things, which no screen holds.
+	float weight = reflections ? smoothstep(0.3, 0.6, dot(direction, normalize(origin))) : 0.0;
+	if (REFLECT_STEPS == 0 || weight <= 0.0 || direction.z >= 0.0) {
+		return vec4(0.0);
+	}
+	vec3 end = origin + direction * REFLECT_REACH;
+	vec4 from = projection * vec4(origin, 1.0);
+	vec4 to = projection * vec4(end, 1.0);
+	ScreenRay ray;
+	ray.inv_w = 1.0 / vec2(from.w, to.w);
+	ray.z_over_w = vec2(origin.z, end.z) * ray.inv_w;
+	ray.start = from.xy * ray.inv_w.x * 0.5 + 0.5;
+	ray.travel = to.xy * ray.inv_w.y * 0.5 + 0.5 - ray.start;
+	float at = find_hit(ray, inv_projection);
+	if (at < 0.0) {
+		return vec4(0.0);
+	}
+	vec2 hit = ray.start + ray.travel * at;
+	// Fades out toward the edges, where the screen runs out.
+	vec2 inside = smoothstep(vec2(0.0), vec2(0.1), min(hit, 1.0 - hit));
+	return vec4(textureLod(screen_texture, hit, 0.0).rgb, weight * inside.x * inside.y);
 }
 
 void shade(vec2 screen_uv, float depth, vec3 normal, float extra_foam, out vec3 albedo, out vec3 emission, out float roughness) {
@@ -95,6 +191,8 @@ void fragment() {
 	ALBEDO = albedo;
 	EMISSION = emitted;
 	ROUGHNESS = rough;
+	NORMAL = above_horizon(normalize(NORMAL), VIEW, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+	RADIANCE = rough < 0.3 ? reflect_scene(VERTEX, reflect(-VIEW, NORMAL), PROJECTION_MATRIX, INV_PROJECTION_MATRIX) : vec4(0.0);
 }
 )GLSL";
 
@@ -139,14 +237,6 @@ vec3 sea_offset(vec2 rest, vec2 camera, inout vec3 slope) {
 		slope.y -= wave_dir[i].z * wave_amp[i].y * s * weight;
 	}
 	return offset;
-}
-
-// A ray reflected below the horizon would show the sky's ground, where real water meets more
-// water. Tilting the normal keeps the ray level at the lowest.
-vec3 above_horizon(vec3 normal, vec3 to_eye, vec3 up) {
-	vec3 ray = reflect(-to_eye, normal);
-	ray -= up * min(dot(ray, up), 0.0);
-	return normalize(to_eye + normalize(ray));
 }
 
 void vertex() {
@@ -205,6 +295,7 @@ void fragment() {
 	// Unseen slopes blur the highlight instead of glittering.
 	ROUGHNESS = pow(clamp(pow(rough, 4.0) + 2.0 * unseen, 0.0, 1.0), 0.25);
 	NORMAL = above_horizon(normal, VIEW, up);
+	RADIANCE = ROUGHNESS < 0.3 ? reflect_scene(VERTEX, reflect(-VIEW, NORMAL), PROJECTION_MATRIX, INV_PROJECTION_MATRIX) : vec4(0.0);
 }
 )GLSL";
 
@@ -244,20 +335,30 @@ void fragment() {
 	ALBEDO = albedo;
 	EMISSION = emitted;
 	ROUGHNESS = rough;
-	NORMAL = normal;
+	NORMAL = above_horizon(normal, VIEW, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+	RADIANCE = rough < 0.3 ? reflect_scene(VERTEX, reflect(-VIEW, NORMAL), PROJECTION_MATRIX, INV_PROJECTION_MATRIX) : vec4(0.0);
 }
 )GLSL";
 
-inline String lake_code(int in_terms) {
-	return (String(LAKE) + COMMON + LAKE_BODY).replace(TERMS_MARK, itos(in_terms));
+// A step is a depth read a pixel, so phones take half and the compatibility renderer none.
+// More steps than these cost time without changing the picture.
+inline int reflect_steps_for_renderer(const String &in_method) {
+	if (in_method == "forward_plus") {
+		return 16;
+	}
+	return in_method == "mobile" ? 8 : 0;
 }
 
-inline String sea_code(int in_terms) {
-	return (String(SEA) + COMMON + ClipmapMesh::SHADER_FUNCTIONS + SEA_BODY).replace(TERMS_MARK, itos(in_terms));
+inline String lake_code(int in_terms, int in_steps) {
+	return (String(LAKE) + COMMON + LAKE_BODY).replace(TERMS_MARK, itos(in_terms)).replace(STEPS_MARK, itos(in_steps));
 }
 
-inline String river_code() {
-	return String(RIVER).replace("void fragment()", String(COMMON) + "\nvoid fragment()");
+inline String sea_code(int in_terms, int in_steps) {
+	return (String(SEA) + COMMON + ClipmapMesh::SHADER_FUNCTIONS + SEA_BODY).replace(TERMS_MARK, itos(in_terms)).replace(STEPS_MARK, itos(in_steps));
+}
+
+inline String river_code(int in_steps) {
+	return String(RIVER).replace("void fragment()", String(COMMON) + "\nvoid fragment()").replace(STEPS_MARK, itos(in_steps));
 }
 
 } //namespace WaterShader

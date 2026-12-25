@@ -152,10 +152,33 @@ TEST_CASE("[WaterWaves] An ocean leaves out the waves its cells cannot draw") {
 
 TEST_CASE("[WaterShader] The sea shader compiles for every renderer") {
 	for (const int count : { 8, 16, 32 }) {
-		const String code = WaterShader::sea_code(count);
+		const String code = WaterShader::sea_code(count, 16);
 		CHECK_FALSE(code.contains(WaterShader::TERMS_MARK));
+		CHECK_FALSE(code.contains(WaterShader::STEPS_MARK));
 		check_compiles(code);
 	}
+}
+
+TEST_CASE("[WaterShader] The renderer decides how far a reflection searches") {
+	CHECK_EQ(WaterShader::reflect_steps_for_renderer("forward_plus"), 16);
+	CHECK_EQ(WaterShader::reflect_steps_for_renderer("mobile"), 8);
+	CHECK_EQ(WaterShader::reflect_steps_for_renderer("gl_compatibility"), 0);
+}
+
+TEST_CASE("[Stage][Water3D] Reflections are on until they are turned off") {
+	Water3D *water = heap_new(Water3D);
+	const Ref<ShaderMaterial> material = water->get_material_override();
+	CHECK(water->has_reflections());
+	water->set_reflections(false);
+	CHECK_EQ(bool(material->get_shader_parameter("reflections")), false);
+	heap_delete(water);
+
+	River3D *river = heap_new(River3D);
+	CHECK(river->has_reflections());
+	river->set_reflections(false);
+	const Ref<ShaderMaterial> flow = river->get_material_override();
+	CHECK_EQ(bool(flow->get_shader_parameter("reflections")), false);
+	heap_delete(river);
 }
 
 TEST_CASE("[Stage][Water3D] An ocean has no edge and draws the clipmap") {
@@ -187,21 +210,23 @@ TEST_CASE("[Stage][Water3D] A new surface gives the material a new shader with c
 
 TEST_CASE("[WaterShader] The lake and river shaders compile") {
 	for (const int count : { 3, 4, 8 }) {
-		check_compiles(WaterShader::lake_code(count));
+		check_compiles(WaterShader::lake_code(count, 8));
 	}
-	check_compiles(WaterShader::river_code());
+	for (const int steps : { 0, 8, 16 }) {
+		check_compiles(WaterShader::river_code(steps));
+	}
 }
 
 TEST_CASE("[WaterShader] Both shaders read the step count and are smooth with none") {
 	// The style is a uniform, so one compile covers both styles.
-	CHECK(WaterShader::lake_code(4).contains("uniform float poly_steps = 0.0;"));
-	CHECK(WaterShader::river_code().contains("uniform float poly_steps = 0.0;"));
-	CHECK(WaterShader::lake_code(4).contains("dFdx(VERTEX)"));
-	CHECK(WaterShader::river_code().contains("dFdx(VERTEX)"));
+	CHECK(WaterShader::lake_code(4, 12).contains("uniform float poly_steps = 0.0;"));
+	CHECK(WaterShader::river_code(12).contains("uniform float poly_steps = 0.0;"));
+	CHECK(WaterShader::lake_code(4, 12).contains("dFdx(VERTEX)"));
+	CHECK(WaterShader::river_code(12).contains("dFdx(VERTEX)"));
 }
 
 TEST_CASE("[WaterShader] The lake table is as long as the renderer draws") {
-	const String code = WaterShader::lake_code(4);
+	const String code = WaterShader::lake_code(4, 12);
 	CHECK(code.contains("uniform vec4 wave_dir[4];"));
 	CHECK(code.contains("i < 4;"));
 	CHECK_FALSE(code.contains(WaterShader::TERMS_MARK));

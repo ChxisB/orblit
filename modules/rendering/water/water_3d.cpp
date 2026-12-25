@@ -38,7 +38,8 @@ void Water3D::rebuild_surface() {
 	// A material only takes its values when the shader it is given already has code.
 	Ref<Shader> shader;
 	shader.instantiate();
-	shader->set_code(ocean ? WaterShader::sea_code(terms) : WaterShader::lake_code(terms));
+	const int steps = WaterShader::reflect_steps_for_renderer(method);
+	shader->set_code(ocean ? WaterShader::sea_code(terms, steps) : WaterShader::lake_code(terms, steps));
 	material->set_shader(shader);
 	material->set_shader_parameter("pixel_waves", method == "forward_plus");
 	material->set_shader_parameter("ring_cells", ClipmapMesh::CELLS);
@@ -102,6 +103,7 @@ void Water3D::write_look() {
 	material->set_shader_parameter("refraction", refraction);
 	material->set_shader_parameter("foam_depth", foam_depth);
 	material->set_shader_parameter("poly_steps", style == STYLE_LOW_POLY ? float(color_steps) : 0.0f);
+	material->set_shader_parameter("reflections", reflections);
 }
 
 void Water3D::update_frame_processing() {
@@ -218,6 +220,11 @@ void Water3D::set_foam_depth(float in_depth) {
 	write_look();
 }
 
+void Water3D::set_reflections(bool in_reflections) {
+	reflections = in_reflections;
+	write_look();
+}
+
 void Water3D::set_style(Style in_style) {
 	RETURN_IF_BAD_INDEX(int(in_style), int(STYLE_LOW_POLY) + 1);
 	style = in_style;
@@ -283,6 +290,8 @@ void Water3D::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_refraction"), &Water3D::get_refraction);
 	ClassRegistry::bind_method(D_METHOD("set_foam_depth", "meters"), &Water3D::set_foam_depth);
 	ClassRegistry::bind_method(D_METHOD("get_foam_depth"), &Water3D::get_foam_depth);
+	ClassRegistry::bind_method(D_METHOD("set_reflections", "enabled"), &Water3D::set_reflections);
+	ClassRegistry::bind_method(D_METHOD("has_reflections"), &Water3D::has_reflections);
 	ClassRegistry::bind_method(D_METHOD("set_style", "style"), &Water3D::set_style);
 	ClassRegistry::bind_method(D_METHOD("get_style"), &Water3D::get_style);
 	ClassRegistry::bind_method(D_METHOD("set_color_steps", "steps"), &Water3D::set_color_steps);
@@ -313,6 +322,7 @@ void Water3D::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "clarity", PROPERTY_HINT_RANGE, "0.1,50,0.1,or_greater,suffix:m"), "set_clarity", "get_clarity");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "refraction", PROPERTY_HINT_RANGE, "0,0.5,0.001"), "set_refraction", "get_refraction");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "foam_depth", PROPERTY_HINT_RANGE, "0.01,5,0.01,suffix:m"), "set_foam_depth", "get_foam_depth");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "reflections"), "set_reflections", "has_reflections");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "style", PROPERTY_HINT_ENUM, "Smooth,Low Poly"), "set_style", "get_style");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "color_steps", PROPERTY_HINT_RANGE, "2,12,1,or_greater"), "set_color_steps", "get_color_steps");
 
