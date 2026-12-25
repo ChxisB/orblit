@@ -237,8 +237,7 @@ private:
 	FBXImporterManager *fbx_importer_manager = nullptr;
 	EditorNativeShaderSourceVisualizer *native_shader_source_visualizer = nullptr;
 	AiEditorHost *ai_host = nullptr;
-	Button *todo_button = nullptr;
-	Button *assistant_button = nullptr;
+	MenuButton *project_button = nullptr;
 #ifndef ANDROID_ENABLED
 	AndroidSDKManager *android_sdk_manager = nullptr;
 #endif

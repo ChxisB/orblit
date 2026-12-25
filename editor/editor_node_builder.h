@@ -7,11 +7,11 @@
 #include "scene/stage/entity.h"
 
 class DockSplitContainer;
-class Button;
 class Control;
 class DockTabContainer;
 class EditorAudioBuses;
 class EditorNode;
+class EditorPanelMenu;
 class FileSystemDock;
 class HBoxContainer;
 class Shortcut;
@@ -41,6 +41,7 @@ class EditorNodeBuilder final {
 	LocalVector<DockTabContainer *> dock_slots;
 	FileSystemDock *filesystem_dock = nullptr;
 	EditorAudioBuses *audio_bus_editor = nullptr;
+	EditorPanelMenu *panel_menu = nullptr;
 	bool can_expand_into_title = false;
 
 	void configure_engine();
@@ -62,17 +63,17 @@ class EditorNodeBuilder final {
 	void register_menu_shortcuts();
 
 	void create_menu_bar();
+	void create_project_button();
+	void create_title_bar_controls();
 	void create_renderer_selector();
 	void fill_renderer_selector();
 	void create_header_controls();
 	void create_header_widgets();
-	void create_panel_buttons();
-	Button *make_panel_button(const Ref<Shortcut> &in_shortcut, const String &in_name);
 	void create_bottom_panel();
 	void create_docks();
 	void create_bottom_docks();
 	void create_side_islands();
-	void add_side_island(Control *in_content, Button *in_toggle);
+	void add_side_island(Control *in_content, const String &in_name, const Ref<Shortcut> &in_shortcut);
 	void create_confirmation_dialogs();
 	void create_android_dialogs();
 	void create_file_dialogs();

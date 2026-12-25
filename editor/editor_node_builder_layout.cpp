@@ -1,6 +1,7 @@
 /**************************************************************************/
 /*  editor_node_builder_layout.cpp                                        */
 
+#include "core/config/engine.h"
 #include "core/object/callable_mp.h"
 #include "core/os/keyboard.h"
 #include "editor/ai/ai_chat_dock.h"
@@ -23,6 +24,7 @@
 #include "editor/editor_string_names.h"
 #include "editor/file_system/editor_file_system.h"
 #include "editor/inspector/editor_inspector.h"
+#include "editor/run/editor_run_bar.h"
 #include "editor/scene/editor_scene_tabs.h"
 #include "editor/scene/particle_process_material_editor_plugin.h"
 #include "editor/settings/editor_command_palette.h"
@@ -31,6 +33,7 @@
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/editor_bottom_panel.h"
 #include "editor/widgets/editor_icon_manager.h"
+#include "editor/widgets/editor_panel_menu.h"
 #include "editor/widgets/editor_switcher.h"
 #include "editor/widgets/editor_title_bar.h"
 #include "scene/stage/timer.h"
@@ -232,7 +235,8 @@ void EditorNodeBuilder::create_center_island() {
 	scene_column = make_child(island, heap_new(VBoxContainer));
 	scene_column->add_theme_constant_override("separation", 0);
 
-	node.scene_tabs = make_child(scene_column, heap_new(EditorSceneTabs));
+	// The tabs join the title bar once the menus are in it.
+	node.scene_tabs = heap_new(EditorSceneTabs);
 	node.scene_tabs->connect("tab_changed", member_callable(&node, &EditorNode::_set_current_scene));
 	node.scene_tabs->connect("tab_closed", member_callable(&node, &EditorNode::_scene_tab_closed));
 
@@ -258,7 +262,7 @@ void EditorNodeBuilder::create_main_screen() {
 	Panel *screen_ring = make_child(screen_frame, heap_new(Panel));
 	screen_ring->set_theme_type_variation("IslandRing");
 	screen_ring->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
-	node.title_bar->set_center_control(node.editor_main_screen->get_internal_container());
+	node.editor_main_screen->get_internal_container()->reparent(node.title_bar);
 	node.editor_dock_manager->register_dock_slot(node.editor_main_screen);
 
 	// The scene root only holds the edited scene, so it takes no input and no spatial queries.
@@ -319,16 +323,16 @@ void EditorNodeBuilder::create_bottom_docks() {
 	node.log = add_dock_of(node.editor_dock_manager, heap_new(EditorLog));
 }
 
-// Each side panel is an island at the far right, outside the dock slots, so it has no dock menu. Its header
-// button shows and hides it, and it starts hidden.
-void EditorNodeBuilder::add_side_island(Control *in_content, Button *in_toggle) {
+// Each side panel is an island at the far right, outside the dock slots, so it has no dock menu. The top bar's
+// three dots show and hide it, and it starts hidden.
+void EditorNodeBuilder::add_side_island(Control *in_content, const String &in_name, const Ref<Shortcut> &in_shortcut) {
 	PanelContainer *island = heap_new(PanelContainer);
 	island->set_theme_type_variation("SideIsland");
 	island->set_custom_minimum_size(Size2(SIDE_PANEL_WIDTH * EDSCALE, 0));
 	island->hide();
 	island->add_child(in_content);
 	content_row->add_child(island);
-	in_toggle->connect(SCENE_NAME(toggled), member_callable(static_cast<CanvasItem *>(island), &CanvasItem::set_visible));
+	panel_menu->add_panel(in_name, island, in_shortcut);
 }
 
 void EditorNodeBuilder::create_side_islands() {
@@ -336,8 +340,13 @@ void EditorNodeBuilder::create_side_islands() {
 	AiEditorHost *host = node.ai_host;
 	AiLinkPanel *link_panel = heap_new(AiLinkPanel(host->get_link(), host->get_clients()));
 
-	add_side_island(heap_new(TodoDock), node.todo_button);
-	add_side_island(heap_new(AiChatDock(host->get_catalogue(), host->get_keys(), host->get_choice(), link_panel)), node.assistant_button);
+	add_side_island(heap_new(TodoDock), TTRC("Todo"), ED_SHORTCUT_AND_COMMAND("bottom_panels/toggle_todo_bottom_panel", TTRC("Toggle Todo")));
+	add_side_island(heap_new(AiChatDock(host->get_catalogue(), host->get_keys(), host->get_choice(), link_panel)), TTRC("Chat"), ED_SHORTCUT_AND_COMMAND("editor/toggle_chat", TTRC("Toggle Chat")));
+	// Recovery mode builds no Movie Maker button, so it offers no menu for it.
+	if (!Engine::get_singleton()->is_recovery_mode_hint()) {
+		panel_menu->get_popup()->add_separator();
+		panel_menu->get_popup()->add_submenu_entity_item(TTRC("Movie Maker"), node.project_run_bar->create_movie_maker_menu());
+	}
 
 	node.center_split->connect(SCENE_NAME(resized), member_callable(&node, &EditorNode::_vp_resized));
 }

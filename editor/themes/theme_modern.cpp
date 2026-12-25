@@ -685,15 +685,12 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 	Ref<StyleBoxFlat> center = _box(palette.panel, palette.line, island_radius, 0);
 	center->set_border_width_all(edge_width);
 	center->set_content_margin_all(pad);
-	// The scene tabs bar draws nothing, so it can reach the top without covering the edge line.
-	center->set_content_margin(SIDE_TOP, 0);
 	in_theme->set_type_variation("CenterIsland", "PanelContainer");
 	in_theme->set_stylebox(SCENE_NAME(panel), "CenterIsland", center);
 
-	// The island is the only box. The tab group grows 4 past its tabs, so these margins leave its pill one pad
-	// from the island's edges and from the viewport below.
+	// The tab group grows 4 past its tabs. These margins keep its pill inside the strip's own box.
 	in_theme->set_stylebox("SceneTabsBackground", EditorStringName(EditorStyles),
-			EditorThemeManager::make_empty_stylebox(4, 12, 0, 12));
+			EditorThemeManager::make_empty_stylebox(4, 4, 4, 4));
 	in_theme->set_stylebox("Content", EditorStringName(EditorStyles), EditorThemeManager::make_empty_stylebox(0, 0, 0, 0));
 
 	// The viewport and scrolled dock content are square. This ring lies over their corners in the island's
