@@ -20,12 +20,12 @@
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
 #include "editor/widgets/editor_file_dialog.h"
-#include "scene/resources/font.h"
 #include "scene/resources/style_box_flat.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/timer.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/margin_container.h"
+#include "scene/ui/panel.h"
 #include "scene/ui/separator.h"
 #include "systems/audio/audio_system.h"
 
@@ -568,10 +568,10 @@ Variant EditorAudioBus::_get_send_drag_data() {
 	preview->set_text(vformat(TTR("%s goes into..."), track_name->get_text()));
 	set_drag_preview(preview);
 
-	Dictionary data;
-	data["type"] = "send_audio_bus";
-	data["index"] = get_index();
-	return data;
+	Dictionary drag;
+	drag["type"] = "send_audio_bus";
+	drag["index"] = get_index();
+	return drag;
 }
 
 bool EditorAudioBus::can_drop_data(const Point2 &in_point, const Variant &in_data_arg) const {

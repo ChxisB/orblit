@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include "core/os/thread.h"
 #include "editor/docks/editor_dock.h"
 #include "scene/ui/button.h"
 #include "scene/ui/line_edit.h"

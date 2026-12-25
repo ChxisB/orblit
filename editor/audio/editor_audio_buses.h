@@ -12,7 +12,6 @@
 #include "scene/ui/line_edit.h"
 #include "scene/ui/menu_button.h"
 #include "scene/ui/option_button.h"
-#include "scene/ui/panel.h"
 #include "scene/ui/panel_container.h"
 #include "scene/ui/scroll_container.h"
 #include "scene/ui/slider.h"
