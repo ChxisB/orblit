@@ -40,6 +40,12 @@
 		<member name="snow" type="float" setter="set_snow" getter="get_snow" default="0.0">
 			How hard it snows, from [code]0[/code] to [code]1[/code]. See [member SkyCycle.snow].
 		</member>
+		<member name="snow_cover" type="float" setter="set_snow_cover" getter="get_snow_cover" default="0.0">
+			How much snow lies on the world, from [code]0[/code] to [code]1[/code]. See [member SkyCycle.snow_cover].
+		</member>
+		<member name="wetness" type="float" setter="set_wetness" getter="get_wetness" default="0.0">
+			How wet the world is, from [code]0[/code] to [code]1[/code]. See [member SkyCycle.wetness].
+		</member>
 	</members>
 	<constants>
 		<constant name="PRESET_CUSTOM" value="0" enum="Preset">

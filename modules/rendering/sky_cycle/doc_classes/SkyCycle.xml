@@ -129,6 +129,9 @@
 		<member name="snow" type="float" setter="set_snow" getter="get_snow" default="0.0">
 			How hard it snows, from [code]0[/code] to [code]1[/code]. Flakes drift with [member cloud_wind] and are kept out by the same colliders as [member rain]. At [code]0[/code] nothing is made or drawn. Values outside the range are clamped.
 		</member>
+		<member name="snow_cover" type="float" setter="set_snow_cover" getter="get_snow_cover" default="0.0">
+			How much snow lies on the world, from [code]0[/code] to [code]1[/code]. It shows on [Ground3D] and on materials with [member BaseMaterial3D.weather_enabled]. It does not build up from [member snow] on its own. Set it, or change to a weather that has it. Values outside the range are clamped.
+		</member>
 		<member name="star_brightness" type="float" setter="set_star_brightness" getter="get_star_brightness" default="1.0">
 			How bright the stars are. A negative value becomes [code]0[/code].
 		</member>
@@ -155,6 +158,9 @@
 		</member>
 		<member name="utc_offset" type="float" setter="set_utc_offset" getter="get_utc_offset" default="0.0">
 			The hours that local time is ahead of UTC. It is clamped from [code]-14[/code] to [code]14[/code].
+		</member>
+		<member name="wetness" type="float" setter="set_wetness" getter="get_wetness" default="0.0">
+			How wet the world is, from [code]0[/code] to [code]1[/code]. It shows on [Ground3D] and on materials with [member BaseMaterial3D.weather_enabled]. It does not build up from [member rain] on its own. Set it, or change to a weather that has it. Values outside the range are clamped.
 		</member>
 		<member name="year" type="int" setter="set_year" getter="get_year" default="2024">
 			The year, from [code]1[/code] to [code]9999[/code].

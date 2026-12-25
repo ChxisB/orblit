@@ -1,0 +1,56 @@
+/**************************************************************************/
+/*  world_weather.cpp                                                     */
+/**************************************************************************/
+
+#include "world_weather.h"
+
+#include "systems/rendering/rendering_system.h"
+
+namespace WorldWeather {
+
+static constexpr const char *SURFACE_VALUE = "orblit_surface_weather";
+static constexpr const char *SHELTER_VALUE = "orblit_shelter";
+// A corner no point is near, so every place reads as open.
+static constexpr real_t NO_SHELTER = 1.0e9;
+
+static Vector4 values(0, 0, NO_SHELTER, NO_SHELTER);
+static RID shelter;
+
+static void write_values(const Vector4 &in_values) {
+	if (in_values != values) {
+		values = in_values;
+		RS::get_singleton()->global_shader_parameter_set(SURFACE_VALUE, values);
+	}
+}
+
+void register_shader_values() {
+	RS *rendering = RS::get_singleton();
+	rendering->global_shader_parameter_add(SURFACE_VALUE, RenderingSystemEnums::GLOBAL_VAR_TYPE_VEC4, Vector4(0, 0, NO_SHELTER, NO_SHELTER));
+	rendering->global_shader_parameter_add(SHELTER_VALUE, RenderingSystemEnums::GLOBAL_VAR_TYPE_SAMPLER2D, RID());
+	values = Vector4(0, 0, NO_SHELTER, NO_SHELTER);
+	shelter = RID();
+}
+
+void set_surface(real_t in_wetness, real_t in_snow_cover) {
+	write_values(Vector4(in_wetness, in_snow_cover, values.z, values.w));
+}
+
+void set_shelter(const RID &in_heights) {
+	if (in_heights == shelter) {
+		return;
+	}
+	shelter = in_heights;
+	RS::get_singleton()->global_shader_parameter_set(SHELTER_VALUE, shelter);
+	// A new grid has no cells cast yet.
+	write_values(Vector4(values.x, values.y, NO_SHELTER, NO_SHELTER));
+}
+
+void set_shelter_corner(const Vector2 &in_low) {
+	write_values(Vector4(values.x, values.y, in_low.x, in_low.y));
+}
+
+Vector4 get_values() {
+	return values;
+}
+
+} // namespace WorldWeather

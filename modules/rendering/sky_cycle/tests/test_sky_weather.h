@@ -8,6 +8,7 @@
 
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
+#include "scene/resources/world_weather.h"
 #include "tests/test_utils.h"
 
 namespace TestSkyCycle {
@@ -97,6 +98,24 @@ TEST_CASE("[Sky][SkyCycle][Stage] A change of weather moves over its time and th
 	leave_stage(sky);
 }
 
+TEST_CASE("[Sky][SkyCycle][Stage] Rain wets the world over the change and a leaving sky dries it") {
+	SkyCycle *sky = make_equinox_sky(12.0);
+	enter_stage(sky);
+	sky->change_weather(make_weather(SkyWeather::PRESET_RAIN), 10.0);
+
+	sky->advance_clock(5.0);
+	CHECK(sky->get_wetness() == doctest::Approx(0.425));
+	CHECK(WorldWeather::get_values().x == doctest::Approx(0.425));
+
+	sky->change_weather(make_weather(SkyWeather::PRESET_SNOW), 0.0);
+	CHECK(WorldWeather::get_values().y == doctest::Approx(sky->get_snow_cover()));
+	CHECK(sky->get_snow_cover() > 0.5);
+
+	leave_stage(sky);
+	CHECK(WorldWeather::get_values().x == 0.0);
+	CHECK(WorldWeather::get_values().y == 0.0);
+}
+
 TEST_CASE("[Sky][SkyCycle][Stage] A change of weather moves in finer steps than the clock") {
 	SkyCycle *sky = make_equinox_sky(12.0);
 	enter_stage(sky);
@@ -124,7 +143,7 @@ TEST_CASE("[Sky][SkyCycle][Stage] Time already waiting does not count toward a n
 TEST_CASE("[Sky][SkyWeather] The editor undoes a preset with the values it fills") {
 	List<StringName> linked;
 	ClassRegistry::get_linked_properties_info("SkyWeather", "preset", &linked);
-	CHECK(linked.size() == 9);
+	CHECK(linked.size() == 11);
 }
 
 #endif // TOOLS_ENABLED

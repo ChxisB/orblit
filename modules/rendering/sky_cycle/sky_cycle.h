@@ -88,6 +88,8 @@ class SkyCycle final : public WorldEnvironment {
 	real_t overcast = 0.0;
 	real_t rain = 0.0;
 	real_t snow = 0.0;
+	real_t wetness = 0.0;
+	real_t snow_cover = 0.0;
 	SkyPrecipitation *precipitation = nullptr;
 	SkyWeatherChange weather_change;
 
@@ -202,6 +204,10 @@ public:
 	real_t get_rain() const;
 	void set_snow(real_t in_snow);
 	real_t get_snow() const;
+	void set_wetness(real_t in_wetness);
+	real_t get_wetness() const;
+	void set_snow_cover(real_t in_cover);
+	real_t get_snow_cover() const;
 
 	void change_weather(const Ref<SkyWeather> &in_weather, double in_seconds);
 

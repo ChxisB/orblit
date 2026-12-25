@@ -16,6 +16,7 @@
 #include "scene/resources/image_texture.h"
 #include "scene/resources/shader.h"
 #include "scene/resources/sky.h"
+#include "scene/resources/world_weather.h"
 #include "scene/spatial/light_spatial.h"
 
 namespace {
@@ -213,8 +214,10 @@ void SkyCycle::write_lighting(const SkyScatterState &in_state_arg) {
 
 // Most skies never rain, so the drops are made when there is first something to show.
 void SkyCycle::write_precipitation(const Color &in_light) {
+	WorldWeather::set_surface(wetness, snow_cover);
 	if (!precipitation) {
-		if (rain <= 0.0 && snow <= 0.0) {
+		// Wet or snowy ground needs the roof grid as much as falling rain does.
+		if (rain <= 0.0 && snow <= 0.0 && wetness <= 0.0 && snow_cover <= 0.0) {
 			return;
 		}
 		precipitation = heap_new(SkyPrecipitation);
@@ -262,6 +265,11 @@ void SkyCycle::_notification(int in_what) {
 	switch (in_what) {
 		case NOTIFICATION_ENTER_STAGE: {
 			update_frame_processing();
+			WorldWeather::set_surface(wetness, snow_cover);
+		} break;
+
+		case NOTIFICATION_EXIT_STAGE: {
+			WorldWeather::set_surface(0.0, 0.0);
 		} break;
 
 		case NOTIFICATION_START: {
@@ -619,6 +627,26 @@ real_t SkyCycle::get_snow() const {
 	return snow;
 }
 
+void SkyCycle::set_wetness(real_t in_wetness) {
+	RETURN_IF(!Math::is_finite(in_wetness));
+	wetness = CLAMP(in_wetness, real_t(0), real_t(1));
+	update_sky();
+}
+
+real_t SkyCycle::get_wetness() const {
+	return wetness;
+}
+
+void SkyCycle::set_snow_cover(real_t in_cover) {
+	RETURN_IF(!Math::is_finite(in_cover));
+	snow_cover = CLAMP(in_cover, real_t(0), real_t(1));
+	update_sky();
+}
+
+real_t SkyCycle::get_snow_cover() const {
+	return snow_cover;
+}
+
 SkyWeatherValues SkyCycle::get_weather_values() const {
 	SkyWeatherValues values;
 	values.cloud_coverage = cloud_coverage;
@@ -630,6 +658,8 @@ SkyWeatherValues SkyCycle::get_weather_values() const {
 	values.overcast = overcast;
 	values.rain = rain;
 	values.snow = snow;
+	values.wetness = wetness;
+	values.snow_cover = snow_cover;
 	return values;
 }
 
@@ -645,6 +675,8 @@ void SkyCycle::apply_weather(const SkyWeatherValues &in_values) {
 	overcast = in_values.overcast;
 	rain = in_values.rain;
 	snow = in_values.snow;
+	wetness = in_values.wetness;
+	snow_cover = in_values.snow_cover;
 	update_frame_processing();
 	update_sky();
 }
@@ -796,6 +828,10 @@ void SkyCycle::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_rain"), &SkyCycle::get_rain);
 	ClassRegistry::bind_method(D_METHOD("set_snow", "snow"), &SkyCycle::set_snow);
 	ClassRegistry::bind_method(D_METHOD("get_snow"), &SkyCycle::get_snow);
+	ClassRegistry::bind_method(D_METHOD("set_wetness", "wetness"), &SkyCycle::set_wetness);
+	ClassRegistry::bind_method(D_METHOD("get_wetness"), &SkyCycle::get_wetness);
+	ClassRegistry::bind_method(D_METHOD("set_snow_cover", "cover"), &SkyCycle::set_snow_cover);
+	ClassRegistry::bind_method(D_METHOD("get_snow_cover"), &SkyCycle::get_snow_cover);
 	ClassRegistry::bind_method(D_METHOD("change_weather", "weather", "seconds"), &SkyCycle::change_weather);
 
 	ClassRegistry::bind_method(D_METHOD("advance_clock", "seconds"), &SkyCycle::advance_clock);
@@ -846,6 +882,8 @@ void SkyCycle::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "overcast", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_overcast", "get_overcast");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "rain", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_rain", "get_rain");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "snow", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_snow", "get_snow");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "wetness", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_wetness", "get_wetness");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "snow_cover", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_snow_cover", "get_snow_cover");
 
 	ADD_GROUP("Lighting", "");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sun_energy", PROPERTY_HINT_RANGE, "0,16,0.01,or_greater"), "set_sun_energy", "get_sun_energy");

@@ -146,6 +146,7 @@
 #include "scene/resources/theme.h"
 #include "scene/resources/video_stream.h"
 #include "scene/resources/world_planar.h"
+#include "scene/resources/world_weather.h"
 #include "scene/theme/theme_db.h"
 #include "systems/display/display_system.h"
 #include "systems/rendering/rendering_system.h"
@@ -367,6 +368,8 @@ void register_scene_types() {
 	OS::get_singleton()->yield(); // may take time to init
 
 	Entity::init_node_hrcr();
+
+	WorldWeather::register_shader_values();
 
 	if constexpr (ORBLIT_IS_CLASS_ENABLED(CompressedTexture2D)) {
 		resource_loader_compressed_texture.instantiate();

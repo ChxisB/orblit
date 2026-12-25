@@ -7,6 +7,7 @@
 #include "scene/resources/multimesh.h"
 #include "scene/resources/shader.h"
 #include "scene/resources/spatial/primitive_meshes.h"
+#include "scene/resources/world_weather.h"
 #include "scene/spatial/camera_spatial.h"
 #include "scene/spatial/multimesh_instance_spatial.h"
 #include "scene/stage/viewport.h"
@@ -21,6 +22,8 @@
 const SkyPrecipitation::Look SkyPrecipitation::RAIN_LOOK = { "Rain", "", MAX_DROPS, 9.0, 0.35, 1.4 };
 const SkyPrecipitation::Look SkyPrecipitation::SNOW_LOOK = { "Snow", "#define SNOW\n", MAX_FLAKES, 1.2, 0.3, 2.0 };
 const SkyPrecipitation::Look SkyPrecipitation::SPLASH_LOOK = { "Splashes", "#define SPLASH\n", MAX_SPLASHES, 0.0, 0.0, 1.6 };
+
+static_assert(SkyShelter::CELLS * SkyShelter::CELL_SIZE == WorldWeather::SHELTER_SPAN);
 
 namespace {
 
@@ -214,9 +217,11 @@ void SkyPrecipitation::set_weather(const SkyWeatherValues &in_values, const Colo
 	set_kind(rain, in_values.rain, in_values.cloud_wind, in_light);
 	set_kind(snow, in_values.snow, in_values.cloud_wind, in_light);
 	set_kind(splashes, in_values.rain, in_values.cloud_wind, in_light);
-	const bool falling = (in_values.rain > 0.0 || in_values.snow > 0.0) && !Engine::get_singleton()->is_editor_hint();
+	const bool in_game = !Engine::get_singleton()->is_editor_hint();
+	const bool falling = in_game && (in_values.rain > 0.0 || in_values.snow > 0.0);
 	set_internal_frame_enabled(falling);
-	set_internal_step_enabled(falling);
+	// Wet and snowy ground reads the roof grid after the rain has stopped.
+	set_internal_step_enabled(falling || (in_game && (in_values.wetness > 0.0 || in_values.snow_cover > 0.0)));
 }
 
 // The distance fallen is added up here, so a change of wind turns the drops
@@ -241,6 +246,7 @@ void SkyPrecipitation::cast_shelter() {
 	}
 	const Vector3 eye = camera->get_global_position();
 	shelter.update(Vector2(eye.x, eye.z), RAYS_PER_STEP, [space, eye](const Vector2 &in_at) { return find_roof(space, in_at, eye.y); });
+	WorldWeather::set_shelter_corner(shelter.get_low());
 	for (const Kind *kind : { &rain, &snow, &splashes }) {
 		if (kind->material.is_valid()) {
 			kind->material->set_shader_parameter("shelter_low", shelter.get_low());
@@ -251,6 +257,15 @@ void SkyPrecipitation::cast_shelter() {
 
 void SkyPrecipitation::_notification(int in_what) {
 	switch (in_what) {
+		case NOTIFICATION_ENTER_STAGE: {
+			shelter.make_texture();
+			WorldWeather::set_shelter(shelter.get_texture()->get_rid());
+		} break;
+
+		case NOTIFICATION_EXIT_STAGE: {
+			WorldWeather::set_shelter(RID());
+		} break;
+
 		case NOTIFICATION_INTERNAL_FRAME: {
 			fall(rain, get_frame_delta());
 			fall(snow, get_frame_delta());
