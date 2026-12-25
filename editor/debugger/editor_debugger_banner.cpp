@@ -58,7 +58,8 @@ void EditorDebuggerBanner::show_paused(const String &in_error, const String &in_
 		is_error = true;
 		text = vformat(TTR("Paused: %s"), in_error);
 	}
-	_show(STATE_PAUSED, text, in_place);
+	// Pausing by hand stops outside any script, so there is no place to name.
+	_show(STATE_PAUSED, text, in_place.is_empty() ? TTR("Press Continue to carry on.") : in_place);
 }
 
 String EditorDebuggerBanner::get_title() const {

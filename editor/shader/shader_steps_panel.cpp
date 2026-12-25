@@ -53,6 +53,8 @@ void EditorShaderStepsPanel::show_preview(const Ref<Shader> &in_shader) {
 	if (!preview) {
 		preview = heap_new(MaterialEditor);
 		preview->set_autohide_buttons(true);
+		// The material view asks for more height than this corner has.
+		preview->set_custom_minimum_size(Size2());
 		preview->set_anchors_and_offsets_preset(PRESET_FULL_RECT);
 		preview_frame->add_child(preview);
 		preview_material.instantiate();
@@ -101,7 +103,7 @@ void EditorShaderStepsPanel::_show_settings() {
 		setting_buttons[i]->set_text(settings[i].name);
 		setting_buttons[i]->set_accessibility_name(settings[i].name);
 	}
-	no_settings->set_visible(settings.is_empty());
+	settings_heading->set_visible(!settings.is_empty());
 }
 
 void EditorShaderStepsPanel::_add_step_row() {
@@ -209,21 +211,31 @@ EditorShaderStepsPanel::EditorShaderStepsPanel() {
 	ScrollContainer *scroll = heap_new(ScrollContainer);
 	scroll->set_horizontal_scroll_mode(ScrollContainer::SCROLL_MODE_DISABLED);
 	scroll->set_v_size_flags(SIZE_EXPAND_FILL);
+	// The steps are the point of the panel, so a short one still shows some.
+	scroll->set_custom_minimum_size(Size2(0, 96) * EDSCALE);
 	column->add_child(scroll);
 
 	VBoxContainer *lists = heap_new(VBoxContainer);
 	lists->set_h_size_flags(SIZE_EXPAND_FILL);
 	scroll->add_child(lists);
 
-	_shader_step_note(lists, TTR("Settings"));
-	settings_box = heap_new(VBoxContainer);
-	lists->add_child(settings_box);
-	no_settings = _shader_step_note(lists, TTR("None yet. A uniform line adds one."));
 	_shader_step_note(lists, TTR("Steps, run from top to bottom"));
 	steps_box = heap_new(VBoxContainer);
 	lists->add_child(steps_box);
 	no_steps = _shader_step_note(lists, TTR("No steps yet. Press Add step to see one work."));
+	settings_heading = _shader_step_note(lists, TTR("Settings"));
+	settings_box = heap_new(VBoxContainer);
+	lists->add_child(settings_box);
 
+	HBoxContainer *result = heap_new(HBoxContainer);
+	column->add_child(result);
+	preview_frame = heap_new(Control);
+	preview_frame->set_custom_minimum_size(Size2(72, 72) * EDSCALE);
+	result->add_child(preview_frame);
+
+	VBoxContainer *actions = heap_new(VBoxContainer);
+	actions->set_h_size_flags(SIZE_EXPAND_FILL);
+	result->add_child(actions);
 	add_button = heap_new(MenuButton);
 	add_button->set_flat(false);
 	add_button->set_theme_type_variation("DockPrimaryButton");
@@ -232,13 +244,6 @@ EditorShaderStepsPanel::EditorShaderStepsPanel() {
 		add_button->get_popup()->add_item(TTR(kind.name), add_button->get_popup()->get_item_count());
 	}
 	add_button->get_popup()->connect(CACHED_NAME("id_pressed"), member_callable(this, &EditorShaderStepsPanel::_add_pressed));
-	column->add_child(add_button);
-
-	HBoxContainer *result = heap_new(HBoxContainer);
-	column->add_child(result);
-	preview_frame = heap_new(Control);
-	preview_frame->set_custom_minimum_size(Size2(96, 96) * EDSCALE);
-	result->add_child(preview_frame);
-	status = _shader_step_note(result, String());
-	status->set_h_size_flags(SIZE_EXPAND_FILL);
+	actions->add_child(add_button);
+	status = _shader_step_note(actions, String());
 }

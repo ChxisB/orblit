@@ -77,6 +77,8 @@ void HistoryDock::_add_row(int in_index, const String &in_text, const StringName
 	item->set_text(0, in_text);
 	item->set_tooltip_text(0, in_text);
 	item->set_icon(0, get_editor_theme_icon(in_icon));
+	// A trimmed cell asks for no width, and this column has none of its own.
+	item->set_text_overrun_behavior(1, TextSystem::OVERRUN_NO_TRIMMING);
 	item->set_metadata(2, in_timestamp);
 	item->set_text_alignment(2, HORIZONTAL_ALIGNMENT_RIGHT);
 }

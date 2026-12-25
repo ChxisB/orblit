@@ -28,6 +28,7 @@ TEST_CASE("[Editor][DebuggerBanner] The title says whether the game is running, 
 
 	banner->show_paused("", "");
 	CHECK(banner->get_title() == "Paused");
+	CHECK(banner->get_place() == "Press Continue to carry on.");
 
 	banner->show_paused("Health is empty", "Player");
 	CHECK(banner->get_title() == "Paused: Health is empty");

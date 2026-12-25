@@ -37,7 +37,7 @@ class EditorShaderStepsPanel final : public PanelContainer {
 	Vector<StepRow> step_rows;
 	Vector<Button *> setting_buttons;
 	VBoxContainer *settings_box = nullptr;
-	Label *no_settings = nullptr;
+	Label *settings_heading = nullptr;
 	VBoxContainer *steps_box = nullptr;
 	Label *no_steps = nullptr;
 	MenuButton *add_button = nullptr;

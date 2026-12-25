@@ -424,6 +424,10 @@ void EditorLog::_update_count() {
 }
 
 void EditorLog::_add_icon(const Ref<Texture2D> &in_icon, const Color &in_modulate, const String &in_alt_text) {
+	// Icons arrive a frame after startup, and the log is redrawn then.
+	if (in_icon.is_null()) {
+		return;
+	}
 	log->add_image(in_icon, 0, 0, in_modulate, INLINE_ALIGNMENT_CENTER, Rect2(), Variant(), false, String(), RichTextLabel::IMAGE_UNIT_PIXEL, RichTextLabel::IMAGE_UNIT_PIXEL, in_alt_text);
 }
 

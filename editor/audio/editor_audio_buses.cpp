@@ -770,7 +770,8 @@ EditorAudioBus::EditorAudioBus(EditorAudioBuses *in_buses, bool in_is_master) {
 	is_master = in_is_master;
 
 	set_tooltip_text(TTR("Drag & drop to rearrange."));
-	set_custom_minimum_size(Size2(230, 0) * EDSCALE);
+	// Wide enough for "Add effect" beside the three switches.
+	set_custom_minimum_size(Size2(260, 0) * EDSCALE);
 	set_focus_mode(FOCUS_CLICK);
 
 	// The right margin keeps the send dot clear of the controls.
