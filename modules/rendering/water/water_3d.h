@@ -3,12 +3,16 @@
 
 #pragma once
 
+#include "water_ripples.h"
 #include "water_system.h"
 #include "water_waves.h"
 
+#include "scene/resources/image_texture.h"
 #include "scene/resources/material.h"
 #include "scene/resources/spatial/primitive_meshes.h"
 #include "scene/spatial/mesh_instance_spatial.h"
+
+class Camera3D;
 
 // A lake or a sea: a flat grid that the vertex shader lifts with a sum of waves. The number of
 // waves follows the renderer, so every tier draws the surface and the lookup reads the same
@@ -16,7 +20,7 @@
 // ocean has no edge: its grid follows the camera. The lookup treats the entity as upright, so
 // turn it around Y and scale it, but do not tilt it.
 // The clock runs while `time_scale` is not zero. It writes one uniform a frame, and nothing
-// while paused.
+// while paused. Ripples cost a grid step and a texture a frame, and only while some are live.
 class Water3D final : public MeshInstance3D, public WaterSurface {
 	ORBLIT_CLASS(Water3D, MeshInstance3D);
 
@@ -55,6 +59,11 @@ private:
 	bool underwater = true;
 	MeshInstance3D *layer = nullptr;
 	Ref<ShaderMaterial> layer_material;
+	float ripple_area = 32.0f;
+	WaterRipples ripples;
+	Ref<ImageTexture> ripple_map;
+	// A push since the shaders last got the grid.
+	bool ripples_pushed = false;
 
 	// The water and its underwater layer read the same values.
 	void write(const StringName &in_name, const Variant &in_value);
@@ -66,6 +75,10 @@ private:
 	void write_crests();
 	void write_look();
 	void update_frame_processing();
+	void reset_ripples();
+	void step_ripples();
+	void upload_ripples();
+	Vector2 ripple_focus(const Camera3D &in_camera) const;
 	void follow_layer_mask();
 
 protected:
@@ -134,6 +147,12 @@ public:
 	float get_time_scale() const { return time_scale; }
 	void set_time(double in_seconds);
 	double get_time() const { return time; }
+
+	// The side of the square round what the camera looks at that can ripple. Zero turns
+	// ripples off.
+	void set_ripple_area(float in_meters);
+	float get_ripple_area() const { return ripple_area; }
+	virtual void add_ripple(const Vector3 &in_world_point, float in_radius, float in_depth) override;
 
 	int get_wave_count() const { return terms; }
 	virtual WaterReading read(const Vector3 &in_world_point) const override;

@@ -5,11 +5,14 @@
 
 #include "water_shader.h"
 
+#include "core/io/image.h"
 #include "core/object/class_registry.h"
 #include "core/os/os.h"
 #include "scene/resources/mesh.h"
 #include "scene/resources/shader.h"
 #include "scene/resources/spatial/primitive_meshes.h"
+#include "scene/spatial/camera_spatial.h"
+#include "scene/stage/viewport.h"
 
 namespace {
 constexpr float MIN_SIZE = 0.5f;
@@ -83,6 +86,7 @@ void Water3D::rebuild_grid() {
 	const Vector2 reach = ocean ? Vector2(SEA_REACH, SEA_REACH) : size * 0.5f;
 	layer->set_custom_aabb(AABB(Vector3(-reach.x, -LAYER_DEPTH, -reach.y), Vector3(2.0f * reach.x, LAYER_DEPTH + LAYER_HEIGHT, 2.0f * reach.y)));
 	layer_material->set_shader_parameter("half_size", ocean ? Vector2(-1, -1) : reach);
+	reset_ripples();
 }
 
 void Water3D::rebuild_waves() {
@@ -146,7 +150,57 @@ void Water3D::write(const StringName &in_name, const Variant &in_value) {
 }
 
 void Water3D::update_frame_processing() {
-	set_internal_frame_enabled(is_inside_stage() && time_scale != 0.0f);
+	set_internal_frame_enabled(is_inside_stage() && (time_scale != 0.0f || ripples.is_awake()));
+}
+
+// A change of size or kind drops the ripples, which lie on the old water.
+void Water3D::reset_ripples() {
+	ripples.reset(ripple_area, ocean ? Rect2() : Rect2(size * -0.5f, size));
+	write("ripple_span", 0.0f);
+	update_frame_processing();
+}
+
+// Ripples run on the frame's time, not the waves' clock, so they keep pace with what made them.
+void Water3D::step_ripples() {
+	if (!ripples.is_awake()) {
+		return;
+	}
+	const Vector2 origin = ripples.get_origin();
+	if (const Camera3D *camera = get_viewport()->get_camera_3d()) {
+		ripples.follow(ripple_focus(*camera));
+	}
+	const bool stepped = ripples.advance(get_frame_delta());
+	if (!ripples.is_awake()) {
+		write("ripple_span", 0.0f);
+		update_frame_processing();
+	} else if (stepped || ripples_pushed || origin != ripples.get_origin()) {
+		upload_ripples();
+	}
+}
+
+void Water3D::upload_ripples() {
+	const Ref<Image> image = Image::create_from_data(WaterRipples::CELLS, WaterRipples::CELLS, false, Image::FORMAT_RGBAH, ripples.texels());
+	if (ripple_map.is_null()) {
+		ripple_map = ImageTexture::create_from_image(image);
+		write("ripple_map", ripple_map);
+	} else {
+		ripple_map->update(image);
+	}
+	write("ripple_origin", ripples.get_origin());
+	write("ripple_span", ripples.get_span());
+	ripples_pushed = false;
+}
+
+// Where the camera's view meets the water, no farther from the camera than half the grid. A view
+// that misses the water looks that far ahead.
+Vector2 Water3D::ripple_focus(const Camera3D &in_camera) const {
+	const Transform3D to_water = get_global_transform().affine_inverse();
+	const Transform3D camera = in_camera.get_global_transform();
+	const Vector3 eye = to_water.xform(camera.origin);
+	const Vector3 ahead = to_water.basis.xform(-camera.basis.get_column(Vector3::AXIS_Z));
+	const float hit = ahead.y != 0.0f ? -eye.y / ahead.y : -1.0f;
+	const Vector2 toward = Vector2(ahead.x, ahead.z) * (hit > 0.0f ? hit : ripple_area);
+	return Vector2(eye.x, eye.z) + toward.limit_length(ripples.get_span() * 0.5f);
 }
 
 // The entity owns its plane and material. A saved copy would replace the live one on load,
@@ -181,6 +235,7 @@ void Water3D::_notification(int in_what) {
 
 		case NOTIFICATION_INTERNAL_FRAME: {
 			set_time(time + get_frame_delta() * time_scale);
+			step_ripples();
 			follow_layer_mask();
 		} break;
 	}
@@ -324,8 +379,29 @@ WaterReading Water3D::read(const Vector3 &in_world_point) const {
 		return reading;
 	}
 	reading.over_water = true;
-	reading.height = to_world.xform(Vector3(local.x, waves.height_at(Vector2(local.x, local.z), time), local.z)).y;
+	const Vector2 point(local.x, local.z);
+	reading.height = to_world.xform(Vector3(local.x, waves.height_at(point, time) + ripples.height_at(point), local.z)).y;
 	return reading;
+}
+
+void Water3D::set_ripple_area(float in_meters) {
+	ripple_area = MAX(in_meters, 0.0f);
+	reset_ripples();
+}
+
+void Water3D::add_ripple(const Vector3 &in_world_point, float in_radius, float in_depth) {
+	RETURN_IF_MSG(!in_world_point.is_finite() || !Math::is_finite(in_radius) || !Math::is_finite(in_depth), "A ripple needs finite numbers.");
+	if (ripple_area <= 0.0f) {
+		return;
+	}
+	const Transform3D to_world = get_global_transform();
+	const Vector3 local = to_world.affine_inverse().xform(in_world_point);
+	const Vector3 scale = to_world.basis.get_scale();
+	ripples.push(Vector2(local.x, local.z), in_radius / scale.x, in_depth / scale.y);
+	if (ripples.is_awake()) {
+		ripples_pushed = true;
+		update_frame_processing();
+	}
 }
 
 float Water3D::get_height_at(const Vector3 &in_world_point) const {
@@ -380,11 +456,15 @@ void Water3D::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_time"), &Water3D::get_time);
 	ClassRegistry::bind_method(D_METHOD("get_wave_count"), &Water3D::get_wave_count);
 	ClassRegistry::bind_method(D_METHOD("get_height_at", "world_point"), &Water3D::get_height_at);
+	ClassRegistry::bind_method(D_METHOD("set_ripple_area", "meters"), &Water3D::set_ripple_area);
+	ClassRegistry::bind_method(D_METHOD("get_ripple_area"), &Water3D::get_ripple_area);
+	ClassRegistry::bind_method(D_METHOD("add_ripple", "world_point", "radius", "depth"), &Water3D::add_ripple);
 
 	ADD_GROUP("Surface", "");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "ocean"), "set_ocean", "is_ocean");
 	ADD_PROPERTY(PropertyInfo(Variant::VECTOR2, "size", PROPERTY_HINT_NONE, "suffix:m"), "set_size", "get_size");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cell_size", PROPERTY_HINT_RANGE, "0.1,16,0.1,or_greater,suffix:m"), "set_cell_size", "get_cell_size");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "ripple_area", PROPERTY_HINT_RANGE, "0,128,1,or_greater,suffix:m"), "set_ripple_area", "get_ripple_area");
 
 	ADD_GROUP("Waves", "");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "wave_height", PROPERTY_HINT_RANGE, "0,8,0.01,or_greater,suffix:m"), "set_wave_height", "get_wave_height");

@@ -42,6 +42,26 @@ vec3 wave_offset(vec2 rest, inout vec3 slope) {
 }
 )GLSL";
 
+// Small waves that something made, from a grid that the CPU steps round the action.
+constexpr const char *RIPPLES = R"GLSL(
+// Height, slope along x, slope along z and foam of each cell.
+uniform sampler2D ripple_map : filter_linear, repeat_disable;
+uniform vec2 ripple_origin;
+// The side of the grid in meters. Zero means calm water.
+uniform float ripple_span = 0.0;
+
+vec4 ripples(vec2 point) {
+	if (ripple_span <= 0.0) {
+		return vec4(0.0);
+	}
+	vec2 at = (point - ripple_origin) / ripple_span;
+	if (any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)))) {
+		return vec4(0.0);
+	}
+	return textureLod(ripple_map, at, 0.0);
+}
+)GLSL";
+
 // Water is drawn from both sides. With the eye over every crest, a back face is the far side of
 // a wave and must not show. Nearer the surface, the eye may be under it.
 constexpr const char *FAR_SIDE = R"GLSL(if (!FRONT_FACING && CAMERA_POSITION_WORLD.y > (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).y + 2.0 * wave_reach) {
@@ -272,6 +292,8 @@ uniform vec4 wave_dir[%TERMS%];
 uniform vec3 wave_amp[%TERMS%];
 varying vec2 rest_point;
 varying float vertex_fold;
+// Where the vertex ends up, which is where the ripples are read.
+varying vec2 ripple_point;
 )GLSL";
 
 constexpr const char *LAKE_BODY = R"GLSL(
@@ -281,6 +303,8 @@ void vertex() {
 	rest_point = VERTEX.xz;
 	vertex_fold = 1.0 - slope.y;
 	VERTEX += offset;
+	ripple_point = VERTEX.xz;
+	VERTEX.y += ripples(ripple_point).x;
 	NORMAL = normalize(slope);
 }
 
@@ -288,6 +312,8 @@ void fragment() {
 	%FAR_SIDE%
 	// The engine turns a back face's normal over. Work with the upward one.
 	vec3 normal = normalize(FRONT_FACING ? NORMAL : -NORMAL);
+	vec4 ripple = ripples(ripple_point);
+	normal = normalize(normal - (VIEW_MATRIX * vec4(MODEL_NORMAL_MATRIX * vec3(ripple.y, 0.0, ripple.z), 0.0)).xyz);
 	if (poly_steps > 0.0) {
 		normal = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
 	}
@@ -295,7 +321,7 @@ void fragment() {
 	vec3 albedo;
 	vec3 emitted;
 	float rough;
-	float foam = crest_foam(vertex_fold, rest_point, length(fwidth(rest_point)));
+	float foam = min(crest_foam(vertex_fold, rest_point, length(fwidth(rest_point))) + ripple.a, 1.0);
 	shade(SCREEN_UV, depth, normal, foam, albedo, emitted, rough);
 	ALBEDO = albedo;
 	BACKLIGHT = crest_glow(vertex_fold, albedo, foam);
@@ -324,6 +350,7 @@ uniform int ring_cells = 64;
 uniform bool pixel_waves = true;
 varying vec2 rest_point;
 varying float vertex_fold;
+varying vec2 ripple_point;
 )GLSL";
 
 constexpr const char *SEA_BODY = R"GLSL(
@@ -372,6 +399,8 @@ void vertex() {
 	}
 	vertex_fold = 1.0 - slope.y;
 	VERTEX = vec3(rest_point.x, 0.0, rest_point.y) + offset;
+	ripple_point = VERTEX.xz;
+	VERTEX.y += ripples(ripple_point).x;
 	NORMAL = normalize(slope);
 }
 
@@ -385,6 +414,7 @@ void fragment() {
 	float total = 0.0;
 	float fold = vertex_fold;
 	float footprint = length(fwidth(rest_point));
+	vec4 ripple = ripples(ripple_point);
 	if (poly_steps > 0.0) {
 		normal = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
 	} else {
@@ -403,12 +433,13 @@ void fragment() {
 		fold = pixel_waves ? 1.0 - slope.y : fold;
 		// Vertex normals keep waves a far pixel cannot show, so they flatten out instead.
 		normal = pixel_waves ? normalize((VIEW_MATRIX * vec4(MODEL_NORMAL_MATRIX * slope, 0.0)).xyz) : normalize(mix(normal, up, unseen / max(total, 1e-6)));
+		normal = normalize(normal - (VIEW_MATRIX * vec4(MODEL_NORMAL_MATRIX * vec3(ripple.y, 0.0, ripple.z), 0.0)).xyz);
 	}
 	float depth = water_depth(SCREEN_UV, VERTEX.z, INV_PROJECTION_MATRIX);
 	vec3 albedo;
 	vec3 emitted;
 	float rough;
-	float foam = crest_foam(fold, rest_point, footprint);
+	float foam = min(crest_foam(fold, rest_point, footprint) + ripple.a, 1.0);
 	shade(SCREEN_UV, depth, normal, foam, albedo, emitted, rough);
 	ALBEDO = albedo;
 	BACKLIGHT = crest_glow(fold, albedo, foam);
@@ -490,7 +521,9 @@ varying float above;
 constexpr const char *UNDERWATER_BODY = R"GLSL(
 vec3 placed(vec2 point) {
 	vec3 slope = vec3(0.0);
-	return vec3(point.x, 0.0, point.y) + wave_offset(point, slope);
+	vec3 at = vec3(point.x, 0.0, point.y) + wave_offset(point, slope);
+	at.y += ripples(at.xz).x;
+	return at;
 }
 
 // The height of the drawn water over `at`. It is flat between grid points, and the waves move
@@ -612,15 +645,15 @@ inline String finish_code(const String &in_code, int in_steps) {
 }
 
 inline String lake_code(int in_terms, int in_steps) {
-	return finish_code((String(LAKE) + COMMON + WAVES + LAKE_BODY).replace(TERMS_MARK, itos(in_terms)), in_steps);
+	return finish_code((String(LAKE) + COMMON + RIPPLES + WAVES + LAKE_BODY).replace(TERMS_MARK, itos(in_terms)), in_steps);
 }
 
 inline String sea_code(int in_terms, int in_steps) {
-	return finish_code((String(SEA) + COMMON + ClipmapMesh::SHADER_FUNCTIONS + SEA_BODY).replace(TERMS_MARK, itos(in_terms)), in_steps);
+	return finish_code((String(SEA) + COMMON + RIPPLES + ClipmapMesh::SHADER_FUNCTIONS + SEA_BODY).replace(TERMS_MARK, itos(in_terms)), in_steps);
 }
 
 inline String underwater_code(int in_terms) {
-	return finish_code((String(UNDERWATER) + COMMON + WAVES + UNDERWATER_BODY).replace(TERMS_MARK, itos(in_terms)), 0);
+	return finish_code((String(UNDERWATER) + COMMON + RIPPLES + WAVES + UNDERWATER_BODY).replace(TERMS_MARK, itos(in_terms)), 0);
 }
 
 inline String river_code(int in_steps) {

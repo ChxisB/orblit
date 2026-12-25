@@ -16,6 +16,8 @@
 #include "scene/resources/curve.h"
 #include "scene/resources/material.h"
 #include "scene/resources/prefab.h"
+#include "scene/resources/texture.h"
+#include "scene/spatial/camera_spatial.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 #include "systems/rendering/shader_language.h"
@@ -676,6 +678,89 @@ TEST_CASE("[RiverBake] A bake is quick at the sample cap") {
 	const uint64_t micros = OS::get_singleton()->get_ticks_usec() - start;
 	MESSAGE("A bake of ", bake.get_sample_count(), " samples took ", micros, " microseconds.");
 	CHECK_LT(micros, 100000);
+}
+
+TEST_CASE("[Stage][Water3D] A ripple moves the height lookup and reaches the shaders") {
+	Water3D *water = heap_new(Water3D);
+	water->set_wave_height(0.0f);
+	water->set_position(Vector3(100, 2, 0));
+	Stage::get_singleton()->get_root()->add_child(water);
+	const Ref<ShaderMaterial> material = water->get_material_override();
+	const Vector3 point(103, 2, 2);
+	CHECK_EQ(float(material->get_shader_parameter("ripple_span")), 0.0f);
+	WaterSystem::get_singleton()->add_ripple(point, 1.0f, 0.2f);
+	CHECK_LT(water->get_height_at(point), 1.85f);
+	Stage::get_singleton()->process(1.0 / 60.0);
+	CHECK(float(material->get_shader_parameter("ripple_span")) == doctest::Approx(32.0f));
+	CHECK(Ref<Texture2D>(material->get_shader_parameter("ripple_map")).is_valid());
+	for (int i = 0; i < 120; i++) {
+		Stage::get_singleton()->process(1.0 / 60.0);
+	}
+	CHECK(water->get_height_at(point) == doctest::Approx(2.0f).epsilon(0.02));
+	water->set_ripple_area(0.0f);
+	CHECK_EQ(float(material->get_shader_parameter("ripple_span")), 0.0f);
+	water->add_ripple(point, 1.0f, 0.2f);
+	CHECK_EQ(water->get_height_at(point), 2.0f);
+	Stage::get_singleton()->process(0.0);
+	Stage::get_singleton()->get_root()->remove_child(water);
+	heap_delete(water);
+}
+
+TEST_CASE("[Stage][Water3D] Still water works each frame only while it ripples") {
+	Water3D *water = heap_new(Water3D);
+	water->set_time_scale(0.0f);
+	Stage::get_singleton()->get_root()->add_child(water);
+	CHECK_FALSE(water->is_internal_frame_enabled());
+	water->add_ripple(Vector3(), 1.0f, 0.05f);
+	CHECK(water->is_internal_frame_enabled());
+	for (int i = 0; i < 3600 && water->is_internal_frame_enabled(); i++) {
+		Stage::get_singleton()->process(1.0 / 60.0);
+	}
+	CHECK_FALSE(water->is_internal_frame_enabled());
+	const Ref<ShaderMaterial> material = water->get_material_override();
+	CHECK_EQ(float(material->get_shader_parameter("ripple_span")), 0.0f);
+	Stage::get_singleton()->process(0.0);
+	Stage::get_singleton()->get_root()->remove_child(water);
+	heap_delete(water);
+}
+
+TEST_CASE("[Stage][Water3D] Ripples follow what the camera looks at") {
+	Water3D *water = heap_new(Water3D);
+	Camera3D *camera = heap_new(Camera3D);
+	camera->set_position(Vector3(10, 5, 0));
+	camera->set_rotation(Vector3(Math::deg_to_rad(-90.0f), 0, 0));
+	Stage::get_singleton()->get_root()->add_child(water);
+	Stage::get_singleton()->get_root()->add_child(camera);
+	camera->make_current();
+	water->add_ripple(Vector3(), 1.0f, 0.2f);
+	Stage::get_singleton()->process(1.0 / 60.0);
+	const Ref<ShaderMaterial> material = water->get_material_override();
+	const Vector2 origin = material->get_shader_parameter("ripple_origin");
+	CHECK(origin.x == doctest::Approx(-6.0f));
+	CHECK(origin.y == doctest::Approx(-16.0f));
+	Stage::get_singleton()->process(0.0);
+	Stage::get_singleton()->get_root()->remove_child(camera);
+	Stage::get_singleton()->get_root()->remove_child(water);
+	heap_delete(camera);
+	heap_delete(water);
+}
+
+TEST_CASE("[Stage][Water3D] A ripple lands on the water nearest its height") {
+	Water3D *sea = heap_new(Water3D);
+	sea->set_ocean(true);
+	sea->set_wave_height(0.0f);
+	Water3D *pond = heap_new(Water3D);
+	pond->set_wave_height(0.0f);
+	pond->set_position(Vector3(0, 8, 0));
+	Stage::get_singleton()->get_root()->add_child(sea);
+	Stage::get_singleton()->get_root()->add_child(pond);
+	WaterSystem::get_singleton()->add_ripple(Vector3(0, 8, 0), 1.0f, 0.2f);
+	CHECK_LT(pond->get_height_at(Vector3()), 7.85f);
+	CHECK_EQ(sea->get_height_at(Vector3()), 0.0f);
+	Stage::get_singleton()->get_root()->remove_child(pond);
+	Stage::get_singleton()->get_root()->remove_child(sea);
+	heap_delete(pond);
+	heap_delete(sea);
 }
 
 TEST_CASE("[Stage][Water3D] Adding, baking and freeing water leaks nothing") {

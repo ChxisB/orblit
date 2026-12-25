@@ -90,7 +90,7 @@ void WaterRipples::push(const Vector2 &in_point, float in_radius, float in_depth
 	if (!awake) {
 		wake(in_point);
 	}
-	const float radius = MAX(in_radius, cell * 1.5f);
+	const float radius = CLAMP(in_radius, cell * 1.5f, get_span());
 	const WetCells span = wet();
 	const Vector2i middle = Vector2i((in_point / cell).floor()) - corner;
 	const int reach = int(Math::ceil(radius / cell)) + 1;

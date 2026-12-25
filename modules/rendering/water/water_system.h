@@ -19,6 +19,8 @@ struct WaterReading {
 class WaterSurface {
 public:
 	virtual WaterReading read(const Vector3 &in_world_point) const = 0;
+	// Pushes the surface down in a round patch, so rings spread. Only water that ripples takes it.
+	virtual void add_ripple(const Vector3 &in_world_point, float in_radius, float in_depth) {}
 	virtual ~WaterSurface() = default;
 };
 
@@ -29,7 +31,7 @@ class WaterSystem final : public Object {
 
 	static inline WaterSystem *singleton = nullptr;
 
-	LocalVector<const WaterSurface *> surfaces;
+	LocalVector<WaterSurface *> surfaces;
 
 	WaterReading read_highest(const Vector3 &in_world_point) const;
 
@@ -39,13 +41,15 @@ protected:
 public:
 	static WaterSystem *get_singleton() { return singleton; }
 
-	void add_surface(const WaterSurface *in_surface);
-	void remove_surface(const WaterSurface *in_surface);
+	void add_surface(WaterSurface *in_surface);
+	void remove_surface(WaterSurface *in_surface);
 	int get_surface_count() const { return surfaces.size(); }
 
 	bool is_over_water(const Vector3 &in_world_point) const;
 	float get_height_at(const Vector3 &in_world_point) const;
 	Vector3 get_flow_at(const Vector3 &in_world_point) const;
+	// Ripples the water under the point that is nearest to its height.
+	void add_ripple(const Vector3 &in_world_point, float in_radius, float in_depth);
 
 	WaterSystem();
 	~WaterSystem();

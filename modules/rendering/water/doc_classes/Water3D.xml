@@ -10,7 +10,8 @@
 		Water reads the depth of the screen and the colour of the screen, so it needs a renderer that gives both. The entity casts no shadows.
 		From below, the surface shows what is above it in a circle overhead and mirrors the water outside it. It writes depth, so nothing transparent behind it draws over it.
 		With [member underwater] on, a camera inside the water sees its colour thicken with distance, and light webs on what stands in it. A camera at the surface sees a waterline. It costs nothing while the camera is out of the water. It counts the water as having no floor, and reads the entity as level.
-		In a game the entity moves its clock each frame and writes one shader value. With [member time_scale] at [code]0[/code] the frame work is off and the water holds still. In the editor the water stays still.
+		In a game the entity moves its clock each frame and writes one shader value. With [member time_scale] at [code]0[/code] the waves hold still, and frame work runs only while ripples do. In the editor the water stays still.
+		[method add_ripple] pushes the surface down, and rings run out from the push, turn back at the shore and die away. They live in a square of [member ripple_area] meters round what the camera looks at, on a grid of 128 by 128 cells. Light and foam show them per pixel. The grid moves only as finely as [member cell_size]. [method get_height_at] counts them, so what floats on the water bobs with them. A live grid steps on the CPU and writes one texture a frame. A calm one costs nothing.
 		Set [member style] to [constant STYLE_LOW_POLY] for faceted water. The faces are the cells of the grid, so a coarse [member cell_size] gives large facets, and a short [member wavelength] on a coarse grid looks jagged by design.
 		The mesh of a lake has at most 256 cells on a side, however large [member size] is. For a sea to the horizon, set [member ocean]. Its mesh follows the camera, with cells of [member cell_size] near it, at least 1 meter, and coarser ones far away. Waves too short for the cells fade out. [method get_height_at] leaves out what the near cells cannot draw, so it matches the surface near the camera.
 		An ocean has no [member MeshInstance3D.mesh]. A click in the editor does not select it, and baked navigation and lighting leave it out. Mobile and Compatibility light it with eight lamps at most.
@@ -19,6 +20,15 @@
 	<tutorials>
 	</tutorials>
 	<methods>
+		<method name="add_ripple">
+			<return type="void" />
+			<param index="0" name="world_point" type="Vector3" />
+			<param index="1" name="radius" type="float" />
+			<param index="2" name="depth" type="float" />
+			<description>
+				Pushes the surface down by [param depth] meters in a round patch of [param radius] meters at the X and Z of [param world_point], and leaves foam there. The Y of [param world_point] is ignored. A negative [param depth] pushes up. A push off a lake or outside the live square does nothing. Call it once for a splash, or each frame for a wake.
+			</description>
+		</method>
 		<method name="get_height_at" qualifiers="const">
 			<return type="float" />
 			<param index="0" name="world_point" type="Vector3" />
@@ -80,6 +90,9 @@
 		<member name="refraction" type="float" setter="set_refraction" getter="get_refraction" default="0.05">
 			How far the picture under the water bends, as a fraction of the screen. [code]0[/code] turns bending off.
 		</member>
+		<member name="ripple_area" type="float" setter="set_ripple_area" getter="get_ripple_area" default="32.0">
+			The side in meters of the square that can ripple, round what the camera looks at. A larger square gives coarser ripples. It is at least [code]4[/code], and [code]0[/code] turns ripples off.
+		</member>
 		<member name="shallow_color" type="Color" setter="set_shallow_color" getter="get_shallow_color" default="Color(0.2, 0.55, 0.6, 1)">
 			The colour of shallow water.
 		</member>
@@ -93,7 +106,7 @@
 			How the water is shaded. Low poly shades every face of the grid flat, bands the depth color in [member color_steps] steps and gives the foam a hard edge. The waves, [method get_height_at] and [WaterSystem] are the same in both styles.
 		</member>
 		<member name="time_scale" type="float" setter="set_time_scale" getter="get_time_scale" default="1.0">
-			How fast the clock runs. [code]0[/code] stops the clock and turns off the work each frame.
+			How fast the clock of the waves runs. [code]0[/code] stops it, and then the entity works each frame only while it ripples. Ripples run on the frame's own time.
 		</member>
 		<member name="underwater" type="bool" setter="set_underwater" getter="has_underwater" default="true">
 			Tints and fogs what a camera sees from inside the water, and splits its view at the surface. The distance seen grows with [member clarity].
