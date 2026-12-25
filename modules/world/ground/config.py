@@ -7,7 +7,16 @@ def configure(env):
 
 
 def get_doc_classes():
-    return ["GroundBrush", "GroundGrass", "GroundPalette", "GroundProp", "GroundSlot", "GroundStroke", "GroundTile", "Ground3D"]
+    return [
+        "GroundBrush",
+        "GroundGrass",
+        "GroundPalette",
+        "GroundProp",
+        "GroundSlot",
+        "GroundStroke",
+        "GroundTile",
+        "Ground3D",
+    ]
 
 
 def get_doc_path():

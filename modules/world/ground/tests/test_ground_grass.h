@@ -9,6 +9,7 @@
 #include "../ground_spatial.h"
 
 #include "core/containers/hash_set.h"
+#include "core/object/callable_mp.h"
 #include "scene/resources/multimesh.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"

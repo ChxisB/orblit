@@ -8,7 +8,6 @@
 #include "core/math/color.h"
 #include "core/math/vector2.h"
 #include "core/math/vector3i.h"
-#include "core/variant/variant.h"
 
 // The grass a Ground3D grows around the camera. Tufts sit in rings of cells,
 // each ring twice as wide as the one inside it, so the far field costs as
