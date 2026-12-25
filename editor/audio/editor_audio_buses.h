@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "core/containers/hash_set.h"
 #include "editor/audio/editor_audio_signal_map.h"
 #include "editor/docks/editor_dock.h"
 #include "editor/plugins/editor_plugin.h"
@@ -62,6 +63,7 @@ class EditorAudioBus : public PanelContainer {
 	float _scaled_db_to_normalized_volume(float db);
 	void _show_value(float slider_value);
 	void _update_level();
+	void open_details();
 	void _details_toggled(bool in_open);
 	void _update_details_icon();
 	bool _is_on_send_dot(const Point2 &in_point) const;
@@ -154,7 +156,11 @@ class EditorAudioBuses : public EditorDock {
 	void _update_file_label();
 	void _update_file_label_size();
 
+	// Buses whose effects are showing, so a rebuild can open them again.
+	HashSet<StringName> open_buses;
+
 	void _rebuild_buses();
+	void _bus_renamed(int in_bus, const StringName &in_old_name, const StringName &in_new_name);
 	void _update_bus(int in_index);
 	void _update_sends();
 
@@ -193,6 +199,7 @@ protected:
 
 public:
 	void set_send(int in_bus, const StringName &in_target);
+	void set_bus_open(const StringName &in_name, bool in_open);
 	void open_layout(const String &in_path);
 
 	static EditorAudioBuses *register_editor();

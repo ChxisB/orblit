@@ -235,6 +235,7 @@ public:
 
 	// Asks for a name, then adds the animation to the player being edited.
 	void create_animation();
+	bool can_create_animation() const;
 
 	bool is_pinned() const { return pin->is_pressed(); }
 	void unpin() {

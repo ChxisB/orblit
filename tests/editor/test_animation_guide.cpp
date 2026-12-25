@@ -46,6 +46,10 @@ TEST_CASE("[Editor][AnimationGuide] The card offers the next step as its button"
 	guide->show_step(EditorAnimationGuide::STEP_ANIMATION, true);
 	CHECK(guide->get_button()->get_text() == "New animation");
 
+	guide->show_step(EditorAnimationGuide::STEP_ANIMATION, false);
+	CHECK(guide->get_button()->is_disabled());
+	CHECK(guide->get_note() == "This player's animations are read-only.");
+
 	guide->show_step(EditorAnimationGuide::STEP_TRACK, true);
 	CHECK(guide->get_button()->get_text() == "Add something to move");
 

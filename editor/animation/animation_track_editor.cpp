@@ -5150,7 +5150,13 @@ void AnimationTrackEditor::_update_guide() {
 	if (animation.is_valid() && read_only) {
 		next = EditorAnimationGuide::STEP_DONE;
 	}
-	guide->show_step(next, !scene_missing);
+	bool can_act = true;
+	if (next == EditorAnimationGuide::STEP_PLAYER) {
+		can_act = !scene_missing;
+	} else if (next == EditorAnimationGuide::STEP_ANIMATION) {
+		can_act = AnimationPlayerEditor::get_singleton()->can_create_animation();
+	}
+	guide->show_step(next, can_act);
 	pose_hint->set_visible(next == EditorAnimationGuide::STEP_POSES);
 }
 

@@ -51,7 +51,12 @@ void EditorAudioBus::_update_details_icon() {
 	effects_button->set_button_icon(get_editor_theme_icon(details->is_visible() ? CACHED_NAME("GuiTreeArrowDown") : CACHED_NAME("GuiTreeArrowRight")));
 }
 
+void EditorAudioBus::open_details() {
+	effects_button->set_pressed(true);
+}
+
 void EditorAudioBus::_details_toggled(bool in_open) {
+	buses->set_bus_open(AudioSystem::get_singleton()->get_bus_name(get_index()), in_open);
 	details->set_visible(in_open);
 	_update_details_icon();
 }
@@ -122,7 +127,7 @@ void EditorAudioBus::_notification(int in_what) {
 				draw_style_box(get_theme_stylebox(CACHED_NAME("normal"), CACHED_NAME("EditorAudioBus")), Rect2(Vector2(), get_size()));
 			}
 
-			if (get_index() != 0 && hovering_drop) {
+			if (hovering_drop) {
 				Color accent = get_theme_color(CACHED_NAME("accent_color"), EditorStringName(Editor));
 				accent.a *= 0.7;
 				draw_rect(Rect2(Point2(), get_size()), accent, false);
@@ -1041,7 +1046,25 @@ void EditorAudioBuses::_rebuild_buses() {
 		audio_bus->connect("vol_reset_request", member_callable(this, &EditorAudioBuses::_reset_bus_volume).bind(audio_bus), CONNECT_DEFERRED);
 		audio_bus->connect("drop_end_request", member_callable(this, &EditorAudioBuses::_request_drop_end));
 		audio_bus->connect("dropped", member_callable(this, &EditorAudioBuses::_drop_at_index), CONNECT_DEFERRED);
+		if (open_buses.has(AudioSystem::get_singleton()->get_bus_name(i))) {
+			audio_bus->open_details();
+		}
 	}
+}
+
+void EditorAudioBuses::set_bus_open(const StringName &in_name, bool in_open) {
+	if (in_open) {
+		open_buses.insert(in_name);
+	} else {
+		open_buses.erase(in_name);
+	}
+}
+
+void EditorAudioBuses::_bus_renamed(int in_bus, const StringName &in_old_name, const StringName &in_new_name) {
+	if (open_buses.erase(in_old_name)) {
+		open_buses.insert(in_new_name);
+	}
+	_rebuild_buses();
 }
 
 EditorAudioBuses *EditorAudioBuses::register_editor() {
@@ -1444,7 +1467,7 @@ EditorAudioBuses::EditorAudioBuses() {
 	file_dialog->connect("file_selected", member_callable(this, &EditorAudioBuses::_file_dialog_callback));
 
 	AudioSystem::get_singleton()->connect("bus_layout_changed", member_callable(this, &EditorAudioBuses::_rebuild_buses));
-	AudioSystem::get_singleton()->connect("bus_renamed", member_callable(this, &EditorAudioBuses::_rebuild_buses).unbind(3));
+	AudioSystem::get_singleton()->connect("bus_renamed", member_callable(this, &EditorAudioBuses::_bus_renamed));
 	FileSystemDock::get_singleton()->connect("files_moved", member_callable(this, &EditorAudioBuses::_file_moved));
 	FileSystemDock::get_singleton()->connect("file_removed", member_callable(this, &EditorAudioBuses::_file_removed));
 }

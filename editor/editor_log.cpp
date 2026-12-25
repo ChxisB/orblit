@@ -407,6 +407,8 @@ void EditorLog::_copy_request() {
 			lines.push_back(line);
 		}
 	}
+	// The log drops its oldest lines past the limit, so a copy does too.
+	lines = lines.slice(MAX(0, lines.size() - line_limit));
 	DisplaySystem::get_singleton()->clipboard_set(String("\n").join(lines));
 }
 
@@ -447,6 +449,13 @@ void EditorLog::_add_line_start(const LogMessage &in_message) {
 	log->push_color(theme_cache.time_color);
 	log->add_text(" " + in_message.time + "  ");
 	log->pop();
+
+	// Selected text leaves the icon behind, so a problem is also named in words.
+	if (in_message.type == MSG_TYPE_ERROR || in_message.type == MSG_TYPE_WARNING) {
+		log->push_bold();
+		log->add_text(in_message.type == MSG_TYPE_ERROR ? "ERROR: " : "WARNING: ");
+		log->pop();
+	}
 
 	// Distinguish editor messages from messages printed by the project.
 	if (in_message.type == MSG_TYPE_EDITOR) {

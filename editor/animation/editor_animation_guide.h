@@ -44,7 +44,7 @@ protected:
 public:
 	static Step get_next_step(bool in_has_player, const Ref<Animation> &in_animation);
 
-	void show_step(Step in_step, bool in_has_scene);
+	void show_step(Step in_step, bool in_can_act);
 	Step get_step() const;
 	Button *get_button() const;
 	String get_note() const;

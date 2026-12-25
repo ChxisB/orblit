@@ -1215,6 +1215,14 @@ void ShaderTextEditor::_update_steps_panel() {
 	steps_panel->set_visible(is_supported);
 	if (is_supported) {
 		steps_panel->show_preview(shader);
+		_show_steps_code();
+	}
+}
+
+// The panel builds each edit from its copy of the code, so the copy follows the typing.
+void ShaderTextEditor::_show_steps_code() {
+	const Ref<Shader> shader = edited_res;
+	if (steps_panel->is_visible()) {
 		steps_panel->show_code(code_editor->get_text_editor()->get_text(), shader->get_mode(), last_compile_result == OK);
 	}
 }
@@ -1485,6 +1493,7 @@ ShaderTextEditor::ShaderTextEditor() {
 	steps_panel->hide();
 	steps_panel->connect("code_edited", member_callable(this, &ShaderTextEditor::_apply_steps_code));
 	steps_panel->connect("line_requested", member_callable(this, &ShaderTextEditor::goto_line_centered).bind(0));
+	code_editor->get_text_editor()->connect(SCENE_NAME(text_changed), member_callable(this, &ShaderTextEditor::_show_steps_code));
 
 	HBoxContainer *body = heap_new(HBoxContainer);
 	body->set_v_size_flags(SIZE_EXPAND_FILL);

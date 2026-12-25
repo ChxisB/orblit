@@ -35,19 +35,17 @@ static Label *_shader_step_note(Control *in_parent, const String &in_text) {
 	return label;
 }
 
-static void _shader_step_clear(Control *in_parent) {
-	while (in_parent->get_child_count() > 0) {
-		Entity *child = in_parent->get_child(0);
-		in_parent->remove_child(child);
-		child->queue_destroy();
-	}
+static void _shader_step_drop(Control *in_parent, Control *in_child) {
+	in_parent->remove_child(in_child);
+	in_child->queue_destroy();
 }
 
 void EditorShaderStepsPanel::show_code(const String &in_code, Shader::Mode in_mode, bool in_compiles) {
 	code = in_code;
 	mode = in_mode;
 	compiles = in_compiles;
-	_rebuild();
+	_show_settings();
+	_show_steps();
 	_update_status();
 }
 
@@ -71,64 +69,75 @@ String EditorShaderStepsPanel::get_status_text() const {
 	return status->get_text();
 }
 
-void EditorShaderStepsPanel::_rebuild() {
-	_rebuild_settings();
-
-	_shader_step_clear(steps_box);
+void EditorShaderStepsPanel::_show_steps() {
 	const Vector<ShaderSteps::Step> steps = ShaderSteps::read(code);
-	step_count = steps.size();
-	for (int i = 0; i < step_count; i++) {
-		_add_step_row(steps[i].name, steps[i].first_line, steps[i].enabled, i);
+	while (step_rows.size() < steps.size()) {
+		_add_step_row();
 	}
-	if (step_count == 0) {
-		_shader_step_note(steps_box, TTR("No steps yet. Press Add step to see one work."));
+	while (step_rows.size() > steps.size()) {
+		_shader_step_drop(steps_box, step_rows[step_rows.size() - 1].box);
+		step_rows.remove_at(step_rows.size() - 1);
 	}
+	for (int i = 0; i < steps.size(); i++) {
+		_show_step_row(step_rows[i], steps[i].name, steps[i].enabled, i == steps.size() - 1);
+		step_rows[i].up->set_disabled(i == 0);
+	}
+	no_steps->set_visible(steps.is_empty());
 }
 
-void EditorShaderStepsPanel::_rebuild_settings() {
-	_shader_step_clear(settings_box);
+void EditorShaderStepsPanel::_show_settings() {
 	const Vector<ShaderSteps::Setting> settings = ShaderSteps::read_settings(code);
-	for (const ShaderSteps::Setting &setting : settings) {
+	while (setting_buttons.size() < settings.size()) {
 		Button *button = _shader_step_button(settings_box, TTR("Show this setting in the code."));
-		button->set_text(setting.name);
 		button->set_text_alignment(HORIZONTAL_ALIGNMENT_LEFT);
-		button->connect(SCENE_NAME(pressed), member_callable(this, &EditorShaderStepsPanel::_line_pressed).bind(setting.line));
+		button->connect(SCENE_NAME(pressed), member_callable(this, &EditorShaderStepsPanel::_setting_pressed).bind(setting_buttons.size()));
+		setting_buttons.push_back(button);
 	}
-	if (settings.is_empty()) {
-		_shader_step_note(settings_box, TTR("None yet. A uniform line adds one."));
+	while (setting_buttons.size() > settings.size()) {
+		_shader_step_drop(settings_box, setting_buttons[setting_buttons.size() - 1]);
+		setting_buttons.remove_at(setting_buttons.size() - 1);
 	}
+	for (int i = 0; i < settings.size(); i++) {
+		setting_buttons[i]->set_text(settings[i].name);
+		setting_buttons[i]->set_accessibility_name(settings[i].name);
+	}
+	no_settings->set_visible(settings.is_empty());
 }
 
-void EditorShaderStepsPanel::_add_step_row(const String &in_name, int in_line, bool in_enabled, int in_index) {
-	HBoxContainer *row = heap_new(HBoxContainer);
-	steps_box->add_child(row);
+void EditorShaderStepsPanel::_add_step_row() {
+	const int index = step_rows.size();
+	StepRow row;
+	row.box = heap_new(HBoxContainer);
+	steps_box->add_child(row.box);
 
-	CheckBox *on = heap_new(CheckBox);
-	on->set_pressed_no_signal(in_enabled);
-	on->set_tooltip_text(TTR("Turn this step on or off."));
-	on->set_accessibility_name(in_name);
-	on->connect(SCENE_NAME(toggled), member_callable(this, &EditorShaderStepsPanel::_step_toggled).bind(in_index));
-	row->add_child(on);
+	row.on = heap_new(CheckBox);
+	row.on->set_tooltip_text(TTR("Turn this step on or off."));
+	row.on->connect(SCENE_NAME(toggled), member_callable(this, &EditorShaderStepsPanel::_step_toggled).bind(index));
+	row.box->add_child(row.on);
 
-	Button *name = _shader_step_button(row, TTR("Show this step in the code."));
-	name->set_text(TTR(in_name));
-	name->set_text_alignment(HORIZONTAL_ALIGNMENT_LEFT);
-	name->set_h_size_flags(SIZE_EXPAND_FILL);
-	name->connect(SCENE_NAME(pressed), member_callable(this, &EditorShaderStepsPanel::_line_pressed).bind(in_line));
+	row.name = _shader_step_button(row.box, TTR("Show this step in the code."));
+	row.name->set_text_alignment(HORIZONTAL_ALIGNMENT_LEFT);
+	row.name->set_h_size_flags(SIZE_EXPAND_FILL);
+	row.name->connect(SCENE_NAME(pressed), member_callable(this, &EditorShaderStepsPanel::_step_pressed).bind(index));
 
-	Button *up = _shader_step_button(row, TTR("Move up"));
-	up->set_button_icon(get_editor_theme_icon(CACHED_NAME("MoveUp")));
-	up->set_disabled(in_index == 0);
-	up->connect(SCENE_NAME(pressed), member_callable(this, &EditorShaderStepsPanel::_move_pressed).bind(in_index, -1));
+	row.up = _shader_step_button(row.box, TTR("Move up"));
+	row.up->connect(SCENE_NAME(pressed), member_callable(this, &EditorShaderStepsPanel::_move_pressed).bind(index, -1));
+	row.down = _shader_step_button(row.box, TTR("Move down"));
+	row.down->connect(SCENE_NAME(pressed), member_callable(this, &EditorShaderStepsPanel::_move_pressed).bind(index, 1));
+	row.remove = _shader_step_button(row.box, TTR("Remove this step"));
+	row.remove->connect(SCENE_NAME(pressed), member_callable(this, &EditorShaderStepsPanel::_remove_pressed).bind(index));
+	step_rows.push_back(row);
+}
 
-	Button *down = _shader_step_button(row, TTR("Move down"));
-	down->set_button_icon(get_editor_theme_icon(CACHED_NAME("MoveDown")));
-	down->set_disabled(in_index == step_count - 1);
-	down->connect(SCENE_NAME(pressed), member_callable(this, &EditorShaderStepsPanel::_move_pressed).bind(in_index, 1));
-
-	Button *remove = _shader_step_button(row, TTR("Remove this step"));
-	remove->set_button_icon(get_editor_theme_icon(CACHED_NAME("Remove")));
-	remove->connect(SCENE_NAME(pressed), member_callable(this, &EditorShaderStepsPanel::_remove_pressed).bind(in_index));
+void EditorShaderStepsPanel::_show_step_row(const StepRow &in_row, const String &in_name, bool in_enabled, bool in_is_last) {
+	in_row.on->set_pressed_no_signal(in_enabled);
+	in_row.on->set_accessibility_name(in_name);
+	in_row.name->set_text(TTR(in_name));
+	in_row.name->set_accessibility_name(TTR(in_name));
+	in_row.down->set_disabled(in_is_last);
+	in_row.up->set_button_icon(get_editor_theme_icon(CACHED_NAME("MoveUp")));
+	in_row.down->set_button_icon(get_editor_theme_icon(CACHED_NAME("MoveDown")));
+	in_row.remove->set_button_icon(get_editor_theme_icon(CACHED_NAME("Remove")));
 }
 
 void EditorShaderStepsPanel::_add_pressed(int in_kind) {
@@ -140,15 +149,37 @@ void EditorShaderStepsPanel::_step_toggled(bool in_on, int in_index) {
 }
 
 void EditorShaderStepsPanel::_move_pressed(int in_index, int in_by) {
+	const StepRow &row = step_rows[in_index];
+	const bool had_focus = (in_by < 0 ? row.up : row.down)->has_focus();
 	emit_signal(CACHED_NAME("code_edited"), ShaderSteps::with_moved(code, in_index, in_by));
+	const int to = in_index + in_by;
+	if (had_focus && to >= 0 && to < step_rows.size()) {
+		(in_by < 0 ? step_rows[to].up : step_rows[to].down)->grab_focus();
+	}
 }
 
 void EditorShaderStepsPanel::_remove_pressed(int in_index) {
+	const bool had_focus = step_rows[in_index].remove->has_focus();
 	emit_signal(CACHED_NAME("code_edited"), ShaderSteps::without(code, in_index));
+	if (!had_focus) {
+		return;
+	}
+	Button *next = step_rows.is_empty() ? add_button : step_rows[MIN(in_index, step_rows.size() - 1)].remove;
+	next->grab_focus();
 }
 
-void EditorShaderStepsPanel::_line_pressed(int in_line) {
-	emit_signal(CACHED_NAME("line_requested"), in_line);
+void EditorShaderStepsPanel::_step_pressed(int in_index) {
+	const Vector<ShaderSteps::Step> steps = ShaderSteps::read(code);
+	if (in_index < steps.size()) {
+		emit_signal(CACHED_NAME("line_requested"), steps[in_index].first_line);
+	}
+}
+
+void EditorShaderStepsPanel::_setting_pressed(int in_index) {
+	const Vector<ShaderSteps::Setting> settings = ShaderSteps::read_settings(code);
+	if (in_index < settings.size()) {
+		emit_signal(CACHED_NAME("line_requested"), settings[in_index].line);
+	}
 }
 
 void EditorShaderStepsPanel::_update_status() {
@@ -158,7 +189,7 @@ void EditorShaderStepsPanel::_update_status() {
 
 void EditorShaderStepsPanel::_notification(int in_what) {
 	if (in_what == NOTIFICATION_THEME_CHANGED) {
-		_rebuild();
+		_show_steps();
 		_update_status();
 	}
 }
@@ -187,9 +218,11 @@ EditorShaderStepsPanel::EditorShaderStepsPanel() {
 	_shader_step_note(lists, TTR("Settings"));
 	settings_box = heap_new(VBoxContainer);
 	lists->add_child(settings_box);
+	no_settings = _shader_step_note(lists, TTR("None yet. A uniform line adds one."));
 	_shader_step_note(lists, TTR("Steps, run from top to bottom"));
 	steps_box = heap_new(VBoxContainer);
 	lists->add_child(steps_box);
+	no_steps = _shader_step_note(lists, TTR("No steps yet. Press Add step to see one work."));
 
 	add_button = heap_new(MenuButton);
 	add_button->set_flat(false);

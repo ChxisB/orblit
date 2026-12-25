@@ -29,7 +29,7 @@ EditorAnimationGuide::Step EditorAnimationGuide::get_next_step(bool in_has_playe
 	return STEP_POSES;
 }
 
-void EditorAnimationGuide::show_step(Step in_step, bool in_has_scene) {
+void EditorAnimationGuide::show_step(Step in_step, bool in_can_act) {
 	step = in_step;
 	set_visible(step <= STEP_TRACK);
 	if (step > STEP_TRACK) {
@@ -38,14 +38,19 @@ void EditorAnimationGuide::show_step(Step in_step, bool in_has_scene) {
 
 	static const char *buttons[LINE_COUNT] = { TTRC("Add animation player"), TTRC("New animation"), TTRC("Add something to move") };
 	button->set_text(buttons[step]);
-	button->set_disabled(step == STEP_PLAYER && !in_has_scene);
+	button->set_disabled(!in_can_act);
 
 	static const char *notes[LINE_COUNT] = {
 		TTRC("Already have one? Click it in the Scene dock."),
 		TTRC("One animation is one movement, such as a door opening."),
 		TTRC("Pick the thing, then a setting such as Position."),
 	};
-	note->set_text(button->is_disabled() ? TTRC("Open or create a scene first.") : notes[step]);
+	static const char *blocked[LINE_COUNT] = {
+		TTRC("Open or create a scene first."),
+		TTRC("This player's animations are read-only."),
+		TTRC("This animation is read-only."),
+	};
+	note->set_text(in_can_act ? notes[step] : blocked[step]);
 	_update_lines();
 }
 

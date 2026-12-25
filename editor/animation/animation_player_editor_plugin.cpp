@@ -996,6 +996,10 @@ void AnimationPlayerEditor::_update_animation() {
 	updating = false;
 }
 
+bool AnimationPlayerEditor::can_create_animation() const {
+	return !new_animation->is_disabled();
+}
+
 void AnimationPlayerEditor::_update_player() {
 	updating = true;
 

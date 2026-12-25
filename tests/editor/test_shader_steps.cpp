@@ -116,6 +116,11 @@ TEST_CASE("[Editor][ShaderSteps] The panel lists the steps and hands back a chan
 	CHECK(panel->get_step_count() == 1);
 	CHECK(panel->get_status_text() != "No problems");
 
+	panel->show_code(ShaderSteps::with_step(with_pulse, "noise", Shader::MODE_CANVAS_ITEM), Shader::MODE_CANVAS_ITEM, true);
+	CHECK(panel->get_step_count() == 2);
+	panel->show_code(CANVAS, Shader::MODE_CANVAS_ITEM, true);
+	CHECK(panel->get_step_count() == 0);
+
 	heap_delete(panel);
 }
 

@@ -145,6 +145,7 @@ class ShaderTextEditor : public CodeEditorBase {
 	void _recompile_previews();
 	void _update_parameters();
 	void _update_steps_panel();
+	void _show_steps_code();
 	void _apply_steps_code(const String &in_code);
 
 	TextShaderPreviewLineLayer *_get_preview_line_layer() const;
