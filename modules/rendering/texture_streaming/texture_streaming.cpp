@@ -197,8 +197,10 @@ RID TextureStreaming::material_set_textures(RID in_feedback_rid, const Vector<RI
 void TextureStreaming::register_project_settings() {
 	// Global settings
 	DEFINE_PROJECT_SETTING_RESTART("rendering/textures/streaming/enabled", false);
-	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::BOOL, "rendering/textures/streaming/memory_budget_enabled"), false);
-	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::INT, "rendering/textures/streaming/memory_budget_mb"), 512);
+	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::BOOL, "rendering/textures/streaming/memory_budget_enabled"), true);
+	// Zero sizes the budget from the machine's memory.
+	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::INT, "rendering/textures/streaming/memory_budget_mb", PROPERTY_HINT_RANGE, "0,65535,1,or_greater"), 0);
+	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::INT, "rendering/textures/streaming/max_upload_mb_per_frame", PROPERTY_HINT_RANGE, "0,256,1,or_greater"), 8);
 	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::INT, "rendering/textures/streaming/max_ops_per_second"), 200);
 
 	// Mip level settings: 0 = full resolution (best quality), higher = lower resolution
@@ -213,16 +215,10 @@ void TextureStreaming::register_project_settings() {
 TextureStreaming::TextureStreaming() {
 	singleton = this;
 
-	// Load initial settings.
 	setting_streaming_is_enabled = GET_PROJECT_SETTING("rendering/textures/streaming/enabled");
-	setting_max_ops_per_second = GET_PROJECT_SETTING("rendering/textures/streaming/max_ops_per_second");
-	setting_min_lod = uint8_t(CLAMP(int(GET_PROJECT_SETTING("rendering/textures/streaming/min_lod")), int(MIN_LOD_LEVEL), int(MAX_LOD_LEVEL)));
-	setting_max_lod = uint8_t(CLAMP(int(GET_PROJECT_SETTING("rendering/textures/streaming/max_lod")), int(MIN_LOD_LEVEL), int(MAX_LOD_LEVEL)));
-	setting_budget_mb = GET_PROJECT_SETTING("rendering/textures/streaming/memory_budget_mb");
-	setting_budget_enabled = GET_PROJECT_SETTING("rendering/textures/streaming/memory_budget_enabled");
-	setting_inactivity_decay_rate_ms = GET_PROJECT_SETTING("rendering/textures/streaming/inactivity_decay_rate_ms");
+	_read_settings();
 
-	ProjectSettings::get_singleton()->connect("settings_changed", member_callable(this, &TextureStreaming::_on_settings_changed));
+	ProjectSettings::get_singleton()->connect("settings_changed", member_callable(this, &TextureStreaming::_read_settings));
 
 	print_verbose(vformat("TextureStreaming settings: enabled=%d, budget_mb=%d, min_lod=%d, max_lod=%d",
 			(int)setting_streaming_is_enabled,
@@ -240,12 +236,16 @@ TextureStreaming::~TextureStreaming() {
 	singleton = nullptr;
 }
 
-void TextureStreaming::_on_settings_changed() {
+void TextureStreaming::_read_settings() {
 	setting_max_ops_per_second = GET_PROJECT_SETTING("rendering/textures/streaming/max_ops_per_second");
 	setting_min_lod = uint8_t(CLAMP(int(GET_PROJECT_SETTING("rendering/textures/streaming/min_lod")), int(MIN_LOD_LEVEL), int(MAX_LOD_LEVEL)));
 	setting_max_lod = uint8_t(CLAMP(int(GET_PROJECT_SETTING("rendering/textures/streaming/max_lod")), int(MIN_LOD_LEVEL), int(MAX_LOD_LEVEL)));
-	setting_budget_mb = GET_PROJECT_SETTING("rendering/textures/streaming/memory_budget_mb");
 	setting_budget_enabled = GET_PROJECT_SETTING("rendering/textures/streaming/memory_budget_enabled");
+	setting_budget_mb = GET_PROJECT_SETTING("rendering/textures/streaming/memory_budget_mb");
+	if (setting_budget_mb == 0) {
+		setting_budget_mb = TextureStreamingFit::get_automatic_budget_mb(OS::get_singleton()->get_memory_info()["physical"]);
+	}
+	setting_max_upload_mb_per_frame = GET_PROJECT_SETTING("rendering/textures/streaming/max_upload_mb_per_frame");
 	setting_inactivity_decay_rate_ms = GET_PROJECT_SETTING("rendering/textures/streaming/inactivity_decay_rate_ms");
 }
 
@@ -347,6 +347,7 @@ void TextureStreaming::_render_thread_specific_initialization() {
 }
 
 void TextureStreaming::_feedback_frame_done_callback() {
+	frame_count.fetch_add(1, std::memory_order_relaxed);
 	// _feedback_frame_done_callback_render_thread must be called on the render thread since it interacts with RenderingDevice.
 	RS::get_singleton()->call_on_render_thread(member_callable(this, &TextureStreaming::_feedback_frame_done_callback_render_thread));
 }
@@ -553,189 +554,107 @@ void TextureStreaming::_feedback_buffer_thread_main() {
 	}
 }
 
-// Fits requested mip levels to the streaming budget.
-//
-// Phase 1 builds candidates from shader feedback and cached state.
-// Phase 2 raises the least important candidates by one mip at a time until the budget fits.
-// Phase 3 stores fit_mip and queues reloads toward it.
+// Builds a candidate for each texture, fits them to the budget and queues the
+// reloads.
 void TextureStreaming::_feedback_buffer_process(uint64_t in_ticks_msec) {
-	const LocalVector<RID> buffers = streaming_info_owner.get_owned_list();
+	const LocalVector<RID> states = streaming_info_owner.get_owned_list();
 
-	// Reuse vector to reduce allocations.
 	fit_candidates.clear();
-	fit_candidates.reserve(buffers.size());
-
-	// Phase 1: Build candidate list with initial target mip levels.
-	uint64_t total_requested_bytes = 0;
-	for (uint32_t i = 0; i < buffers.size(); i++) {
-		StreamingState *state = streaming_info_owner.get_or_null(buffers[i]);
-		if (!state || state->removing.load(std::memory_order_relaxed)) {
-			continue;
+	fit_candidates.reserve(states.size());
+	for (const RID &state_rid : states) {
+		StreamingState *state = streaming_info_owner.get_or_null(state_rid);
+		if (state && !state->removing.load(std::memory_order_relaxed)) {
+			_add_fit_candidate(state_rid, state, in_ticks_msec);
 		}
-
-		// Compute effective best/worst mip (0 = highest quality).
-		// Per-texture overrides are hard bounds. System overrides/project settings
-		// are intersected with those bounds rather than replacing them.
-		uint8_t system_min_lod = _get_system_min_lod();
-		uint8_t system_max_lod = _get_system_max_lod();
-		uint8_t texture_min_lod = state->min_lod_override != LOD_NO_OVERRIDE ? state->min_lod_override - 1 : MIN_LOD_LEVEL;
-		uint8_t texture_max_lod = state->max_lod_override != LOD_NO_OVERRIDE ? state->max_lod_override - 1 : MAX_LOD_LEVEL;
-
-		// Ensure weird settings where max is larger than min do something more sane.
-		system_min_lod = MIN(system_min_lod, system_max_lod);
-		system_max_lod = MAX(system_min_lod, system_max_lod);
-		texture_min_lod = MIN(texture_min_lod, texture_max_lod);
-		texture_max_lod = MAX(texture_min_lod, texture_max_lod);
-
-		uint8_t selected_min_lod = MAX(system_min_lod, texture_min_lod);
-		uint8_t selected_max_lod = MIN(system_max_lod, texture_max_lod);
-		if (selected_min_lod > selected_max_lod) {
-			if (system_min_lod >= texture_max_lod) { // Fixes the boundary leak
-				selected_min_lod = texture_max_lod;
-				selected_max_lod = texture_max_lod;
-			} else {
-				selected_min_lod = texture_min_lod;
-				selected_max_lod = texture_min_lod;
-			}
-		}
-
-		uint8_t raw_request_mip = state->feedback_mip;
-		state->request_mip = state->update(raw_request_mip, in_ticks_msec, 0.00005f);
-		uint8_t desired_mip = CLAMP(state->request_mip, selected_min_lod, selected_max_lod);
-
-		// Only allow improvements freely; reductions happen via budget fitting or decay.
-		uint8_t initial_target;
-		uint8_t cached_fit_mip = state->fit_mip.load(std::memory_order_relaxed);
-		uint8_t cached_current_mip = state->current_mip.load(std::memory_order_relaxed);
-		if (cached_fit_mip < INVALID_MIP && cached_fit_mip >= selected_min_lod && cached_fit_mip <= selected_max_lod) {
-			initial_target = MIN(desired_mip, cached_fit_mip);
-		} else if (cached_current_mip < INVALID_MIP) {
-			initial_target = MIN(desired_mip, cached_current_mip);
-		} else {
-			initial_target = desired_mip;
-		}
-
-		// Apply inactivity decay.
-		const uint64_t msecs_since_request = (state->requested_tick_msec > 0) ? (in_ticks_msec - state->requested_tick_msec) : 0;
-		if (setting_inactivity_decay_rate_ms > 0) {
-			const uint32_t decay_mips = uint32_t(msecs_since_request / setting_inactivity_decay_rate_ms);
-			if (decay_mips > 0) {
-				// Increase target mip (reduce quality) by decay amount, clamped to max_lod
-				initial_target = uint8_t(MIN(uint32_t(initial_target) + decay_mips, uint32_t(selected_max_lod)));
-			}
-		}
-
-		initial_target = CLAMP(initial_target, selected_min_lod, selected_max_lod);
-
-		FitCandidate candidate;
-		candidate.state_rid = buffers[i];
-		candidate.state = state;
-		candidate.min_lod = selected_min_lod;
-		candidate.max_lod = selected_max_lod;
-		candidate.target_mip = initial_target;
-		candidate.inactivity_msec = msecs_since_request;
-
-		candidate.bytes = state->get_bytes_at_mip(initial_target);
-		total_requested_bytes += candidate.bytes;
-		fit_candidates.push_back(candidate);
-
-		state->feedback_mip = INVALID_MIP;
 	}
 
-	// Phase 2: Budget fitting - iteratively reduce textures until within memory budget.
-	uint64_t assigned_bytes = total_requested_bytes;
 	const uint64_t budget_bytes = setting_budget_enabled ? uint64_t(_get_memory_budget_mb()) * 1024ull * 1024ull : 0;
-	if (budget_bytes > 0) {
-		// Symmetric hysteresis with a 10% total deadband.
-		const uint64_t budget_high = budget_bytes + (budget_bytes / 20); // +5% = trigger reduction
-		const uint64_t budget_low = budget_bytes - (budget_bytes / 20); // -5% = stop reduction
-
-		if (budget_bytes > 0 && assigned_bytes > budget_high) {
-			// Build heap of reducible candidates.
-			reduction_heap.clear();
-			reduction_heap.reserve(fit_candidates.size());
-			for (uint32_t i = 0; i < fit_candidates.size(); i++) {
-				if (fit_candidates[i].state && fit_candidates[i].target_mip < fit_candidates[i].max_lod) {
-					reduction_heap.push_back(&fit_candidates[i]);
-				}
-			}
-
-			// Create max-heap (least important texture at top).
-			SortArray<FitCandidate *, FitCandidateComparator> heap_sorter{};
-			heap_sorter.make_heap(0, reduction_heap.size(), reduction_heap.ptr());
-
-			int64_t heap_size = reduction_heap.size();
-			while (assigned_bytes > budget_low && heap_size > 0) {
-				heap_sorter.pop_heap(0, heap_size, reduction_heap.ptr());
-				heap_size--;
-				FitCandidate *best = reduction_heap[heap_size];
-
-				if (!best->state || best->target_mip >= best->max_lod) {
-					continue;
-				}
-
-				// Reduce texture by one mip level.
-				uint8_t previous_mip = best->target_mip;
-				uint8_t increased_mip = MIN(best->max_lod, uint8_t(previous_mip + 1));
-				if (increased_mip == previous_mip) {
-					// Already at minimum quality - mark exhausted and continue
-					best->state = nullptr;
-					continue;
-				}
-
-				uint64_t previous_bytes = best->bytes;
-				uint64_t new_bytes = best->state->get_bytes_at_mip(increased_mip);
-				best->target_mip = increased_mip;
-				best->bytes = new_bytes;
-
-				RETURN_IF(new_bytes > previous_bytes);
-				assigned_bytes -= (previous_bytes - new_bytes);
-
-				// Re-insert candidate if still reducible.
-				if (best->target_mip < best->max_lod) {
-					reduction_heap[heap_size] = best;
-					heap_size++;
-					heap_sorter.push_heap(0, heap_size - 1, 0, best, reduction_heap.ptr());
-				}
-			}
-
-			if (assigned_bytes > budget_low) {
-				PRINT_WARNING_ONCE(vformat(
-						"Texture streaming budget cannot be satisfied even at minimum quality. Used %s, budget %s bytes.", String::humanize_size(assigned_bytes), String::humanize_size(budget_bytes)));
-			}
-		}
+	TextureStreamingFit::fit_to_budget(fit_candidates, budget_bytes, shrink_heap);
+	const uint64_t fitted_bytes = TextureStreamingFit::get_total_bytes(fit_candidates);
+	if (budget_bytes > 0 && fitted_bytes > budget_bytes) {
+		PRINT_WARNING_ONCE(vformat("Texture streaming budget cannot be satisfied even at minimum quality. Used %s, budget %s.", String::humanize_size(fitted_bytes), String::humanize_size(budget_bytes)));
 	}
 
-	// Phase 3: Apply fitted mip levels and queue reloads on the I/O thread.
-	uint64_t memory = 0;
-	for (uint32_t i = 0; i < fit_candidates.size(); i++) {
-		FitCandidate &candidate = fit_candidates[i];
-		StreamingState *state = candidate.state;
-		if (!state) {
-			continue;
-		}
+	_apply_fit();
+}
 
+void TextureStreaming::_add_fit_candidate(RID in_state_rid, StreamingState *out_state, uint64_t in_ticks_msec) {
+	const TextureStreamingFit::LodRange system_range = { _get_system_min_lod(), _get_system_max_lod() };
+	const TextureStreamingFit::LodRange texture_range = {
+		uint8_t(out_state->min_lod_override != LOD_NO_OVERRIDE ? out_state->min_lod_override - 1 : MIN_LOD_LEVEL),
+		uint8_t(out_state->max_lod_override != LOD_NO_OVERRIDE ? out_state->max_lod_override - 1 : MAX_LOD_LEVEL),
+	};
+
+	TextureStreamingFit::Candidate candidate;
+	candidate.state_rid = in_state_rid;
+	candidate.width = out_state->width;
+	candidate.height = out_state->height;
+	candidate.format = out_state->format;
+	candidate.range = TextureStreamingFit::resolve_lod_range(system_range, texture_range);
+	candidate.request_mip = uint8_t(out_state->smoother.update(out_state->feedback_mip, in_ticks_msec, 0.00005f));
+	candidate.unseen_msec = out_state->requested_tick_msec > 0 ? in_ticks_msec - out_state->requested_tick_msec : 0;
+	out_state->feedback_mip = INVALID_MIP;
+
+	const uint8_t min_lod = candidate.range.min_lod;
+	const uint8_t max_lod = candidate.range.max_lod;
+
+	// Keep what is already sharper than asked. Only the budget and decay shrink.
+	uint8_t target = CLAMP(candidate.request_mip, min_lod, max_lod);
+	const uint8_t fitted = out_state->fit_mip.load(std::memory_order_relaxed);
+	const uint8_t current = out_state->current_mip.load(std::memory_order_relaxed);
+	if (fitted != INVALID_MIP && fitted >= min_lod && fitted <= max_lod) {
+		target = MIN(target, fitted);
+	} else if (current != INVALID_MIP) {
+		target = MIN(target, current);
+	}
+	target = TextureStreamingFit::decay_mip(target, candidate.unseen_msec, setting_inactivity_decay_rate_ms, max_lod);
+
+	candidate.target_mip = CLAMP(target, min_lod, max_lod);
+	candidate.bytes = TextureStreamingFit::get_bytes_at_mip(candidate.width, candidate.height, candidate.format, candidate.target_mip);
+	fit_candidates.push_back(candidate);
+}
+
+// Stores each fitted level. Textures that shrink are queued first, so their
+// memory is free before the others grow.
+void TextureStreaming::_apply_fit() {
+	uint64_t memory = 0;
+	uint32_t misses = 0;
+	LocalVector<RID> growing;
+
+	// Removal starts on this thread, so every candidate is still alive.
+	for (const TextureStreamingFit::Candidate &candidate : fit_candidates) {
+		StreamingState *state = streaming_info_owner.get_or_null(candidate.state_rid);
+		uint8_t current = state->current_mip.load(std::memory_order_relaxed);
+		if (current == INVALID_MIP) {
+			current = candidate.range.max_lod;
+			state->current_mip.store(current, std::memory_order_relaxed);
+		}
 		state->fit_mip.store(candidate.target_mip, std::memory_order_relaxed);
 
-		uint8_t cur = state->current_mip.load(std::memory_order_relaxed);
-		if (cur == INVALID_MIP) {
-			state->current_mip.store(candidate.max_lod, std::memory_order_relaxed);
-			cur = candidate.max_lod;
-		}
+		memory += TextureStreamingFit::get_bytes_at_mip(candidate.width, candidate.height, candidate.format, current);
+		misses += current > CLAMP(candidate.request_mip, candidate.range.min_lod, candidate.range.max_lod);
 
-		memory += state->get_bytes_at_mip(cur);
-
-		// Queue a reload if the current mip still differs from fit_mip.
-		// Use candidate.target_mip directly — this thread is the sole writer of fit_mip.
-		if (cur != candidate.target_mip) {
-			uint8_t old_pending = state->pending_reload_mip.exchange(candidate.target_mip, std::memory_order_relaxed);
-			if (old_pending == INVALID_MIP) {
-				io_command_queue.push_internal("_do_texture_reload", this, &TextureStreaming::_do_texture_reload, candidate.state_rid);
-			}
+		if (candidate.target_mip > current) {
+			_queue_reload(candidate.state_rid, state);
+		} else if (candidate.target_mip < current) {
+			growing.push_back(candidate.state_rid);
 		}
+	}
+
+	for (const RID &state_rid : growing) {
+		_queue_reload(state_rid, streaming_info_owner.get_or_null(state_rid));
 	}
 
 	texture_streaming_total_memory.store(memory, std::memory_order_relaxed);
+	miss_count.store(misses, std::memory_order_relaxed);
+}
+
+// A texture already queued keeps its place and takes the newer level.
+void TextureStreaming::_queue_reload(RID in_state_rid, StreamingState *out_state) {
+	const uint8_t target = out_state->fit_mip.load(std::memory_order_relaxed);
+	if (out_state->pending_reload_mip.exchange(target, std::memory_order_relaxed) == INVALID_MIP) {
+		io_command_queue.push_internal("_do_texture_reload", this, &TextureStreaming::_do_texture_reload, in_state_rid);
+	}
 }
 
 void TextureStreaming::_texture_reload_thread_func(void *in_udata) {
@@ -777,50 +696,54 @@ void TextureStreaming::_do_texture_reload(RID in_state_rid) {
 		return;
 	}
 
-	bool is_flushing = flushing_count.load(std::memory_order_relaxed) > 0;
-
-	// Throttle I/O operations to limit disk/memory bandwidth usage.
-	// Skip throttling during flush for immediate loading.
-	if (!is_flushing && setting_max_ops_per_second > 0) {
-		const uint64_t min_interval_usec = 1000000 / setting_max_ops_per_second;
-		if (min_interval_usec > 0) {
-			const uint64_t sleep_threshold_usec = 2000;
-			next_io_op_ticks += min_interval_usec;
-			const uint64_t current_ticks = OS::get_singleton()->get_ticks_usec();
-			if (next_io_op_ticks > current_ticks) {
-				const uint64_t ahead = next_io_op_ticks - current_ticks;
-				if (ahead >= sleep_threshold_usec) {
-					OS::get_singleton()->delay_usec(ahead);
-				}
-			} else {
-				// reset so credit can't accumulate across I/O stalls.
-				next_io_op_ticks = current_ticks;
-			}
+	// A flush loads everything at once.
+	if (flushing_count.load(std::memory_order_relaxed) == 0) {
+		_throttle_reload();
+		_wait_for_upload_room(TextureStreamingFit::get_bytes_at_mip(state->width, state->height, state->format, target_mip));
+		if (state->removing.load(std::memory_order_relaxed)) {
+			return;
 		}
 	}
 
-	uint8_t next_mip;
-	if (is_flushing) {
-		// During flush, jump directly to target mip level.
-		next_mip = target_mip;
-	} else if (target_mip < current) {
-		next_mip = current - 1; // Improving quality.
-	} else {
-		next_mip = current + 1; // Reducing quality.
-	}
+	// Go straight to the target. A reload reads and uploads a whole mip chain, so
+	// one level at a time pays that cost once per level.
+	state->reload_callable.call(target_mip);
+	state->current_mip.store(target_mip, std::memory_order_relaxed);
+	load_count.fetch_add(1, std::memory_order_relaxed);
 
-	// Perform the actual texture reload at the new mip level.
-	state->reload_callable.call(next_mip);
-	state->current_mip.store(next_mip, std::memory_order_relaxed);
-
-	// If we haven't reached the target yet, requeue to keep stepping.
-	// Re-read fit_mip in case the processing thread updated it since we started.
-	uint8_t current_target = state->fit_mip.load(std::memory_order_relaxed);
-	if (!state->removing.load(std::memory_order_relaxed) && next_mip != current_target) {
+	// The fit may have changed while the texture loaded.
+	const uint8_t current_target = state->fit_mip.load(std::memory_order_relaxed);
+	if (!state->removing.load(std::memory_order_relaxed) && target_mip != current_target) {
 		uint8_t expected = INVALID_MIP;
 		if (state->pending_reload_mip.compare_exchange_strong(expected, current_target, std::memory_order_relaxed)) {
 			io_command_queue.push_internal("_do_texture_reload", this, &TextureStreaming::_do_texture_reload, in_state_rid);
 		}
+	}
+}
+
+// Spaces reloads out to the set number in each second.
+void TextureStreaming::_throttle_reload() {
+	if (setting_max_ops_per_second == 0) {
+		return;
+	}
+
+	next_io_op_ticks += 1000000 / setting_max_ops_per_second;
+	const uint64_t now = OS::get_singleton()->get_ticks_usec();
+	if (next_io_op_ticks <= now) {
+		// Unused time does not add up while nothing loads.
+		next_io_op_ticks = now;
+	} else if (next_io_op_ticks - now >= 2000) {
+		OS::get_singleton()->delay_usec(next_io_op_ticks - now);
+	}
+}
+
+// Holds the upload until a frame has room for it. It gives up after a moment, so
+// a stopped frame loop never stalls loading.
+void TextureStreaming::_wait_for_upload_room(uint64_t in_bytes) {
+	const uint64_t limit = uint64_t(setting_max_upload_mb_per_frame) * 1024ull * 1024ull;
+	const uint64_t give_up = OS::get_singleton()->get_ticks_msec() + 100;
+	while (!upload_budget.take(in_bytes, frame_count.load(std::memory_order_relaxed), limit) && OS::get_singleton()->get_ticks_msec() < give_up) {
+		OS::get_singleton()->delay_usec(1000);
 	}
 }
 

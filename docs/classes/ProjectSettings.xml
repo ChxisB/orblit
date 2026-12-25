@@ -3217,11 +3217,14 @@
 		<member name="rendering/textures/streaming/max_ops_per_second" type="int" setter="" getter="" default="200">
 			The maximum number of texture streaming operations (loading/unloading mipmaps) per second. Higher values allow faster adaptation to scene changes but may impact performance.
 		</member>
-		<member name="rendering/textures/streaming/memory_budget_enabled" type="bool" setter="" getter="" default="false">
+		<member name="rendering/textures/streaming/max_upload_mb_per_frame" type="int" setter="" getter="" default="8">
+			The most streamed texture data (in megabytes) uploaded in one frame. A lower value avoids hitches on a slow machine and sharpens textures later. One texture larger than the limit still loads, alone in its frame. Set to [code]0[/code] for no limit.
+		</member>
+		<member name="rendering/textures/streaming/memory_budget_enabled" type="bool" setter="" getter="" default="true">
 			If [code]true[/code], limits the maximum VRAM allocated for streamed textures to the value specified in [member rendering/textures/streaming/memory_budget_mb]. If exceeded, the system reduces the resolution of textures to stay within budget.
 		</member>
-		<member name="rendering/textures/streaming/memory_budget_mb" type="int" setter="" getter="" default="512">
-			The maximum VRAM (in megabytes) allocated for streamed textures. If exceeded, the system reduces the resolution of less important textures to stay within budget.
+		<member name="rendering/textures/streaming/memory_budget_mb" type="int" setter="" getter="" default="0">
+			The maximum VRAM (in megabytes) allocated for streamed textures. If exceeded, the system reduces the resolution of less important textures to stay within budget. At [code]0[/code] the budget is an eighth of the machine's memory, between 256 and 2048.
 		</member>
 		<member name="rendering/textures/streaming/min_lod" type="int" setter="" getter="" default="0">
 			The minimum LOD (mipmap level) that streamed textures start at when loaded. Higher values result in lower initial resolution and faster loading. Valid values are [code]0[/code] (full resolution) to [code]13[/code] (lowest resolution).

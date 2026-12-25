@@ -7,6 +7,8 @@
 
 #ifdef MODULE_TEXTURE_STREAMING_ENABLED
 
+#include "texture_streaming_fit.h"
+
 #include "core/containers/rid_owner.h"
 #include "core/containers/tuple.h"
 #include "core/io/image.h"
@@ -296,7 +298,6 @@ private:
 
 		// Runtime state (mip levels)
 		uint8_t feedback_mip = INVALID_MIP; // The mip level requested by shader feedback (INVALID_MIP = not requested)
-		uint8_t request_mip = INVALID_MIP; // The mip level after clamping to best/worst
 		std::atomic<uint8_t> fit_mip = INVALID_MIP; // The mip level that fits in the budget
 		std::atomic<uint8_t> current_mip = INVALID_MIP; // The current mip level that has been set
 		std::atomic<uint8_t> pending_reload_mip = INVALID_MIP; // Mip level queued for reload (INVALID_MIP = none pending)
@@ -312,13 +313,6 @@ private:
 			return max_dim > 0 ? uint8_t(Math::floor(Math::log2(float(max_dim)))) + 1 : 1;
 		}
 
-		// Helper to get memory size at a specific mip level
-		_FORCE_INLINE_ uint64_t get_bytes_at_mip(uint8_t in_mip) const {
-			uint32_t w = MAX(1u, uint32_t(width) >> in_mip);
-			uint32_t h = MAX(1u, uint32_t(height) >> in_mip);
-			return Image::get_image_data_size(w, h, format, true);
-		}
-
 		StreamingState() {}
 
 		StreamingState(const StreamingState &in_other) {
@@ -330,7 +324,6 @@ private:
 			min_lod_override = in_other.min_lod_override;
 			max_lod_override = in_other.max_lod_override;
 			feedback_mip = in_other.feedback_mip;
-			request_mip = in_other.request_mip;
 			fit_mip = in_other.fit_mip.load(std::memory_order_relaxed);
 			current_mip = in_other.current_mip.load(std::memory_order_relaxed);
 			pending_reload_mip = in_other.pending_reload_mip.load(std::memory_order_relaxed);
@@ -338,22 +331,7 @@ private:
 			requested_tick_msec = in_other.requested_tick_msec;
 		}
 
-		float smoothed_mip = 15.0f; // Start at max mip (lowest quality)
-		uint64_t last_update_tick_msec = 0;
-
-		// Tracks the lowest requested mip and lets it drift upward over time to avoid rapid changes from view jitter.
-		_FORCE_INLINE_ float update(uint32_t in_mip_level, uint64_t in_current_tick_msec, float in_decay_per_msec = 0.0001f) {
-			float value = float(in_mip_level);
-			// Linear decay upward based on time (toward higher mip = lower quality)
-			if (last_update_tick_msec > 0) {
-				uint64_t delta_msec = in_current_tick_msec - last_update_tick_msec;
-				smoothed_mip = MIN(15.0f, smoothed_mip + (float(delta_msec) * in_decay_per_msec));
-			}
-			smoothed_mip = MIN(value, smoothed_mip);
-			last_update_tick_msec = in_current_tick_msec;
-
-			return smoothed_mip;
-		}
+		TextureStreamingFit::MipSmoother smoother;
 	};
 
 	RID_Owner<StreamingState, true> streaming_info_owner;
@@ -389,7 +367,8 @@ private:
 	// Settings
 	bool setting_streaming_is_enabled = true;
 	uint32_t setting_budget_mb = 512;
-	bool setting_budget_enabled = false;
+	bool setting_budget_enabled = true;
+	uint32_t setting_max_upload_mb_per_frame = 8; // 0 means no limit
 	uint8_t setting_min_lod = MIN_LOD_LEVEL; // Best quality mip level - 0 = full resolution
 	uint8_t setting_max_lod = 3; // Worst quality mip level - 3 ≈ 128px for 8K texture
 	uint32_t setting_max_ops_per_second = 500; // 60 fps would be ~8 ops/frame
@@ -412,70 +391,16 @@ private:
 	Thread feedback_buffer_thread;
 	uint64_t feedback_buffer_last_submit_ticks = 0;
 
-	// Budget fitting candidate structure.
-	// Tracks each texture's constraints, target mip level, and priority metrics.
-	// Mip levels: 0 = full resolution (best quality), higher = lower quality
-	struct FitCandidate {
-		RID state_rid;
-		StreamingState *state = nullptr; // Pointer to the texture's streaming state (nullptr = exhausted/skip)
-		uint8_t min_lod = MIN_LOD_LEVEL; // Best quality mip level allowed
-		uint8_t max_lod = MAX_LOD_LEVEL; // Worst quality mip level allowed
-		uint8_t target_mip = 0; // Current target mip level (adjusted during budget fitting)
-		uint64_t inactivity_msec = 0; // Time since last shader request for this texture
-		uint64_t bytes = 0; // Memory footprint at target_mip (updated as target changes)
-	};
-	LocalVector<FitCandidate> fit_candidates; // Reused across _feedback_buffer_process calls to reduce allocations
-
-	struct FitCandidateComparator {
-		_FORCE_INLINE_ bool operator()(const FitCandidate *in_a_arg, const FitCandidate *in_b_arg) const {
-			// Skip exhausted candidates (treat as lowest priority)
-			// Exhausted = already at max_lod (lowest quality)
-			if (!in_a_arg->state || in_a_arg->target_mip >= in_a_arg->max_lod) {
-				return false; // 'a' is exhausted, so 'b' has priority
-			}
-
-			if (!in_b_arg->state || in_b_arg->target_mip >= in_b_arg->max_lod) {
-				return true; // 'b' is exhausted, so 'a' has priority
-			}
-
-			// Determine if candidates are below their requested mip (higher quality than requested)
-			// Note: lower mip = higher quality, so target_mip < request_mip means over-quality
-			uint8_t a_requested = CLAMP(in_a_arg->state->request_mip, in_a_arg->min_lod, in_a_arg->max_lod);
-			uint8_t b_requested = CLAMP(in_b_arg->state->request_mip, in_b_arg->min_lod, in_b_arg->max_lod);
-			bool a_over_quality = in_a_arg->target_mip < a_requested;
-			bool b_over_quality = in_b_arg->target_mip < b_requested;
-
-			// Priority 1: Prefer reducing textures that are above their requested quality
-			if (a_over_quality != b_over_quality) {
-				return b_over_quality; // Inverted: if b is over-quality, a should come after b in heap
-			}
-
-			// Priority 2: Among same category, prefer longer inactivity
-			if (in_a_arg->inactivity_msec != in_b_arg->inactivity_msec) {
-				return in_a_arg->inactivity_msec < in_b_arg->inactivity_msec; // Inverted
-			}
-
-			// Priority 3: Among equally inactive, prefer larger memory footprint
-			if (in_a_arg->bytes != in_b_arg->bytes) {
-				return in_a_arg->bytes < in_b_arg->bytes; // Inverted
-			}
-
-			// Priority 4: Break ties by targeting higher quality first (lower mip = reduce first)
-			if (in_a_arg->target_mip != in_b_arg->target_mip) {
-				return in_a_arg->target_mip > in_b_arg->target_mip; // Inverted (lower mip should be reduced first)
-			}
-
-			// Priority 5: Final tie-breaker using stable pointer address for deterministic ordering.
-			// This prevents oscillation when all other priorities are equal.
-			return in_a_arg->state < in_b_arg->state;
-		}
-	};
-
-	LocalVector<FitCandidate *> reduction_heap; // Heap of candidate pointers for efficient budget fitting
+	// Reused by each fit to reduce allocations.
+	LocalVector<TextureStreamingFit::Candidate> fit_candidates;
+	LocalVector<TextureStreamingFit::Candidate *> shrink_heap;
 
 	static void _feedback_buffer_thread_func(void *in_udata);
 	void _feedback_buffer_thread_main();
 	void _feedback_buffer_process(uint64_t in_ticks_msec);
+	void _add_fit_candidate(RID in_state_rid, StreamingState *out_state, uint64_t in_ticks_msec);
+	void _apply_fit();
+	void _queue_reload(RID in_state_rid, StreamingState *out_state);
 
 	// I/O thread for texture reloading - uses its own command queue
 	SimpleCommandQueue io_command_queue;
@@ -484,10 +409,16 @@ private:
 	static void _texture_reload_thread_func(void *in_udata);
 	void _texture_reload_thread_main();
 	void _do_texture_reload(RID in_state_rid);
+	void _throttle_reload();
+	void _wait_for_upload_room(uint64_t in_bytes);
 	void _texture_remove_finalize(RID in_state_rid);
 
 	uint64_t next_io_op_ticks = 0;
 	std::atomic<uint64_t> texture_streaming_total_memory = 0;
+	std::atomic<uint64_t> load_count = 0;
+	std::atomic<uint32_t> miss_count = 0;
+	std::atomic<uint64_t> frame_count = 0;
+	TextureStreamingFit::UploadBudget upload_budget; // I/O thread only.
 
 	void _feedback_handle_data(const PackedByteArray &in_array, RID in_buffer_arg);
 
@@ -581,7 +512,7 @@ private:
 
 	void _texture_replace_optimized(StreamingState *in_state_arg, uint16_t in_resolution);
 
-	void _on_settings_changed();
+	void _read_settings();
 
 	void _start_streaming();
 	void _stop_streaming();
@@ -609,6 +540,9 @@ public:
 
 	// Status API
 	uint64_t get_memory_budget_bytes_used();
+	uint64_t get_load_count() const { return load_count.load(std::memory_order_relaxed); }
+	// Textures drawn blurrier than the shaders asked for.
+	uint32_t get_miss_count() const { return miss_count.load(std::memory_order_relaxed); }
 
 	// Properties
 	void set_min_lod_override(int32_t in_mip) {
