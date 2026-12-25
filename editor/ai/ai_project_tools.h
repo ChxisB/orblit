@@ -18,7 +18,7 @@ struct AiProjectHooks {
 	std::function<Error()> save_settings;
 };
 
-// The tools that describe the project and read or change its settings.
+// The tools that describe the project and change its settings, input actions and autoloads.
 class AiProjectTools {
 	AiProjectHooks hooks;
 
@@ -27,6 +27,11 @@ class AiProjectTools {
 	AiResult _list(const AiArgs &in_args) const;
 	AiResult _set(const AiArgs &in_args) const;
 	AiResult _reset(const AiArgs &in_args) const;
+	AiResult _input_map(const AiArgs &in_args) const;
+	AiResult _set_action(const String &in_name, const AiArgs &in_args) const;
+	AiResult _remove_action(const String &in_name) const;
+	AiResult _autoload(const AiArgs &in_args) const;
+	AiResult _save(const Dictionary &in_answer) const;
 
 public:
 	explicit AiProjectTools(const AiProjectHooks &in_hooks) :

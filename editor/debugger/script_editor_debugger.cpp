@@ -980,9 +980,42 @@ void ScriptEditorDebugger::_parse_message(const String &in_msg_arg, uint64_t in_
 	}
 }
 
+void ScriptEditorDebugger::_msg_assistant_reply(uint64_t in_thread_id, const Array &in_data_arg) {
+	RETURN_IF(in_data_arg.size() != 2 || in_data_arg[1].get_type() != Variant::DICTIONARY);
+	assistant_answered = in_data_arg[0];
+	assistant_answer = in_data_arg[1];
+}
+
+Dictionary ScriptEditorDebugger::ask_game(const String &in_kind, const Array &in_args, int in_limit_ms) {
+	const int question = ++assistant_question;
+	Array message = { question, in_kind };
+	message.append_array(in_args);
+	send_message("scene:assistant", message);
+	const uint64_t until = OS::get_singleton()->get_ticks_msec() + in_limit_ms;
+	while (is_session_active() && assistant_answered != question && OS::get_singleton()->get_ticks_msec() < until) {
+		// The tool call holds the main thread, so the messages are read here.
+		notification(NOTIFICATION_FRAME);
+		OS::get_singleton()->delay_usec(5000);
+	}
+	return assistant_answered == question ? assistant_answer : Dictionary();
+}
+
+Array ScriptEditorDebugger::list_errors(int in_limit) const {
+	Array found;
+	const TreeItem *root = error_tree->get_root();
+	for (TreeItem *item = root ? root->get_first_child() : nullptr; item; item = item->get_next()) {
+		Dictionary entry;
+		entry["warning"] = item->has_meta("_is_warning");
+		entry["text"] = item->get_tooltip_text(0);
+		found.push_back(entry);
+	}
+	return found.slice(MAX(0, found.size() - in_limit));
+}
+
 HashMap<String, ScriptEditorDebugger::ParseMessageFunc> ScriptEditorDebugger::parse_message_handlers;
 
 void ScriptEditorDebugger::_init_parse_message_handlers() {
+	parse_message_handlers["assistant:reply"] = &ScriptEditorDebugger::_msg_assistant_reply;
 	parse_message_handlers["debug_enter"] = &ScriptEditorDebugger::_msg_debug_enter;
 	parse_message_handlers["debug_exit"] = &ScriptEditorDebugger::_msg_debug_exit;
 	parse_message_handlers["set_pid"] = &ScriptEditorDebugger::_msg_set_pid;

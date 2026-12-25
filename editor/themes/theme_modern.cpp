@@ -329,7 +329,7 @@ static void _shape_header_chrome(const Ref<EditorTheme> &in_theme, const EditorP
 	_set_button_states(in_theme, "HeaderAssistantButton", quiet, quiet_hover, quiet_hover);
 	_set_color_set(in_theme, "HeaderAssistantButton", { "icon_normal_color", "icon_focus_color" }, in_palette.text_soft);
 	_set_color_set(in_theme, "HeaderAssistantButton", { "icon_hover_color" }, in_palette.text);
-	// The button holds the chat open, so it takes the accent while it is down.
+	// The button holds the AI link panel open, so it takes the accent while it is down.
 	_set_color_set(in_theme, "HeaderAssistantButton", { "icon_pressed_color", "icon_hover_pressed_color" }, in_palette.accent);
 }
 
@@ -604,11 +604,11 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 	in_theme->set_type_variation("CenterIsland", "PanelContainer");
 	in_theme->set_stylebox(SCENE_NAME(panel), "CenterIsland", center);
 
-	// The chat is an island of its own at the far right. It has no tab bar, so all four corners are round.
-	Ref<StyleBoxFlat> chat = _box(palette.panel, Color(0, 0, 0, 0), island_radius, 0);
-	chat->set_content_margin_all(EDSCALE_RND(12));
-	in_theme->set_type_variation("ChatIsland", "PanelContainer");
-	in_theme->set_stylebox(SCENE_NAME(panel), "ChatIsland", chat);
+	// The AI link is an island of its own at the far right. It has no tab bar, so all four corners are round.
+	Ref<StyleBoxFlat> assistant = _box(palette.panel, Color(0, 0, 0, 0), island_radius, 0);
+	assistant->set_content_margin_all(EDSCALE_RND(12));
+	in_theme->set_type_variation("AssistantIsland", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "AssistantIsland", assistant);
 
 	// The bottom bar is its own island. The open panel and the tab strip share the panel colour.
 	Ref<StyleBoxFlat> bottom_bar = _box(palette.panel, Color(0, 0, 0, 0), island_radius, 8);

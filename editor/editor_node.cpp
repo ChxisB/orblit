@@ -22,7 +22,6 @@
 #include "core/string/print_string.h"
 #include "core/string/translation_system.h"
 #include "core/version.h"
-#include "editor/ai/ai_chat_dock.h"
 #include "editor/ai/ai_editor_host.h"
 #include "editor/ai/ai_link_panel.h"
 #include "editor/animation/animation_player_editor_plugin.h"
@@ -157,6 +156,7 @@
 #include "scene/ui/panel.h"
 #include "scene/ui/popup.h"
 #include "scene/ui/rich_text_label.h"
+#include "scene/ui/scroll_container.h"
 #include "scene/ui/split_container.h"
 #include "scene/ui/tab_container.h"
 #include "startup/main.h"
@@ -217,7 +217,7 @@ static const String EDITOR_NODE_CONFIG_SECTION = "EditorNode";
 static constexpr int MENU_ROW_PAD_LEFT = 20;
 static constexpr int MENU_ROW_PAD_RIGHT = 16;
 static constexpr int ASSISTANT_SIZE = 36;
-static constexpr int CHAT_PANEL_WIDTH = 340;
+static constexpr int ASSISTANT_PANEL_WIDTH = 340;
 
 static const String ANDROID_BUILD_TEMPLATE_ALREADY_INSTALLED_MESSAGE = TTRC("The Android build template is already installed.");
 static const String REMOVE_ANDROID_BUILD_TEMPLATE_MESSAGE = TTRC("Remove the \"%s\" directory manually, or enable automatic deletion in the Editor Settings (Export > Android > Build > Automatically Delete Build Directory) before attempting this operation again.");
@@ -9359,13 +9359,13 @@ EditorNode::EditorNode() {
 	project_run_bar->connect("play_pressed", member_callable(this, &EditorNode::_project_run_started));
 	project_run_bar->connect("stop_pressed", member_callable(this, &EditorNode::_project_run_stopped));
 
-	// The chat panel is built with the docks below, and it listens to this button.
+	// The AI link panel is built with the docks below, and it listens to this button.
 	assistant_button = heap_new(Button);
 	assistant_button->set_theme_type_variation("HeaderAssistantButton");
 	assistant_button->set_custom_minimum_size(Size2(EDSCALE_RND(ASSISTANT_SIZE), EDSCALE_RND(ASSISTANT_SIZE)));
 	assistant_button->set_toggle_mode(true);
-	assistant_button->set_shortcut(ED_SHORTCUT_AND_COMMAND("editor/toggle_chat", TTRC("Toggle Chat")));
-	assistant_button->set_accessibility_name(TTRC("Chat"));
+	assistant_button->set_shortcut(ED_SHORTCUT_AND_COMMAND("editor/toggle_ai_link", TTRC("Toggle AI Link")));
+	assistant_button->set_accessibility_name(TTRC("AI link"));
 	assistant_button->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
 	right_menu_hb->add_child(assistant_button);
 
@@ -9428,16 +9428,20 @@ EditorNode::EditorNode() {
 	editor_dock_manager->add_dock(heap_new(TodoDock));
 
 	ai_host = heap_new(AiEditorHost);
+	// The AI link is one island at the far right, outside the dock slots, so it has no dock menu. The header button
+	// shows and hides it, and it starts hidden.
+	PanelContainer *assistant_panel = heap_new(PanelContainer);
+	assistant_panel->set_theme_type_variation("AssistantIsland");
+	assistant_panel->set_custom_minimum_size(Size2(ASSISTANT_PANEL_WIDTH * EDSCALE, 0));
+	assistant_panel->hide();
+	ScrollContainer *assistant_scroll = heap_new(ScrollContainer);
+	assistant_scroll->set_horizontal_scroll_mode(ScrollContainer::SCROLL_MODE_DISABLED);
+	assistant_panel->add_child(assistant_scroll);
 	AiLinkPanel *link_panel = heap_new(AiLinkPanel(ai_host->get_link(), ai_host->get_clients()));
-	// The chat is one island at the far right, outside the dock slots, so it has no dock menu. The header
-	// button shows and hides it, and it starts hidden.
-	PanelContainer *chat_panel = heap_new(PanelContainer);
-	chat_panel->set_theme_type_variation("ChatIsland");
-	chat_panel->set_custom_minimum_size(Size2(CHAT_PANEL_WIDTH * EDSCALE, 0));
-	chat_panel->hide();
-	chat_panel->add_child(heap_new(AiChatDock(ai_host->get_catalogue(), ai_host->get_keys(), ai_host->get_choice(), link_panel)));
-	content_row->add_child(chat_panel);
-	assistant_button->connect(SCENE_NAME(toggled), member_callable((CanvasItem *)chat_panel, &CanvasItem::set_visible));
+	link_panel->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	assistant_scroll->add_child(link_panel);
+	content_row->add_child(assistant_panel);
+	assistant_button->connect(SCENE_NAME(toggled), member_callable((CanvasItem *)assistant_panel, &CanvasItem::set_visible));
 
 	center_split->connect(SCENE_NAME(resized), member_callable(this, &EditorNode::_vp_resized));
 

@@ -7,8 +7,8 @@
 #include "editor/ai/ai_tool.h"
 #include "editor/ai/ai_undo.h"
 
-// Every tool an assistant can call, behind one entry point. The tool server and the chat both call it, so a tool
-// behaves the same from each. It makes each edit one undo step and takes back a failed one.
+// Every tool an assistant can call, behind one entry point. It makes each edit one undo step and takes back a failed
+// one.
 class AiCatalogue {
 	HashMap<String, AiTool> tools;
 	Vector<String> order;

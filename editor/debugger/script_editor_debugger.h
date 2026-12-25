@@ -211,6 +211,11 @@ private:
 	void _msg_evaluation_return(uint64_t in_thread_id, const Array &in_data_arg);
 	void _msg_window_title(uint64_t in_thread_id, const Array &in_data_arg);
 	void _msg_editor_shortcut_pressed(uint64_t in_thread_id, const Array &in_data_arg);
+	void _msg_assistant_reply(uint64_t in_thread_id, const Array &in_data_arg);
+
+	int assistant_question = 0;
+	int assistant_answered = 0;
+	Dictionary assistant_answer;
 
 	void _parse_message(const String &in_msg_arg, uint64_t in_thread_id, const Array &in_data_arg);
 	void _set_reason_text(const String &in_reason, MessageType in_type_arg);
@@ -311,6 +316,8 @@ public:
 
 	int get_error_count() const { return error_count; }
 	int get_warning_count() const { return warning_count; }
+	// The newest errors and warnings of the game, oldest first, for the assistant tools.
+	[[nodiscard]] Array list_errors(int in_limit) const;
 	String get_stack_script_file() const;
 	int get_stack_script_line() const;
 	int get_stack_script_frame() const;
@@ -359,6 +366,9 @@ public:
 	void switch_to_debugger(int in_debugger_tab_idx);
 
 	void send_message(const String &in_message, const Array &in_args);
+	// Puts a question from the assistant tools to the running game and waits for it.
+	// Answers an empty Dictionary when no game is connected or none answers in time.
+	[[nodiscard]] Dictionary ask_game(const String &in_kind, const Array &in_args, int in_limit_ms);
 	void toggle_profiler(const String &in_profiler, bool in_enable, const Array &in_data_arg);
 
 	void update_layout(EditorDock::DockLayout in_layout, int in_slot);

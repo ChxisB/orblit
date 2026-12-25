@@ -89,6 +89,11 @@ AiMcpServer::Outcome AiMcpServer::_list() const {
 		entry["name"] = tool->name;
 		entry["description"] = tool->description;
 		entry["inputSchema"] = tool->get_schema();
+		// A client uses these to decide what to ask the person about.
+		Dictionary annotations;
+		annotations["readOnlyHint"] = tool->kind == AiKind::READ;
+		annotations["destructiveHint"] = tool->kind == AiKind::WRITES_FILE || tool->kind == AiKind::RUN;
+		entry["annotations"] = annotations;
 		tools.push_back(entry);
 	}
 	Dictionary result;
