@@ -403,7 +403,8 @@ static void _shape_boards(const Ref<EditorTheme> &in_theme, const EditorPalette 
 	_set_label_look(in_theme, "BoardCardTitle", in_palette.text, "bold", 13);
 	_set_label_look(in_theme, "BoardTitle", in_palette.text, "bold", 15);
 	_set_label_look(in_theme, "BoardNote", in_palette.text_soft, "main", 12);
-	for (const StringName &label : { CACHED_NAME("BoardCardTitle"), CACHED_NAME("BoardTitle"), CACHED_NAME("BoardNote") }) {
+	_set_label_look(in_theme, "BoardFigure", in_palette.text, "bold", 32);
+	for (const StringName &label : { CACHED_NAME("BoardCardTitle"), CACHED_NAME("BoardTitle"), CACHED_NAME("BoardNote"), CACHED_NAME("BoardFigure") }) {
 		in_theme->set_stylebox(CoreStringName(normal), label, in_theme->get_stylebox(CoreStringName(normal), "LabelNoMargin"));
 	}
 }

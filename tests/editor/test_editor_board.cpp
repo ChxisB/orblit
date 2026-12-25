@@ -30,6 +30,11 @@ TEST_CASE("[Editor] A two way switch holds one segment down") {
 	second->set_pressed(true);
 	CHECK(segments->get_current() == 1);
 
+	// A panel showing neither view leaves both up.
+	segments->set_current(-1);
+	CHECK(segments->get_current() == -1);
+	CHECK_FALSE(second->is_pressed());
+
 	heap_delete(segments);
 }
 

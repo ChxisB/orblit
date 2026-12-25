@@ -28,6 +28,13 @@ Button *EditorSegments::add_segment(const String &in_text) {
 }
 
 void EditorSegments::set_current(int in_index) {
+	// -1 leaves none down, for when the panel shows something no segment names.
+	if (in_index == -1) {
+		for (int i = 0; i < row->get_child_count(); i++) {
+			Object::cast_to<Button>(row->get_child(i))->set_pressed(false);
+		}
+		return;
+	}
 	RETURN_IF_BAD_INDEX(in_index, row->get_child_count());
 	Object::cast_to<Button>(row->get_child(in_index))->set_pressed(true);
 }
