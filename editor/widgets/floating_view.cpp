@@ -6,6 +6,7 @@
 
 #include "core/object/callable_mp.h"
 #include "editor/widgets/tool_dock.h"
+#include "scene/stage/viewport.h"
 
 FloatingView::FloatingView(ToolDock *in_view) {
 	view = in_view->get_instance_id();
@@ -63,8 +64,15 @@ void FloatingView::_move_view(Control *in_parent) {
 	if (dock->get_parent() == in_parent) {
 		return;
 	}
+	// Leaving the stage drops the focus, and the view's keys work only while it holds it.
+	Control *focus = dock->is_inside_stage() ? dock->get_viewport()->gui_get_focus_owner() : nullptr;
+	const bool held = focus && dock->is_ancestor_of(focus);
+	const bool hidden = held && !focus->has_focus(true);
 	dock->reparent(in_parent, false);
 	dock->set_anchors_and_offsets_preset(PRESET_FULL_RECT);
+	if (held) {
+		focus->grab_focus(hidden);
+	}
 }
 
 void FloatingView::_update() {

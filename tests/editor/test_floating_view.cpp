@@ -114,6 +114,17 @@ TEST_CASE("[Stage][Editor] A floating view fills the window behind the panels") 
 		CHECK(editor.ring->is_visible());
 	}
 
+	SUBCASE("focus stays in the view when it moves") {
+		editor.content->set_focus_mode(Control::FOCUS_ALL);
+		editor.content->grab_focus();
+		editor.slot->set_fill(false);
+		settle();
+		CHECK(editor.content->has_focus());
+		editor.slot->set_fill(true);
+		settle();
+		CHECK(editor.content->has_focus());
+	}
+
 	SUBCASE("a place out of sight hides the view and the chrome draws again") {
 		editor.island->hide();
 		settle();
