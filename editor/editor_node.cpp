@@ -5125,12 +5125,13 @@ Error EditorNode::open_scene(const String &in_scene_arg, bool in_ignore_broken_d
 
 	const int scene_count = editor_data.get_edited_scene_count();
 	RETURN_IF_ERROR(load_scene(in_scene_arg, in_ignore_broken_deps, in_set_inherited, in_force_open_imported));
-	if (editor_data.get_edited_scene_count() == scene_count) {
-		// An automatically imported scene waits for the dialog, so no tab changes.
+	const bool added_tab = editor_data.get_edited_scene_count() > scene_count;
+	// A load adds a tab or fills the empty one. An imported scene does neither until its dialog is answered.
+	if (!added_tab && !(ignore_state && editor_data.get_edited_scene_root())) {
 		return OK;
 	}
 
-	int current_scene_idx = editor_data.get_edited_scene_count() - 1;
+	const int current_scene_idx = added_tab ? editor_data.get_edited_scene_count() - 1 : editor_data.get_edited_scene();
 	Entity *new_scene = editor_data.get_edited_scene_root(current_scene_idx);
 	RETURN_VALUE_IF_NULL(new_scene, ERR_BUG);
 

@@ -82,7 +82,7 @@ Error _create_scene(const String &in_scene_arg, const String &in_class) {
 		return saved;
 	}
 	EditorFileSystem::get_singleton()->update_file(in_scene_arg);
-	return EditorNode::get_singleton()->load_scene(in_scene_arg);
+	return EditorNode::get_singleton()->open_scene(in_scene_arg);
 }
 
 void _collect_files(EditorFileSystemDirectory *in_directory, const String &in_extension, Vector<String> &out_files_arg) {
@@ -160,7 +160,7 @@ AiSceneHooks AiEditorHost::_make_scene_hooks() {
 	AiSceneHooks hooks;
 	hooks.get_root = _get_root;
 	hooks.get_scene_file = _get_scene_file;
-	hooks.open = [](const String &in_scene_arg) { return EditorNode::get_singleton()->load_scene(in_scene_arg); };
+	hooks.open = [](const String &in_scene_arg) { return EditorNode::get_singleton()->open_scene(in_scene_arg); };
 	hooks.create = _create_scene;
 	hooks.save = _save_scene;
 	return hooks;
