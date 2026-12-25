@@ -11,8 +11,8 @@ static constexpr int SWATCH_SIDES = 24;
 static constexpr int GAP = 8;
 
 String EditorColorCapsule::get_hex() const {
-	const Color color = get_pick_color();
-	return "#" + color.to_html(color.a < 1.0).to_upper();
+	const Color picked = get_pick_color();
+	return "#" + picked.to_html(picked.a < 1.0).to_upper();
 }
 
 // Parts are laid out from the leading edge, which is the right one in a right-to-left layout.
@@ -22,8 +22,8 @@ Point2 EditorColorCapsule::_place(real_t in_from_start, real_t in_top, real_t in
 }
 
 void EditorColorCapsule::_draw_swatch(const Point2 &in_centre, real_t in_radius) {
-	const Color color = get_pick_color();
-	if (color.a < 1.0) {
+	const Color picked = get_pick_color();
+	if (picked.a < 1.0) {
 		const Ref<Texture2D> checker = get_theme_icon(CACHED_NAME("bg"), CACHED_NAME("ColorPickerButton"));
 		Vector<Point2> points;
 		Vector<Point2> uvs;
@@ -34,10 +34,10 @@ void EditorColorCapsule::_draw_swatch(const Point2 &in_centre, real_t in_radius)
 		}
 		draw_colored_polygon(points, Color(1, 1, 1), uvs, checker);
 	}
-	draw_circle(in_centre, in_radius, color, true, -1.0, true);
+	draw_circle(in_centre, in_radius, picked, true, -1.0, true);
 
 	// A hex code stops at full brightness, so a brighter colour is marked.
-	if (color.r > 1.0 || color.g > 1.0 || color.b > 1.0) {
+	if (picked.r > 1.0 || picked.g > 1.0 || picked.b > 1.0) {
 		draw_texture(get_theme_icon(CACHED_NAME("overbright_indicator"), CACHED_NAME("ColorPicker")), in_centre - Point2(in_radius, in_radius));
 	}
 }
