@@ -326,7 +326,7 @@ Button *EditorNodeBuilder::make_panel_button(const Ref<Shortcut> &in_shortcut, c
 
 void EditorNodeBuilder::create_panel_buttons() {
 	node.todo_button = make_panel_button(ED_SHORTCUT_AND_COMMAND("bottom_panels/toggle_todo_bottom_panel", TTRC("Toggle Todo")), TTRC("Todo"));
-	node.assistant_button = make_panel_button(ED_SHORTCUT_AND_COMMAND("editor/toggle_chat", TTRC("Toggle Chat")), TTRC("Chat"));
+	node.assistant_button = make_panel_button(ED_SHORTCUT_AND_COMMAND("editor/toggle_ai_link", TTRC("Toggle AI Link")), TTRC("AI link"));
 
 	// The window has room for one side panel, so their buttons unpress each other.
 	Ref<ButtonGroup> side_panels;

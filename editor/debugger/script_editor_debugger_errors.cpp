@@ -220,6 +220,18 @@ void ScriptEditorDebugger::_add_call_stack(TreeItem *in_row, const DebuggerMarsh
 	}
 }
 
+Array ScriptEditorDebugger::list_errors(int in_limit) const {
+	Array found;
+	const TreeItem *root = errors.tree->get_root();
+	for (TreeItem *item = root ? root->get_first_child() : nullptr; item; item = item->get_next()) {
+		Dictionary entry;
+		entry["warning"] = item->has_meta("_is_warning");
+		entry["text"] = item->get_tooltip_text(0);
+		found.push_back(entry);
+	}
+	return found.slice(MAX(0, found.size() - in_limit));
+}
+
 void ScriptEditorDebugger::_count_error(bool in_warning) {
 	if (errors.warning_count == 0 && errors.error_count == 0) {
 		errors.expand_all->set_disabled(false);

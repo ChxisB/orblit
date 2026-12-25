@@ -355,6 +355,20 @@ void ScriptEditorDebugger::send_message(const String &in_message, const Array &i
 	_put_msg(in_message, in_args);
 }
 
+Dictionary ScriptEditorDebugger::ask_game(const String &in_kind, const Array &in_args, int in_limit_ms) {
+	const int question = ++assistant_question;
+	Array message = { question, in_kind };
+	message.append_array(in_args);
+	send_message("scene:assistant", message);
+	const uint64_t until = OS::get_singleton()->get_ticks_msec() + in_limit_ms;
+	while (is_session_active() && assistant_answered != question && OS::get_singleton()->get_ticks_msec() < until) {
+		// The tool call holds the main thread, so the messages are read here.
+		notification(NOTIFICATION_FRAME);
+		OS::get_singleton()->delay_usec(5000);
+	}
+	return assistant_answered == question ? assistant_answer : Dictionary();
+}
+
 void ScriptEditorDebugger::toggle_profiler(const String &in_profiler, bool in_enable, const Array &in_data_arg) {
 	_put_msg("profiler:" + in_profiler, Array{ in_enable, in_data_arg });
 }

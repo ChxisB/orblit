@@ -230,6 +230,22 @@ void EditorLog::_clear_request() {
 	_set_dock_tab_icon(Ref<Texture2D>());
 }
 
+Array EditorLog::list_messages(int in_limit) const {
+	static const char *TYPE_NAMES[] = { "output", "error", "output", "warning", "editor" };
+	Array found;
+	for (int i = MAX(0, messages.size() - in_limit); i < messages.size(); i++) {
+		const LogMessage &message = messages[i];
+		Dictionary entry;
+		entry["type"] = TYPE_NAMES[message.type];
+		entry["text"] = message.text;
+		if (message.count > 1) {
+			entry["count"] = message.count;
+		}
+		found.push_back(entry);
+	}
+	return found;
+}
+
 void EditorLog::clear() {
 	_clear_request();
 }

@@ -205,6 +205,12 @@ private:
 	void _msg_evaluation_return(uint64_t in_thread_id, const Array &in_data_arg);
 	void _msg_window_title(uint64_t in_thread_id, const Array &in_data_arg);
 	void _msg_editor_shortcut_pressed(uint64_t in_thread_id, const Array &in_data_arg);
+	void _msg_assistant_reply(uint64_t in_thread_id, const Array &in_data_arg);
+
+	int assistant_question = 0;
+	int assistant_answered = 0;
+	Dictionary assistant_answer;
+
 	void _remote_object_selected(ObjectID in_object);
 	void _remote_objects_edited(const String &in_prop, const TypedDictionary<uint64_t, Variant> &in_values_arg, const String &in_field);
 	void _remote_object_property_updated(ObjectID in_id_arg, const String &in_property);
@@ -318,6 +324,9 @@ public:
 	bool is_move_to_foreground() const;
 	void set_move_to_foreground(bool in_move_to_foreground);
 	void send_message(const String &in_message, const Array &in_args);
+	// Puts a question from the assistant tools to the running game and waits for it.
+	// Answers an empty Dictionary when no game is connected or none answers in time.
+	[[nodiscard]] Dictionary ask_game(const String &in_kind, const Array &in_args, int in_limit_ms);
 	void toggle_profiler(const String &in_profiler, bool in_enable, const Array &in_data_arg);
 	void reload_all_scripts();
 	void reload_scripts(const Vector<String> &in_script_paths);
@@ -374,6 +383,8 @@ public:
 	// The panel.
 	int get_error_count() const { return errors.error_count; }
 	int get_warning_count() const { return errors.warning_count; }
+	// The newest errors and warnings of the game, oldest first, for the assistant tools.
+	[[nodiscard]] Array list_errors(int in_limit) const;
 	void update_tabs();
 	void add_style();
 	void clear_style();

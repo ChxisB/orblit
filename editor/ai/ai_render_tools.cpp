@@ -157,7 +157,7 @@ void AiRenderTools::add_tools(AiCatalogue &in_catalogue) {
 	render.args.push_back(AiArg::text("scene", "The scene file to draw. The open scene when left out.").optional());
 	render.args.push_back(AiArg::whole("frames", vformat("How many frames to play before the picture, from 1 to %d. The default is %d. Raise it for a scene that moves into place.", MAX_FRAMES, DEFAULT_FRAMES)).optional());
 	render.args.push_back(AiArg::flag("save", "Save the open scene first, when it has edits and is the scene drawn. False when left out.").optional());
-	render.kind = AiKind::READ;
+	render.kind = AiKind::RUN;
 	render.slow = true;
 	render.run = [this](const AiArgs &in_args) { return _render(in_args); };
 	in_catalogue.add(render);

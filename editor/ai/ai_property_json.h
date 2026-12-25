@@ -3,18 +3,31 @@
 
 #pragma once
 
+#include "core/object/property_info.h"
+#include "core/variant/array.h"
+#include "core/variant/dictionary.h"
 #include "core/variant/variant.h"
 
+class Object;
+
 // Turns property values to JSON values and back. A vector is an array of its parts and a colour is an array of
-// red, green, blue and alpha. Only the kinds that can be written as plain JSON can be set.
+// red, green, blue and alpha. A resource is its path, or a class to make. Every other kind is a string in the
+// engine's text form, such as "Rect2(0, 0, 4, 4)".
 namespace AiPropertyJson {
 
-// A value as the JSON a client reads. A kind with no plain form is its text.
+// A value as the JSON a client reads.
 Variant to_json(const Variant &in_value);
 
-bool can_set(Variant::Type in_type_arg);
+bool can_set(const PropertyInfo &in_info);
 
-// The value for a property of this type. Null when the JSON does not fit, and then out_problem says what the property takes.
-Variant from_json(Variant::Type in_type_arg, const Variant &in_json, String &out_problem);
+// The properties the inspector would show, each with its name, type, value and hint.
+Array describe_properties(Object *in_object);
+
+// The value for a property. out_problem says what the property takes when the JSON does not fit. A null value with no
+// problem clears a resource.
+Variant from_json(const PropertyInfo &in_info, const Variant &in_json, String &out_problem);
+
+// Sets every value on an object that no scene holds. An empty string, or the first problem, and then nothing was set.
+String set_values(Object *in_target, const Dictionary &in_values);
 
 } // namespace AiPropertyJson

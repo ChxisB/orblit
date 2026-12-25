@@ -8,6 +8,7 @@
 #include "core/object/class_registry.h"
 #include "core/object/script_language.h"
 #include "editor/ai/ai_catalogue.h"
+#include "editor/ai/ai_path.h"
 #include "editor/ai/ai_property_json.h"
 #include "scene/resources/prefab.h"
 #include "scene/stage/entity.h"
@@ -47,7 +48,7 @@ Vector<Variant> _args(const Variant &in_a_arg, const Variant &in_b_arg) {
 }
 
 String _check_scene_file(const String &in_scene_arg) {
-	if (!in_scene_arg.begins_with("res://") || in_scene_arg.get_extension() != "oscn") {
+	if (!AiPath::get_problem(in_scene_arg).is_empty() || in_scene_arg.get_extension() != "oscn") {
 		return vformat("The scene %s must be a path under res:// that ends in .oscn.", in_scene_arg);
 	}
 	return String();
@@ -100,6 +101,28 @@ void _list_entities(Entity *in_root, Entity *in_entity, Array &out_into) {
 	for (int i = 0; i < in_entity->get_child_count(false); i++) {
 		_list_entities(in_root, in_entity->get_child(i, false), out_into);
 	}
+}
+
+Array _list_groups(Entity *in_entity) {
+	List<Entity::GroupInfo> groups;
+	in_entity->get_groups(&groups);
+	Array names;
+	for (const Entity::GroupInfo &group : groups) {
+		// The engine's own groups start with an underscore.
+		if (!String(group.name).begins_with("_")) {
+			names.push_back(String(group.name));
+		}
+	}
+	return names;
+}
+
+// A group a placed scene brings comes back on every load, so taking it off here would not be saved.
+bool _is_group_of_placed_scene(Entity *in_root, Entity *in_entity, const StringName &in_group) {
+	if (in_entity == in_root || in_entity->get_scene_file_path().is_empty()) {
+		return false;
+	}
+	const Ref<Prefab> prefab = ResourceLoader::load(in_entity->get_scene_file_path());
+	return prefab.is_valid() && prefab->get_state()->get_entity_groups(0).has(in_group);
 }
 
 } // namespace
@@ -195,20 +218,6 @@ AiResult AiSceneTools::_save(const AiArgs &) const {
 	return AiResult::ok(answer);
 }
 
-Dictionary AiSceneTools::_describe_property(const PropertyInfo &in_info, const Variant &in_value) {
-	Dictionary property;
-	property["name"] = in_info.name;
-	property["type"] = Variant::get_type_name(in_info.type);
-	property["value"] = AiPropertyJson::to_json(in_value);
-	if (!in_info.hint_string.is_empty()) {
-		property["hint"] = in_info.hint_string;
-	}
-	if (!AiPropertyJson::can_set(in_info.type)) {
-		property["settable"] = false;
-	}
-	return property;
-}
-
 Array AiSceneTools::_describe_signals(Entity *in_root, Entity *in_entity) {
 	Array signals;
 	List<MethodInfo> list;
@@ -251,21 +260,14 @@ AiResult AiSceneTools::_get(const AiArgs &in_args) const {
 	for (int i = 0; i < entity->get_child_count(false); i++) {
 		children.push_back(String(entity->get_child(i, false)->get_name()));
 	}
-	Array properties;
-	List<PropertyInfo> list;
-	entity->get_property_list(&list);
-	for (const PropertyInfo &info : list) {
-		if ((info.usage & PROPERTY_USAGE_EDITOR) && info.name != "script" && !info.name.begins_with("metadata/")) {
-			properties.push_back(_describe_property(info, entity->get(info.name)));
-		}
-	}
 	Dictionary answer;
 	answer["path"] = _path_of(root, entity);
 	answer["class"] = entity->get_class();
 	const Ref<Script> script = entity->get_script();
 	answer["script"] = script.is_valid() ? script->get_path() : String();
 	answer["children"] = children;
-	answer["properties"] = properties;
+	answer["groups"] = _list_groups(entity);
+	answer["properties"] = AiPropertyJson::describe_properties(entity);
 	answer["signals"] = _describe_signals(root, entity);
 	return AiResult::ok(answer);
 }
@@ -334,7 +336,7 @@ AiResult AiSceneTools::_set(const AiArgs &in_args) const {
 			return AiResult::fail("bad_argument", vformat("%s has no property %s. entity_get lists its properties.", path, String(key)));
 		}
 		String problem;
-		const Variant value = AiPropertyJson::from_json(info->type, values[key], problem);
+		const Variant value = AiPropertyJson::from_json(*info, values[key], problem);
 		if (!problem.is_empty()) {
 			return AiResult::fail("bad_argument", vformat("%s is a %s. %s Got %s.", info->name, Variant::get_type_name(info->type), problem, String(values[key]).left(60)));
 		}
@@ -522,6 +524,10 @@ AiResult AiSceneTools::_set_script(const AiArgs &in_args) const {
 	const String file = in_args.get_text("script");
 	Variant script;
 	if (!file.is_empty()) {
+		const String problem = AiPath::get_problem(file);
+		if (!problem.is_empty()) {
+			return AiResult::fail("bad_argument", problem);
+		}
 		const Ref<Script> loaded = ResourceLoader::load(file);
 		if (loaded.is_null()) {
 			return AiResult::fail("not_found", vformat("There is no script at %s.", file));
@@ -535,6 +541,56 @@ AiResult AiSceneTools::_set_script(const AiArgs &in_args) const {
 	Dictionary answer;
 	answer["path"] = path;
 	answer["script"] = file;
+	return AiResult::ok(answer);
+}
+
+AiResult AiSceneTools::_group(const AiArgs &in_args) const {
+	AiResult failure;
+	const String path = in_args.get_text("path");
+	Entity *entity = _find(path, failure);
+	if (!entity) {
+		return failure;
+	}
+	Entity *root = hooks.get_root();
+	const StringName group = in_args.get_text("group");
+	const bool add = in_args.get_text("action") == "add";
+	if (String(group).is_empty() || String(group).begins_with("_")) {
+		return AiResult::fail("bad_argument", "A group name cannot be empty or start with an underscore.");
+	}
+	if (entity != root && entity->get_owner() != root) {
+		return AiResult::fail("refused", "A part of a placed scene cannot change groups. Change it in the scene that holds it.");
+	}
+	if (entity->is_in_group(group) == add) {
+		return AiResult::fail("refused", vformat(add ? "%s is already in %s." : "%s is not in %s.", path, String(group)));
+	}
+	if (!add && _is_group_of_placed_scene(root, entity, group)) {
+		return AiResult::fail("refused", vformat("%s comes from the placed scene. Remove it there.", String(group)));
+	}
+	const AiCall join = _call(entity, "add_to_group", _args(group, true));
+	const AiCall leave = _call(entity, "remove_from_group", _args(group));
+	AiChange change;
+	change.redo.push_back(add ? join : leave);
+	change.undo.push_back(add ? leave : join);
+	undo.apply(change);
+	Dictionary answer;
+	answer["path"] = path;
+	answer["groups"] = _list_groups(entity);
+	return AiResult::ok(answer);
+}
+
+AiResult AiSceneTools::_undo(const AiArgs &) const {
+	const String name = hooks.get_undo_name();
+	if (name.is_empty()) {
+		return AiResult::fail("refused", "There is nothing to undo.");
+	}
+	if (!name.begins_with(AI_STEP_PREFIX)) {
+		return AiResult::fail("refused", vformat("The newest step is \"%s\", which the person did. It is left alone.", name));
+	}
+	if (!hooks.undo()) {
+		return AiResult::fail("refused", vformat("The step \"%s\" could not be undone.", name));
+	}
+	Dictionary answer;
+	answer["undone"] = name;
 	return AiResult::ok(answer);
 }
 
@@ -607,15 +663,20 @@ void AiSceneTools::add_tools(AiCatalogue &in_catalogue) {
 	in_catalogue.add({ "scene_open", "Opens a scene file in its own tab and makes it the open scene. The scene that was open stays in its tab with its own undo history.", { scene_arg() }, AiKind::WRITES_FILE, [this](const AiArgs &a) { return _open(a); } });
 	in_catalogue.add({ "scene_create", "Writes a new scene file with one root entity and opens it. Use an Entity3D root for a 3D scene and an Entity2D root for a 2D one.", { scene_arg(), AiArg::text("class", "The class of the root entity.") }, AiKind::WRITES_FILE, [this](const AiArgs &a) { return _create(a); } });
 	in_catalogue.add({ "scene_save", "Saves the open scene to its file. Call it when the changes should reach the disk.", {}, AiKind::WRITES_FILE, [this](const AiArgs &a) { return _save(a); } });
-	in_catalogue.add({ "entity_get", "Reads one entity: its class, script, children, properties with their types and values, and signals with their connections. A property that is not settable says so.", { _path_arg() }, AiKind::READ, [this](const AiArgs &a) { return _get(a); } });
+	in_catalogue.add({ "entity_get", "Reads one entity: its class, script, children, groups, properties with their types and values, and signals with their connections. A value is shown in the form entity_set takes. A property that is not settable says so.", { _path_arg() }, AiKind::READ, [this](const AiArgs &a) { return _get(a); } });
 	in_catalogue.add({ "entity_add", "Adds a new entity of a class under a parent and answers its path. The classes tool lists what can be added.", { _parent_arg(), AiArg::text("class", "The class to add, such as Camera3D or ColorRect."), AiArg::text("name", "The new entity's name.") }, AiKind::EDIT, [this](const AiArgs &a) { return _add(a); } });
-	in_catalogue.add({ "entity_set", "Sets properties of an entity. A vector is an array such as [1, 2, 3]. A colour is [r, g, b, a] with each part from 0 to 1. Nothing is set when one value is wrong. Answers the values as the engine holds them.", { _path_arg(), AiArg::object("values", "Property names mapped to values, such as {\"position\": [0, 1, 0], \"visible\": true}.") }, AiKind::EDIT, [this](const AiArgs &a) { return _set(a); } });
+	in_catalogue.add({ "entity_set", "Sets properties of an entity. A vector is an array such as [1, 2, 3]. A colour is [r, g, b, a] with each part from 0 to 1. A resource is a path under res://, or {\"class\": \"BoxMesh\", \"properties\": {\"size\": [1, 2, 3]}} to make one in the scene, or null to clear it. Any other kind is a string in the engine's text form, such as \"Rect2(0, 0, 4, 4)\". Nothing is set when one value is wrong. Answers the values as the engine holds them.", { _path_arg(), AiArg::object("values", "Property names mapped to values, such as {\"position\": [0, 1, 0], \"visible\": true}.") }, AiKind::EDIT, [this](const AiArgs &a) { return _set(a); } });
 	in_catalogue.add({ "entity_move", "Moves an entity under another parent, to a place among its siblings, or both. It keeps the place it is drawn at unless keep_global is false.", { _path_arg(), _parent_arg("The path of the new parent. Leave it out to keep the parent."), AiArg::whole("index", "The place among the siblings, counting from 0.").optional(), AiArg::flag("keep_global", "Whether the entity stays where it is drawn. True when left out.").optional() }, AiKind::EDIT, [this](const AiArgs &a) { return _move(a); } });
 	in_catalogue.add({ "entity_rename", "Renames an entity and answers its new path.", { _path_arg(), AiArg::text("name", "The new name.") }, AiKind::EDIT, [this](const AiArgs &a) { return _rename(a); } });
 	in_catalogue.add({ "entity_remove", "Takes an entity and everything under it out of the scene. Undo brings it back. The scene root cannot be removed.", { _path_arg() }, AiKind::EDIT, [this](const AiArgs &a) { return _remove(a); } });
 	in_catalogue.add({ "entity_duplicate", "Copies an entity with everything under it, right after the original, and answers the path of the copy.", { _path_arg() }, AiKind::EDIT, [this](const AiArgs &a) { return _duplicate(a); } });
 	in_catalogue.add({ "entity_instance", "Adds another scene file under a parent as a placed scene and not a copy, and answers its path.", { _parent_arg(), scene_arg() }, AiKind::EDIT, [this](const AiArgs &a) { return _instance(a); } });
 	in_catalogue.add({ "entity_script", "Attaches a script or a graph script to an entity. An empty script clears it.", { _path_arg(), AiArg::text("script", "A script path under res://, or an empty string to clear.") }, AiKind::EDIT, [this](const AiArgs &a) { return _set_script(a); } });
+	Vector<String> group_actions;
+	group_actions.push_back("add");
+	group_actions.push_back("remove");
+	in_catalogue.add({ "entity_group", "Puts an entity in a group or takes it out. The group is saved with the scene.", { _path_arg(), AiArg::text("group", "The group's name."), AiArg::text("action", "What to do.").with_choices(group_actions) }, AiKind::EDIT, [this](const AiArgs &a) { return _group(a); } });
+	in_catalogue.add({ "undo", "Takes back the newest step of the open scene, but only a step a tool made. A change to a file or a graph script is not undone by it.", {}, AiKind::RUN, [this](const AiArgs &a) { return _undo(a); } });
 	in_catalogue.add({ "signal_connect", "Connects a signal of an entity to a method on another entity. The connection is saved with the scene.", link_args(), AiKind::EDIT, [this](const AiArgs &a) { return _connect(a, true); } });
 	in_catalogue.add({ "signal_disconnect", "Removes a saved connection of a signal.", link_args(), AiKind::EDIT, [this](const AiArgs &a) { return _connect(a, false); } });
 	in_catalogue.add({ "classes", "Lists the classes entity_add can create.", {}, AiKind::READ, [this](const AiArgs &a) { return _classes(a); } });

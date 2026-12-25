@@ -11,7 +11,7 @@
 
 #include <functional>
 
-// What a tool does decides how a batch and the chat treat it.
+// What a tool does decides how a batch treats it and what a client is told about it.
 enum class AiKind {
 	// Answers a question and changes nothing.
 	READ,
@@ -21,7 +21,12 @@ enum class AiKind {
 	GRAPH,
 	// Writes a file, which undo cannot bring back.
 	WRITES_FILE,
+	// Runs a program or acts on the editor itself. Undo does not cover it.
+	RUN,
 };
+
+// Starts the name of every undo step a tool makes, which tells those steps from the person's own.
+inline constexpr const char *AI_STEP_PREFIX = "AI: ";
 
 // A tool answers with a value, or with a code and words that say what to change.
 class AiResult {
