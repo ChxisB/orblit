@@ -133,7 +133,9 @@ QualityProfile::Tier QualityProfile::detect_tier() {
 	Machine machine;
 	machine.web = os->has_feature("web");
 	machine.mobile = os->has_feature("mobile");
+#ifdef RD_ENABLED
 	machine.device_type = RenderingSystem::get_singleton()->get_video_adapter_type();
+#endif // RD_ENABLED
 	machine.adapter_name = RenderingSystem::get_singleton()->get_video_adapter_name();
 	machine.memory_bytes = MAX(int64_t(os->get_memory_info()["physical"]), int64_t(0));
 	return pick_tier(machine);
