@@ -156,14 +156,20 @@ def best(runs):
 
 
 def slower(baseline, results, tolerance):
-    """Lists each scene total that grew past the tolerance and 0.2 ms of noise."""
-    grown = []
+    """Lists each scene total that grew past the tolerance and 0.2 ms of noise.
+
+    A scene the baseline has no run of the same size for is listed too.
+    """
+    failed = []
     for name, now in results.items():
+        before = baseline.get(name)
+        if not before or before.get("count") != now["count"]:
+            failed.append(f"{name}: the baseline has no run of {now['count']} things")
+            continue
         for key in ("gpu_total", "cpu_total"):
-            before = baseline.get(name, {}).get(key)
-            if before is not None and now[key] > before * (1 + tolerance) + 0.2:
-                grown.append(f"{name} {key}: {before} ms to {now[key]} ms")
-    return grown
+            if now[key] > before[key] * (1 + tolerance) + 0.2:
+                failed.append(f"{name} {key}: {before[key]} ms to {now[key]} ms")
+    return failed
 
 
 def run(engine, folder, frames):
@@ -181,8 +187,12 @@ def self_test():
     output = "GPU PROFILE (total 9ms): \n\t-A: 9ms, cpu 9ms\nGPU PROFILE (total 1ms): \n\t-A: 1.5ms, cpu 0.5ms\n"
     result = average(parse(output))
     assert result["gpu_total"] == 1.5 and result["cpu_total"] == 0.5 and result["reports"] == 1
-    assert slower({"s": {"gpu_total": 1.0}}, {"s": result}, 0.1) == ["s gpu_total: 1.0 ms to 1.5 ms"]
-    assert slower({"s": {"gpu_total": 1.4}}, {"s": result}, 0.1) == []
+    now = {"s": {**result, "count": 2}}
+    before = {"gpu_total": 1.0, "cpu_total": 0.5, "count": 2}
+    assert slower({"s": before}, now, 0.1) == ["s gpu_total: 1.0 ms to 1.5 ms"]
+    assert slower({"s": {**before, "gpu_total": 1.4}}, now, 0.1) == []
+    assert slower({}, now, 0.1) == ["s: the baseline has no run of 2 things"]
+    assert slower({"s": {**before, "count": 3}}, now, 0.1) == ["s: the baseline has no run of 2 things"]
     assert best([result, {**result, "gpu_total": 1.0}])["gpu_total"] == 1.0
 
 
@@ -203,18 +213,20 @@ def main():
     with tempfile.TemporaryDirectory() as temp:
         for name in options.scene or SCENES:
             build, count = SCENES[name]
+            count = options.count or count
             folder = pathlib.Path(temp) / name
             folder.mkdir()
             (folder / "project.orblit").write_text(PROJECT)
-            (folder / "main.oscn").write_text(build(options.count or count))
+            (folder / "main.oscn").write_text(build(count))
             results[name] = best([run(engine, folder, options.frames) for _ in range(options.repeat)])
+            results[name]["count"] = count
             print(f"{name}: gpu {results[name]['gpu_total']} ms, cpu {results[name]['cpu_total']} ms")
     if options.out:
         options.out.write_text(json.dumps(results, indent=1) + "\n")
     if options.baseline:
-        grown = slower(json.loads(options.baseline.read_text()), results, options.tolerance)
-        if grown:
-            sys.exit("Slower than the baseline:\n" + "\n".join(grown))
+        failed = slower(json.loads(options.baseline.read_text()), results, options.tolerance)
+        if failed:
+            sys.exit("Failed against the baseline:\n" + "\n".join(failed))
 
 
 if __name__ == "__main__":
