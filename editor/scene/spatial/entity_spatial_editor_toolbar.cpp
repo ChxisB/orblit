@@ -83,7 +83,7 @@ void Entity3DEditor::_add_tool_button(BoxContainer *in_group, const ToolButtonSp
 		button->set_shortcut(in_spec.shortcut);
 	}
 	if (in_spec.scope == ShortcutScope::EDITOR) {
-		button->set_shortcut_context(this);
+		button->set_shortcut_context(tool_dock);
 	}
 	button->set_accessibility_name(in_spec.label);
 	button->set_button_icon(EditorIconManager::get_icon(StringName(in_spec.icon)));
@@ -257,7 +257,7 @@ MenuButton *Entity3DEditor::_make_menu_button(BoxContainer *in_group, const char
 	menu->set_flat(false);
 	menu->set_theme_type_variation(in_variation);
 	menu->set_switch_on_hover(true);
-	menu->set_shortcut_context(this);
+	menu->set_shortcut_context(tool_dock);
 	in_group->add_child(menu);
 	return menu;
 }

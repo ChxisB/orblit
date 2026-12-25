@@ -164,8 +164,7 @@ void EditorNode::_update_chrome_theme() {
 
 	gui_base->add_theme_style_override(SCENE_NAME(panel), theme->get_stylebox(CACHED_NAME("Background"), EditorStringName(EditorStyles)));
 	main_vbox->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT, Control::PRESET_MODE_MINSIZE, theme->get_constant(CACHED_NAME("window_border_margin"), EditorStringName(Editor)));
-	// The header and the content sheet touch, so the rounded corners of the sheet show the header color.
-	main_vbox->add_theme_constant_override("separation", 0);
+	main_vbox->add_theme_constant_override("separation", theme->get_constant(CACHED_NAME("window_border_margin"), EditorStringName(Editor)));
 	if (main_menu_button) {
 		main_menu_button->set_button_icon(theme->get_icon(CACHED_NAME("TripleBar"), EditorStringName(EditorIcons)));
 	}

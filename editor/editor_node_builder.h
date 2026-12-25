@@ -14,6 +14,7 @@ class EditorNode;
 class EditorPanelMenu;
 class FileSystemDock;
 class HBoxContainer;
+class Panel;
 class Shortcut;
 class VBoxContainer;
 
@@ -34,6 +35,8 @@ class EditorNodeBuilder final {
 
 	EditorNode &node;
 
+	Control *view_layer = nullptr;
+	Panel *screen_ring = nullptr;
 	HBoxContainer *content_row = nullptr;
 	VBoxContainer *scene_column = nullptr;
 	DockSplitContainer *main_vsplit = nullptr;

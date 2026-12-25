@@ -94,9 +94,8 @@
 
 EditorNode *EditorNode::singleton = nullptr;
 
-// One row holds the pill menus at the left and the view switcher, Search and Play at the right.
-static constexpr int MENU_ROW_PAD_LEFT = 20;
-static constexpr int MENU_ROW_PAD_RIGHT = 16;
+// The space between the window buttons and the first menu.
+static constexpr int MENU_ROW_PAD_LEFT = 12;
 
 bool EditorProgress::step(const String &in_state_arg, int in_step_arg, bool in_force_refresh) {
 	if (!force_background && Thread::is_main_thread()) {
@@ -174,9 +173,10 @@ void EditorNode::_titlebar_resized() {
 	const int left_edge = (gui_base->is_layout_rtl()) ? margin.y : margin.x;
 	left_menu_spacer->set_custom_minimum_size(Size2(left_edge + EDSCALE_RND(MENU_ROW_PAD_LEFT), 0));
 	const int right_edge = (gui_base->is_layout_rtl()) ? margin.x : margin.y;
-	right_menu_spacer->set_custom_minimum_size(Size2(right_edge + EDSCALE_RND(MENU_ROW_PAD_RIGHT), 0));
+	right_menu_spacer->set_custom_minimum_size(Size2(right_edge, 0));
+	right_menu_spacer->set_visible(right_edge > 0);
 	if (title_bar) {
-		title_bar->set_custom_minimum_size(Size2(0, EditorTitleBar::get_row_height(menu_type == MENU_TYPE_FULL, margin.z - title_bar->get_global_position().y)));
+		title_bar->set_custom_minimum_size(Size2(0, EditorTitleBar::get_row_height(margin.z - title_bar->get_global_position().y)));
 	}
 }
 

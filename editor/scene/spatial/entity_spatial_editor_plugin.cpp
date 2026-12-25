@@ -19,6 +19,7 @@
 #include "editor/settings/editor_settings.h"
 #include "editor/widgets/editor_spin_slider.h"
 #include "editor/widgets/editor_tool_shelf.h"
+#include "editor/widgets/floating_view.h"
 #include "editor/widgets/tool_dock.h"
 #include "scene/spatial/light_spatial.h"
 #include "scene/spatial/world_environment.h"
@@ -76,8 +77,13 @@ Entity3DEditor::Entity3DEditor() {
 	editor_selection->add_editor_plugin(this);
 
 	// The toolbars float over the viewports against one side. They wrap as the space narrows.
+	// It can float outside this editor, so it is the shortcut context of its own tools.
+	// shortcut: the tool keys do nothing while focus is in an add-on's side panel.
+	// Give the panel its own actions if an add-on needs them.
 	tool_dock = heap_new(ToolDock);
-	tool_dock->set_v_size_flags(SIZE_EXPAND_FILL);
+	floating_view = heap_new(FloatingView(tool_dock));
+	floating_view->set_v_size_flags(SIZE_EXPAND_FILL);
+	floating_view->connect(SCENE_NAME(resized), member_callable(this, &Entity3DEditor::_update_view_fill));
 	FlowContainer *toolbar = tool_dock->get_flow();
 
 	_build_tool_buttons(toolbar);

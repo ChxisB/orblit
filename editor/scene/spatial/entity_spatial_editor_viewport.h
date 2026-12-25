@@ -734,8 +734,8 @@ public:
 	Camera3D *get_camera_3d() { return camera; } // return the default camera object.
 	Control *get_surface() { return surface; }
 
-	// Moves the corner items in from one side, so a toolbar floating over that side leaves them clear.
-	void set_dock_inset(Side in_side, int in_inset);
+	// Keeps the corner items this far in from a side, clear of whatever lies over the view there.
+	void set_overlay_margin(Side in_side, int in_margin);
 	Ref<View3DController> get_controller() { return view_3d_controller; }
 
 	Entity3DEditorViewport(Entity3DEditor *in_spatial_editor, int in_index);

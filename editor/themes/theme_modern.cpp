@@ -337,20 +337,13 @@ static void _shape_switcher(const Ref<EditorTheme> &in_theme, const EditorPalett
 	}
 }
 
-// The header is one row on the panel colour. The menus sit at the left and the controls at the right.
-// The content sheet under it draws the edge between the two.
-static void _shape_header_chrome(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette, int in_row_gap) {
-	const Ref<StyleBoxFlat> chrome = _box(in_palette.panel, Color(0, 0, 0, 0), 0, 0);
-	chrome->set_content_margin_all(0);
-	in_theme->set_type_variation("HeaderChrome", "PanelContainer");
-	in_theme->set_stylebox(SCENE_NAME(panel), "HeaderChrome", chrome);
-
-	// The switcher and the search field fill the row. The gap under it matches the one above, so they stay off
-	// the sheet's edge.
-	const Ref<StyleBoxFlat> row = chrome->duplicate();
-	row->set_content_margin(SIDE_BOTTOM, in_row_gap);
-	in_theme->set_type_variation("HeaderRow", "PanelContainer");
-	in_theme->set_stylebox(SCENE_NAME(panel), "HeaderRow", row);
+// The header is three cards that float over the view: the scene on the left, Play in the middle and the
+// editors on the right.
+static void _shape_header_cards(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const Ref<StyleBoxDepth> card = _floating_box(in_palette.panel, in_palette.line, EDSCALE_RND(EditorMetrics::ISLAND_RADIUS), LIFT_CARD);
+	card->set_content_margin_all(EDSCALE_RND(EditorMetrics::ISLAND_PAD));
+	in_theme->set_type_variation("HeaderCard", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "HeaderCard", card);
 
 	// The panel buttons stay quiet beside Play. They only take a fill under the pointer.
 	const Ref<StyleBoxFlat> quiet = _box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), EDSCALE_RND(EditorMetrics::HEADER_RADIUS), 0);
@@ -635,19 +628,6 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 	in_theme->set_constant("island_radius", EditorStringName(Editor), island_radius);
 	const int edge_width = MAX(1, EDSCALE_RND(1));
 
-	// The docks sit on a sheet in the window colour. Its rounded top corners and lit edge separate it from the
-	// header, and its margin keeps the first islands inside the curve. The curve is the island's radius plus
-	// that margin, so the band between the lit edge and the first island has one width all the way round.
-	const int sheet_radius = island_radius + in_config.window_border_margin;
-	Ref<StyleBoxFlat> sheet = _box(palette.window, palette.control_edge_lit, 0, 0);
-	sheet->set_border_width_all(0);
-	sheet->set_border_width(SIDE_TOP, 1);
-	sheet->set_corner_radius(CORNER_TOP_LEFT, sheet_radius);
-	sheet->set_corner_radius(CORNER_TOP_RIGHT, sheet_radius);
-	sheet->set_content_margin_all(in_config.window_border_margin);
-	in_theme->set_type_variation("ContentSheet", "PanelContainer");
-	in_theme->set_stylebox(SCENE_NAME(panel), "ContentSheet", sheet);
-
 	// Only docks draw the island. Tabs nested inside one would draw a second frame.
 	in_theme->set_type_variation("DockTabContainer", "TabContainer");
 
@@ -657,7 +637,7 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 	// The left and top margins clear the rounded corner and the tab group. The menu button is last in the bar,
 	// so its right margin is smaller.
 	tab_bar->set_content_margin_individual(EDSCALE_RND(12), EDSCALE_RND(12), EDSCALE_RND(8), EDSCALE_RND(4));
-	// An island has an edge line. A shadow would not show on the sheet behind it.
+	// An island has an edge line. Its header and body are two boxes, so a shadow would fall between them.
 	tab_bar->set_border_width_all(edge_width);
 	tab_bar->set_border_width(SIDE_BOTTOM, 0);
 	tab_bar->set_border_color(palette.line);
@@ -1398,7 +1378,8 @@ void ThemeModern::populate_shared_styles(const Ref<EditorTheme> &in_theme, Edito
 
 		in_theme->set_constant("base_margin", EditorStringName(Editor), in_config.base_margin);
 		in_theme->set_constant("increased_margin", EditorStringName(Editor), in_config.increased_margin);
-		in_theme->set_constant("window_border_margin", EditorStringName(Editor), in_config.window_border_margin);
+		// The floating cards sit this far inside the window and this far apart.
+		in_theme->set_constant("window_border_margin", EditorStringName(Editor), 2 * in_config.window_border_margin);
 
 		in_theme->set_constant("dark_theme", EditorStringName(Editor), in_config.dark_theme);
 	}
@@ -4085,7 +4066,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		_shape_header(in_theme, *in_config.palette);
 		_shape_menu_bar(in_theme, *in_config.palette);
 		_shape_switcher(in_theme, *in_config.palette);
-		_shape_header_chrome(in_theme, *in_config.palette, in_config.window_border_margin);
+		_shape_header_cards(in_theme, *in_config.palette);
 		_shape_toolbar_groups(in_theme, *in_config.palette);
 		_shape_log_chips(in_theme, *in_config.palette);
 		_shape_buttons(in_theme, *in_config.palette);

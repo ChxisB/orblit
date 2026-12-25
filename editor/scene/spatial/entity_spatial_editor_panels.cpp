@@ -2,10 +2,13 @@
 /*  entity_spatial_editor_panels.cpp                                      */
 
 #include "core/object/callable_mp.h"
+#include "editor/editor_main_screen.h"
+#include "editor/editor_node.h"
 #include "editor/scene/spatial/entity_spatial_editor_plugin.h"
 #include "editor/scene/spatial/entity_spatial_editor_viewport.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/widgets/editor_tool_shelf.h"
+#include "editor/widgets/floating_view.h"
 #include "editor/widgets/tool_dock.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/panel_container.h"
@@ -125,8 +128,17 @@ void Entity3DEditor::_fill_tool_shelf() {
 
 void Entity3DEditor::_update_dock_inset() {
 	for (uint32_t i = 0; i < VIEWPORTS_COUNT; i++) {
-		viewports[i]->set_dock_inset(tool_dock->get_side(), tool_dock->get_inset());
+		for (Side side : { SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM }) {
+			viewports[i]->set_overlay_margin(side, tool_dock->get_margin(side));
+		}
 	}
+}
+
+// Only a single view that shares the screen with no other fills the window.
+void Entity3DEditor::_update_view_fill() {
+	const PopupMenu *layouts = view_layout_menu->get_popup();
+	const bool single = layouts->is_item_checked(layouts->get_item_index(MENU_VIEW_USE_1_VIEWPORT));
+	floating_view->set_fill(single && EditorNode::get_editor_main_screen()->get_side_tab() < 0);
 }
 
 void Entity3DEditor::add_control_to_left_panel(Control *in_control) {

@@ -57,11 +57,13 @@
 #include "editor/widgets/editor_quick_open_dialog.h"
 #include "editor/widgets/editor_switcher.h"
 #include "editor/widgets/editor_title_bar.h"
+#include "editor/widgets/floating_view.h"
 #include "scene/stage/timer.h"
 #include "scene/stage/window.h"
 #include "scene/ui/control.h"
 #include "scene/ui/dialogs.h"
 #include "scene/ui/file_dialog.h"
+#include "scene/ui/panel.h"
 #include "scene/ui/rich_text_label.h"
 #include "systems/display/display_system.h"
 
@@ -267,6 +269,9 @@ void EditorNodeBuilder::create_disk_changed_dialog() {
 void EditorNodeBuilder::create_editor_plugins() {
 	node.add_editor_plugin(heap_new(CanvasItemEditorPlugin));
 	node.add_editor_plugin(heap_new(Entity3DEditorPlugin));
+	FloatingView *floating_view = Entity3DEditor::get_singleton()->get_floating_view();
+	floating_view->float_over(view_layer);
+	floating_view->hide_while_floating(screen_ring);
 	node.add_editor_plugin(heap_new(ScriptEditorPlugin));
 	node.main_screen_switcher->set_logic_modes(ScriptEditor::get_singleton()->get_script_container());
 	if (!Engine::get_singleton()->is_recovery_mode_hint()) {

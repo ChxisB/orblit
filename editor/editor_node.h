@@ -272,7 +272,7 @@ private:
 	// The window and the frame around the main screen. editor_node.cpp
 	Control *gui_base = nullptr;
 #ifdef ANDROID_ENABLED
-	VBoxContainer *base_vbox = nullptr; // It only contains the header chrome (which holds the title_bar), main_box, and vk_spacer.
+	VBoxContainer *base_vbox = nullptr; // It only contains the title_bar, main_box, and vk_spacer.
 	BoxContainer *main_box = nullptr; // It only contains the touch_actions_panel and main_vbox.
 	TouchActionsPanel *touch_actions_panel = nullptr;
 	Control *vk_spacer = nullptr;
@@ -282,6 +282,7 @@ private:
 #endif
 	VBoxContainer *main_vbox = nullptr;
 	EditorTitleBar *title_bar = nullptr;
+	HBoxContainer *header_left = nullptr;
 	EditorRunBar *project_run_bar = nullptr;
 	HBoxContainer *right_menu_hb = nullptr;
 	Control *right_menu_spacer = nullptr;

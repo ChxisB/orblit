@@ -122,16 +122,18 @@ void EditorNodeBuilder::create_root_panels() {
 
 	node.main_vbox = heap_new(VBoxContainer);
 
-	// One row of the panel colour holds the menus and the controls.
-	PanelContainer *header_chrome = heap_new(PanelContainer);
-	header_chrome->set_theme_type_variation("HeaderRow");
-	node.title_bar = make_child(header_chrome, heap_new(EditorTitleBar));
+	node.title_bar = heap_new(EditorTitleBar);
 	node.title_bar->connect(SCENE_NAME(minimum_size_changed), member_callable(&node, &EditorNode::_update_window_minimum_size));
+
+	// The 3D view floats behind everything, so it shows between the panels.
+	view_layer = make_child(node.gui_base, heap_new(Control));
+	view_layer->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+	view_layer->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
 
 #ifdef ANDROID_ENABLED
 	node.base_vbox = make_child(node.gui_base, heap_new(VBoxContainer));
 	node.base_vbox->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT, Control::PRESET_MODE_MINSIZE, node.theme->get_constant(CACHED_NAME("window_border_margin"), EditorStringName(Editor)));
-	node.base_vbox->add_child(header_chrome);
+	node.base_vbox->add_child(node.title_bar);
 
 	node.main_box = heap_new(BoxContainer);
 	node.main_box->set_h_size_flags(Control::SIZE_EXPAND_FILL);
@@ -145,19 +147,13 @@ void EditorNodeBuilder::create_root_panels() {
 	node.vk_spacer = make_child(node.base_vbox, heap_new(Control));
 #else
 	node.gui_base->add_child(node.main_vbox);
-	node.main_vbox->add_child(header_chrome);
+	node.main_vbox->add_child(node.title_bar);
 #endif
 }
 
 void EditorNodeBuilder::create_content_area() {
-	// The header colour backs the sheet, so it shows in the sheet's rounded corners.
-	PanelContainer *backing = make_child(node.main_vbox, heap_new(PanelContainer));
-	backing->set_theme_type_variation("HeaderChrome");
-	backing->set_v_size_flags(Control::SIZE_EXPAND_FILL);
-
-	PanelContainer *sheet = make_child(backing, heap_new(PanelContainer));
-	sheet->set_theme_type_variation("ContentSheet");
-	content_row = make_child(sheet, heap_new(HBoxContainer));
+	content_row = make_child(node.main_vbox, heap_new(HBoxContainer));
+	content_row->set_v_size_flags(Control::SIZE_EXPAND_FILL);
 
 	main_vsplit = heap_new(DockSplitContainer);
 	main_vsplit->set_name("DockVSplitMain");
@@ -259,7 +255,7 @@ void EditorNodeBuilder::create_main_screen() {
 	MarginContainer *screen_frame = make_child(scene_column, heap_new(MarginContainer));
 	screen_frame->set_v_size_flags(Control::SIZE_EXPAND_FILL);
 	node.editor_main_screen = make_child(screen_frame, heap_new(EditorMainScreen));
-	Panel *screen_ring = make_child(screen_frame, heap_new(Panel));
+	screen_ring = make_child(screen_frame, heap_new(Panel));
 	screen_ring->set_theme_type_variation("IslandRing");
 	screen_ring->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
 	node.editor_main_screen->get_internal_container()->reparent(node.title_bar);

@@ -73,7 +73,7 @@ TEST_CASE("[Editor][EditorHeader] A menu is a rounded box, lit by the palette") 
 	EditorThemeManager::finalize();
 }
 
-TEST_CASE("[Editor][EditorHeader] The header is one row of the panel colour over a rounded content sheet") {
+TEST_CASE("[Editor][EditorHeader] The header is floating cards on the panel colour") {
 	EditorThemeManager::initialize();
 	const Variant old_preset = GET_EDITOR_SETTING("interface/theme/color_preset");
 
@@ -83,27 +83,18 @@ TEST_CASE("[Editor][EditorHeader] The header is one row of the panel colour over
 		EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", name);
 		const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
 
-		const Ref<StyleBoxFlat> chrome = theme->get_stylebox(SCENE_NAME(panel), "HeaderChrome");
-		REQUIRE(chrome.is_valid());
-		CHECK_MESSAGE(chrome->get_bg_color() == palette->panel, name);
-		CHECK_MESSAGE(chrome->get_border_width(SIDE_BOTTOM) == 0, name);
-		CHECK_MESSAGE(chrome->get_corner_radius(CORNER_TOP_LEFT) == 0, name);
+		// The header is floating cards on the panel colour, rounded like the dock islands.
+		const Ref<StyleBoxFlat> card = theme->get_stylebox(SCENE_NAME(panel), "HeaderCard");
+		REQUIRE(card.is_valid());
+		CHECK_MESSAGE(card->get_bg_color() == palette->panel, name);
+		CHECK_MESSAGE(card->get_border_color() == palette->line, name);
+		CHECK_MESSAGE(card->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(EditorMetrics::ISLAND_RADIUS), name);
+		CHECK_MESSAGE(card->get_content_margin(SIDE_LEFT) == EDSCALE_RND(EditorMetrics::ISLAND_PAD), name);
 
-		// The sheet under it is the window colour. Its top corners are round and its top edge is lit.
-		const Ref<StyleBoxFlat> sheet = theme->get_stylebox(SCENE_NAME(panel), "ContentSheet");
-		REQUIRE_MESSAGE(sheet.is_valid(), name);
-		CHECK_MESSAGE(sheet->get_bg_color() == palette->window, name);
-		CHECK_MESSAGE(sheet->get_border_color() == palette->control_edge_lit, name);
-		CHECK_MESSAGE(sheet->get_border_width(SIDE_TOP) == 1, name);
-		CHECK_MESSAGE(sheet->get_border_width(SIDE_BOTTOM) == 0, name);
-		// The first island sits one margin inside the sheet, so its curve is concentric when the radii differ by that margin.
-		const int margin = theme->get_constant("window_border_margin", EditorStringName(Editor));
-		const int island_radius = theme->get_constant("island_radius", EditorStringName(Editor));
-		CHECK_MESSAGE(sheet->get_corner_radius(CORNER_TOP_LEFT) == island_radius + margin, name);
-		CHECK_MESSAGE(sheet->get_corner_radius(CORNER_TOP_RIGHT) == island_radius + margin, name);
-		CHECK_MESSAGE(sheet->get_corner_radius(CORNER_BOTTOM_LEFT) == 0, name);
-		// The first island must clear the curve, so the sheet keeps the window border margin.
-		CHECK_MESSAGE(sheet->get_content_margin(SIDE_LEFT) == theme->get_constant("window_border_margin", EditorStringName(Editor)), name);
+		// The docks float over the view, so no sheet backs them.
+		CHECK_MESSAGE(!theme->has_stylebox(SCENE_NAME(panel), "ContentSheet"), name);
+		CHECK_MESSAGE(!theme->has_stylebox(SCENE_NAME(panel), "HeaderChrome"), name);
+		CHECK_MESSAGE(!theme->has_stylebox(SCENE_NAME(panel), "HeaderRow"), name);
 
 		// There is no second bar and no crumb.
 		CHECK_MESSAGE(!theme->has_stylebox(SCENE_NAME(panel), "HeaderSheet"), name);
@@ -125,7 +116,7 @@ TEST_CASE("[Editor][EditorHeader] The header is one row of the panel colour over
 	EditorThemeManager::finalize();
 }
 
-TEST_CASE("[Stage][Editor][EditorHeader] The switcher and Search are 36 px high inside the 52 px row") {
+TEST_CASE("[Stage][Editor][EditorHeader] The switcher and Search are 36 px high and fill the row") {
 	TabContainer *tabs = heap_new(TabContainer);
 	EditorSwitcher *switcher = heap_new(EditorSwitcher(tabs));
 	const Ref<Shortcut> shortcut = ED_SHORTCUT("test/header_search", "Header Search", KeyModifierMask::CMD_OR_CTRL | Key::K);
@@ -138,7 +129,7 @@ TEST_CASE("[Stage][Editor][EditorHeader] The switcher and Search are 36 px high 
 	const int control_height = EDSCALE_RND(36);
 	CHECK(Math::round(switcher->get_combined_minimum_size().y) == control_height);
 	CHECK(chip->get_combined_minimum_size().y == control_height);
-	CHECK(control_height < EditorTitleBar::get_row_height(true, 0));
+	CHECK(control_height == EditorTitleBar::get_row_height(0));
 
 	for (Control *control : { static_cast<Control *>(chip), static_cast<Control *>(switcher), static_cast<Control *>(tabs) }) {
 		heap_delete(control);
@@ -207,13 +198,9 @@ TEST_CASE("[Editor][EditorHeader] Play is one button in two halves that tint tog
 	EditorThemeManager::finalize();
 }
 
-TEST_CASE("[Editor][EditorHeader] The menu row is 52 px with pills and 36 px without") {
-	CHECK(EditorTitleBar::get_row_height(true, 0) == EDSCALE_RND(52));
-	CHECK(EditorTitleBar::get_row_height(false, 0) == EDSCALE_RND(36));
-
-	// The window buttons may need more room than the row would give.
-	CHECK(EditorTitleBar::get_row_height(false, 60) == 60);
-	CHECK(EditorTitleBar::get_row_height(true, 60) == 60);
+TEST_CASE("[Editor][EditorHeader] The menu row is 36 px unless the window buttons need more") {
+	CHECK(EditorTitleBar::get_row_height(0) == EDSCALE_RND(36));
+	CHECK(EditorTitleBar::get_row_height(60) == 60);
 }
 
 static void press_key(Key in_key) {
