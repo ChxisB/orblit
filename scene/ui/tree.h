@@ -5,7 +5,7 @@
 
 #include "scene/resources/text_paragraph.h"
 #include "scene/ui/control.h"
-#include "systems/display/accessibility_system.h"
+#include "systems/display/accessibility_system.h" // IWYU pragma: keep. Tree's source files use it.
 
 class VBoxContainer;
 class HScrollBar;
