@@ -41,20 +41,24 @@ Vector3 WaterSystem::get_flow_at(const Vector3 &in_world_point) const {
 	return read_highest(in_world_point).flow;
 }
 
-// A pond on a hill over the sea takes the push, and the sea far under it does not.
-void WaterSystem::add_ripple(const Vector3 &in_world_point, float in_radius, float in_depth) {
-	WaterSurface *nearest = nullptr;
+WaterSystem::Nearest WaterSystem::nearest_to(const Vector3 &in_world_point) const {
+	Nearest nearest;
 	float nearest_gap = 0.0f;
 	for (WaterSurface *surface : surfaces) {
 		const WaterReading reading = surface->read(in_world_point);
 		const float gap = Math::abs(reading.height - in_world_point.y);
-		if (reading.over_water && (!nearest || gap < nearest_gap)) {
-			nearest = surface;
+		if (reading.over_water && (!nearest.surface || gap < nearest_gap)) {
+			nearest = { surface, reading };
 			nearest_gap = gap;
 		}
 	}
-	if (nearest) {
-		nearest->add_ripple(in_world_point, in_radius, in_depth);
+	return nearest;
+}
+
+// A pond on a hill over the sea takes the push, and the sea far under it does not.
+void WaterSystem::add_ripple(const Vector3 &in_world_point, float in_radius, float in_depth) {
+	if (WaterSurface *surface = nearest_to(in_world_point).surface) {
+		surface->add_ripple(in_world_point, in_radius, in_depth);
 	}
 }
 

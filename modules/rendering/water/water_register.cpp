@@ -3,6 +3,7 @@
 
 #include "water_register.h"
 
+#include "buoyancy_3d.h"
 #include "river_3d.h"
 #include "water_3d.h"
 #include "water_system.h"
@@ -19,6 +20,9 @@ void initialize_water_module(ModuleInitializationLevel in_level) {
 	ORBLIT_REGISTER_CLASS(WaterSystem);
 	ORBLIT_REGISTER_CLASS(Water3D);
 	ORBLIT_REGISTER_CLASS(River3D);
+#ifndef PHYSICS_SPATIAL_DISABLED
+	ORBLIT_REGISTER_CLASS(Buoyancy3D);
+#endif // PHYSICS_SPATIAL_DISABLED
 
 	water_system = heap_new(WaterSystem);
 	Engine::get_singleton()->add_singleton(Engine::Singleton("WaterSystem", WaterSystem::get_singleton()));

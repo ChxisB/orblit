@@ -387,7 +387,9 @@ WaterReading Water3D::read(const Vector3 &in_world_point) const {
 	}
 	reading.over_water = true;
 	const Vector2 point(local.x, local.z);
-	reading.height = to_world.xform(Vector3(local.x, waves.height_at(point, time) + ripples.height_at(point), local.z)).y;
+	const float ripple = ripples.height_at(point);
+	reading.height = to_world.xform(Vector3(local.x, waves.height_at(point, time) + ripple, local.z)).y;
+	reading.ripple = to_world.basis.get_column(1).y * ripple;
 	return reading;
 }
 
