@@ -147,6 +147,11 @@ private:
 			condvar.notify_one();
 		}
 
+		bool is_exit_requested() const {
+			MutexLock lock(mutex);
+			return should_exit;
+		}
+
 		// Signal the thread to exit and wake it up.
 		void request_exit() {
 			MutexLock lock(mutex);
@@ -274,11 +279,11 @@ private:
 	// All mip levels use the convention: 0 = full resolution, higher = lower quality
 	//
 	// Thread access model:
-	//   feedback_mip, request_mip, smoothed_mip, requested_tick_msec,
+	//   feedback_mip, the smoothers, requested_tick_msec,
 	//   width, height, format, min_lod_override, max_lod_override — feedback thread only.
-	//   fit_mip        — written by feedback thread, read by I/O thread.
+	//   fit_mip, fit_bytes — written by feedback thread, read by I/O thread.
 	//   current_mip    — written by I/O thread (and bootstrap on feedback), read by feedback thread.
-	//   pending_reload_mip — exchanged/CAS'd by both threads to coordinate reload ownership.
+	//   reload_queued  — exchanged by both threads, so one reload is queued at a time.
 	//   removing        — write-once (feedback → I/O), acts as a cancellation flag.
 	//
 	// All inter-thread visibility for the above is guaranteed by the command-queue
@@ -300,7 +305,8 @@ private:
 		uint8_t feedback_mip = INVALID_MIP; // The mip level requested by shader feedback (INVALID_MIP = not requested)
 		std::atomic<uint8_t> fit_mip = INVALID_MIP; // The mip level that fits in the budget
 		std::atomic<uint8_t> current_mip = INVALID_MIP; // The current mip level that has been set
-		std::atomic<uint8_t> pending_reload_mip = INVALID_MIP; // Mip level queued for reload (INVALID_MIP = none pending)
+		std::atomic<uint64_t> fit_bytes = 0; // The size at fit_mip.
+		std::atomic<bool> reload_queued = false;
 		std::atomic<bool> removing{ false }; // True once removal starts; blocks new reload work and final free waits on the I/O queue.
 
 		// NOTE: All atomic operations on these fields use memory_order_relaxed.
@@ -326,7 +332,8 @@ private:
 			feedback_mip = in_other.feedback_mip;
 			fit_mip = in_other.fit_mip.load(std::memory_order_relaxed);
 			current_mip = in_other.current_mip.load(std::memory_order_relaxed);
-			pending_reload_mip = in_other.pending_reload_mip.load(std::memory_order_relaxed);
+			fit_bytes = in_other.fit_bytes.load(std::memory_order_relaxed);
+			reload_queued = in_other.reload_queued.load(std::memory_order_relaxed);
 			removing = in_other.removing.load(std::memory_order_relaxed);
 			requested_tick_msec = in_other.requested_tick_msec;
 		}

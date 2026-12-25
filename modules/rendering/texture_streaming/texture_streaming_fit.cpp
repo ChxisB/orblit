@@ -53,8 +53,9 @@ bool UploadBudget::take(uint64_t in_bytes, uint64_t in_frame, uint64_t in_limit_
 	if (in_frame != frame) {
 		frame = in_frame;
 		used_bytes = 0;
+		stalled = false;
 	}
-	if (in_limit_bytes > 0 && used_bytes > 0 && used_bytes + in_bytes > in_limit_bytes) {
+	if (!stalled && in_limit_bytes > 0 && used_bytes > 0 && used_bytes + in_bytes > in_limit_bytes) {
 		return false;
 	}
 	used_bytes += in_bytes;
@@ -76,6 +77,15 @@ LodRange resolve_lod_range(LodRange in_system, LodRange in_texture) {
 
 	const uint8_t lod = in_system.min_lod >= in_texture.max_lod ? in_texture.max_lod : in_texture.min_lod;
 	return { lod, lod };
+}
+
+uint8_t pick_start_mip(const Candidate &in_candidate, uint8_t in_fitted_mip, uint8_t in_current_mip) {
+	const uint8_t min_lod = in_candidate.range.min_lod;
+	const uint8_t max_lod = in_candidate.range.max_lod;
+	const uint8_t wanted = CLAMP(in_candidate.request_mip, min_lod, max_lod);
+	// A level outside the range is stale. An unset level is above every range.
+	const uint8_t held = in_fitted_mip >= min_lod && in_fitted_mip <= max_lod ? in_fitted_mip : in_current_mip;
+	return CLAMP(MIN(wanted, held), min_lod, max_lod);
 }
 
 uint8_t decay_mip(uint8_t in_mip, uint64_t in_unseen_msec, uint64_t in_msec_per_level, uint8_t in_max_lod) {

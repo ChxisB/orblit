@@ -43,31 +43,36 @@ struct MipSmoother {
 struct UploadBudget {
 	uint64_t frame = 0;
 	uint64_t used_bytes = 0;
+	bool stalled = false; // No new frame is coming, so there is no limit.
 
 	// Says whether the upload fits in this frame and counts it if so. The first
 	// upload of a frame always fits, so a texture over the limit still loads. A
 	// limit of zero means no limit.
-	bool take(uint64_t in_bytes, uint64_t in_frame, uint64_t in_limit_bytes);
+	[[nodiscard]] bool take(uint64_t in_bytes, uint64_t in_frame, uint64_t in_limit_bytes);
 };
 
 // The size of a texture whose largest mip is `in_mip`.
-uint64_t get_bytes_at_mip(uint32_t in_width, uint32_t in_height, Image::Format in_format, uint8_t in_mip);
+[[nodiscard]] uint64_t get_bytes_at_mip(uint32_t in_width, uint32_t in_height, Image::Format in_format, uint8_t in_mip);
 
 // The range a texture may use. Its own limits win over the project wide ones
 // where the two do not overlap.
-LodRange resolve_lod_range(LodRange in_system, LodRange in_texture);
+[[nodiscard]] LodRange resolve_lod_range(LodRange in_system, LodRange in_texture);
+
+// The level to start fitting from. Detail already loaded is kept, so only the
+// budget and decay shrink a texture.
+[[nodiscard]] uint8_t pick_start_mip(const Candidate &in_candidate, uint8_t in_fitted_mip, uint8_t in_current_mip);
 
 // A texture nobody asks for drops one level for every `in_msec_per_level`.
-uint8_t decay_mip(uint8_t in_mip, uint64_t in_unseen_msec, uint64_t in_msec_per_level, uint8_t in_max_lod);
+[[nodiscard]] uint8_t decay_mip(uint8_t in_mip, uint64_t in_unseen_msec, uint64_t in_msec_per_level, uint8_t in_max_lod);
 
 // The budget used when the project leaves it at zero.
-uint32_t get_automatic_budget_mb(int64_t in_physical_bytes);
+[[nodiscard]] uint32_t get_automatic_budget_mb(int64_t in_physical_bytes);
 
-uint64_t get_total_bytes(const LocalVector<Candidate> &in_candidates);
+[[nodiscard]] uint64_t get_total_bytes(const LocalVector<Candidate> &in_candidates);
 
 // Whether the view draws this texture blurrier than it asks for. One that has
 // not been on screen for a moment is not drawn, so it never counts.
-bool is_miss(const Candidate &in_candidate, uint8_t in_current_mip);
+[[nodiscard]] bool is_miss(const Candidate &in_candidate, uint8_t in_current_mip);
 
 // Raises the target level of the least needed textures until the total is under
 // the budget. A budget of zero means no limit.

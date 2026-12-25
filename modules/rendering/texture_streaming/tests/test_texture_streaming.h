@@ -127,6 +127,24 @@ TEST_CASE("[TextureStreaming] The automatic budget follows the machine's memory"
 	CHECK(get_automatic_budget_mb(64 * gigabyte) == 2048);
 }
 
+TEST_CASE("[TextureStreaming] Fitting starts from detail already held") {
+	const Candidate candidate = make_candidate(2, 0);
+	CHECK(pick_start_mip(candidate, 1, 3) == 1);
+	CHECK(pick_start_mip(candidate, UINT8_MAX, 1) == 1);
+	CHECK(pick_start_mip(candidate, UINT8_MAX, UINT8_MAX) == 2);
+	CHECK(pick_start_mip(candidate, 3, 0) == 2);
+}
+
+TEST_CASE("[TextureStreaming] A stalled frame loop lifts the upload limit") {
+	UploadBudget budget;
+	CHECK(budget.take(60, 1, 100));
+	CHECK_FALSE(budget.take(60, 1, 100));
+	budget.stalled = true;
+	CHECK(budget.take(60, 1, 100));
+	CHECK(budget.take(60, 2, 100));
+	CHECK_FALSE(budget.take(60, 2, 100));
+}
+
 TEST_CASE("[TextureStreaming] Only a texture on screen can be a miss") {
 	Candidate candidate = make_candidate(1, 0);
 	CHECK(is_miss(candidate, 2));

@@ -125,7 +125,7 @@ void TextureStreaming::_texture_configure_streaming_impl(Completion<RID> *in_com
 	state.max_lod_override = uint8_t(CLAMP(in_max_lod, int(LOD_NO_OVERRIDE), int(MAX_LOD_OVERRIDE)));
 	state.reload_callable = in_reload_callable;
 	state.current_mip.store(INVALID_MIP, std::memory_order_relaxed);
-	state.pending_reload_mip.store(INVALID_MIP, std::memory_order_relaxed);
+	state.reload_queued.store(false, std::memory_order_relaxed);
 	state.requested_tick_msec = 0;
 
 	streaming_info_owner.initialize_rid(rid, state);
@@ -143,7 +143,7 @@ void TextureStreaming::_texture_remove_impl(CompletionVoid *in_completion, RID i
 	StreamingState *state = streaming_info_owner.get_or_null(in_rid);
 	if (state) {
 		state->removing.store(true, std::memory_order_relaxed);
-		state->pending_reload_mip.exchange(INVALID_MIP, std::memory_order_relaxed);
+		state->reload_queued.store(false, std::memory_order_relaxed);
 		RS::get_singleton()->texture_2d_attach_streaming_state(state->texture, RID());
 
 		if (texture_reload_thread.is_started()) {
@@ -597,21 +597,10 @@ void TextureStreaming::_add_fit_candidate(RID in_state_rid, StreamingState *out_
 	candidate.unseen_msec = out_state->requested_tick_msec > 0 ? in_ticks_msec - out_state->requested_tick_msec : 0;
 	out_state->feedback_mip = INVALID_MIP;
 
-	const uint8_t min_lod = candidate.range.min_lod;
-	const uint8_t max_lod = candidate.range.max_lod;
-
-	// Keep what is already sharper than asked. Only the budget and decay shrink.
-	uint8_t target = CLAMP(candidate.request_mip, min_lod, max_lod);
-	const uint8_t fitted = out_state->fit_mip.load(std::memory_order_relaxed);
-	const uint8_t current = out_state->current_mip.load(std::memory_order_relaxed);
-	if (fitted != INVALID_MIP && fitted >= min_lod && fitted <= max_lod) {
-		target = MIN(target, fitted);
-	} else if (current != INVALID_MIP) {
-		target = MIN(target, current);
-	}
-	target = TextureStreamingFit::decay_mip(target, candidate.unseen_msec, setting_inactivity_decay_rate_ms, max_lod);
-
-	candidate.target_mip = CLAMP(target, min_lod, max_lod);
+	const uint8_t start = TextureStreamingFit::pick_start_mip(candidate,
+			out_state->fit_mip.load(std::memory_order_relaxed),
+			out_state->current_mip.load(std::memory_order_relaxed));
+	candidate.target_mip = TextureStreamingFit::decay_mip(start, candidate.unseen_msec, setting_inactivity_decay_rate_ms, candidate.range.max_lod);
 	candidate.bytes = TextureStreamingFit::get_bytes_at_mip(candidate.width, candidate.height, candidate.format, candidate.target_mip);
 	fit_candidates.push_back(candidate);
 }
@@ -632,6 +621,7 @@ void TextureStreaming::_apply_fit() {
 			state->current_mip.store(current, std::memory_order_relaxed);
 		}
 		state->fit_mip.store(candidate.target_mip, std::memory_order_relaxed);
+		state->fit_bytes.store(candidate.bytes, std::memory_order_relaxed);
 
 		memory += TextureStreamingFit::get_bytes_at_mip(candidate.width, candidate.height, candidate.format, current);
 		misses += TextureStreamingFit::is_miss(candidate, current);
@@ -651,10 +641,9 @@ void TextureStreaming::_apply_fit() {
 	miss_count.store(misses, std::memory_order_relaxed);
 }
 
-// A texture already queued keeps its place and takes the newer level.
+// A texture already queued keeps its place. It loads whatever fits by then.
 void TextureStreaming::_queue_reload(RID in_state_rid, StreamingState *out_state) {
-	const uint8_t target = out_state->fit_mip.load(std::memory_order_relaxed);
-	if (out_state->pending_reload_mip.exchange(target, std::memory_order_relaxed) == INVALID_MIP) {
+	if (!out_state->reload_queued.exchange(true, std::memory_order_relaxed)) {
 		io_command_queue.push_internal("_do_texture_reload", this, &TextureStreaming::_do_texture_reload, in_state_rid);
 	}
 }
@@ -679,29 +668,25 @@ void TextureStreaming::_texture_reload_thread_main() {
 }
 
 void TextureStreaming::_do_texture_reload(RID in_state_rid) {
+	// Reloads still queued at exit are dropped, so quitting never waits on them.
+	if (io_command_queue.is_exit_requested()) {
+		return;
+	}
+
 	StreamingState *state = streaming_info_owner.get_or_null(in_state_rid);
-	if (state == nullptr || state->removing.load(std::memory_order_relaxed)) {
+	if (state == nullptr || state->removing.load(std::memory_order_relaxed) || !state->reload_queued.exchange(false, std::memory_order_relaxed)) {
 		return;
 	}
 
-	// Read and clear the pending target mip.
-	uint8_t target_mip = state->pending_reload_mip.exchange(INVALID_MIP, std::memory_order_relaxed);
-
-	if (target_mip == INVALID_MIP) {
-		// Already processed or cancelled.
-		return;
-	}
-
-	uint8_t current = state->current_mip.load(std::memory_order_relaxed);
-	if (target_mip == current) {
-		// Already at target, nothing to do.
+	const uint8_t target_mip = state->fit_mip.load(std::memory_order_relaxed);
+	if (target_mip == state->current_mip.load(std::memory_order_relaxed)) {
 		return;
 	}
 
 	// A flush loads everything at once.
 	if (flushing_count.load(std::memory_order_relaxed) == 0) {
 		_throttle_reload();
-		_wait_for_upload_room(TextureStreamingFit::get_bytes_at_mip(state->width, state->height, state->format, target_mip));
+		_wait_for_upload_room(state->fit_bytes.load(std::memory_order_relaxed));
 		if (state->removing.load(std::memory_order_relaxed)) {
 			return;
 		}
@@ -714,12 +699,8 @@ void TextureStreaming::_do_texture_reload(RID in_state_rid) {
 	load_count.fetch_add(1, std::memory_order_relaxed);
 
 	// The fit may have changed while the texture loaded.
-	const uint8_t current_target = state->fit_mip.load(std::memory_order_relaxed);
-	if (!state->removing.load(std::memory_order_relaxed) && target_mip != current_target) {
-		uint8_t expected = INVALID_MIP;
-		if (state->pending_reload_mip.compare_exchange_strong(expected, current_target, std::memory_order_relaxed)) {
-			io_command_queue.push_internal("_do_texture_reload", this, &TextureStreaming::_do_texture_reload, in_state_rid);
-		}
+	if (!state->removing.load(std::memory_order_relaxed) && target_mip != state->fit_mip.load(std::memory_order_relaxed)) {
+		_queue_reload(in_state_rid, state);
 	}
 }
 
@@ -739,12 +720,16 @@ void TextureStreaming::_throttle_reload() {
 	}
 }
 
-// Holds the upload until a frame has room for it. It gives up after a moment, so
-// a stopped frame loop never stalls loading.
+// Holds the upload until a frame has room for it. A frame that never comes lifts
+// the limit, so a stopped frame loop never stalls loading.
 void TextureStreaming::_wait_for_upload_room(uint64_t in_bytes) {
 	const uint64_t limit = uint64_t(setting_max_upload_mb_per_frame) * 1024ull * 1024ull;
 	const uint64_t give_up = OS::get_singleton()->get_ticks_msec() + 100;
-	while (!upload_budget.take(in_bytes, frame_count.load(std::memory_order_relaxed), limit) && OS::get_singleton()->get_ticks_msec() < give_up) {
+	while (!upload_budget.take(in_bytes, frame_count.load(std::memory_order_relaxed), limit)) {
+		if (OS::get_singleton()->get_ticks_msec() >= give_up) {
+			upload_budget.stalled = true;
+			return;
+		}
 		OS::get_singleton()->delay_usec(1000);
 	}
 }
