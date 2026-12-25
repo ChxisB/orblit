@@ -387,6 +387,27 @@ static void _shape_launcher_buttons(const Ref<EditorTheme> &in_theme, const Edit
 	_set_wordmark(in_theme, "LauncherArtWordmark", LAUNCHER_ART_TEXT);
 }
 
+// A bottom panel is made of raised cards, and an empty one of an icon in a ring over its words.
+static void _shape_boards(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	// The card radius and the island's padding add up to the island's own radius.
+	const Ref<StyleBoxFlat> card = _box(in_palette.raised, in_palette.line, EDSCALE_RND(EditorMetrics::CARD_RADIUS), 0);
+	card->set_content_margin_all(EDSCALE_RND(12));
+	in_theme->set_type_variation("BoardCard", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "BoardCard", card);
+
+	const Ref<StyleBoxFlat> ring = _box(in_palette.raised, in_palette.control_edge, _capsule_radius(), 0);
+	ring->set_content_margin_all(EDSCALE_RND(12));
+	in_theme->set_type_variation("BoardIconRing", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "BoardIconRing", ring);
+
+	_set_label_look(in_theme, "BoardCardTitle", in_palette.text, "bold", 13);
+	_set_label_look(in_theme, "BoardTitle", in_palette.text, "bold", 15);
+	_set_label_look(in_theme, "BoardNote", in_palette.text_soft, "main", 12);
+	for (const StringName &label : { CACHED_NAME("BoardCardTitle"), CACHED_NAME("BoardTitle"), CACHED_NAME("BoardNote") }) {
+		in_theme->set_stylebox(CoreStringName(normal), label, in_theme->get_stylebox(CoreStringName(normal), "LabelNoMargin"));
+	}
+}
+
 // A label that carries its own space above and below, since a box container gaps every child the same.
 
 // A pill is a label in a round box. Quiet pills sit on the field colour, and the others take a status colour.
@@ -4069,6 +4090,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		_shape_header_cards(in_theme, *in_config.palette);
 		_shape_toolbar_groups(in_theme, *in_config.palette);
 		_shape_log_chips(in_theme, *in_config.palette);
+		_shape_boards(in_theme, *in_config.palette);
 		_shape_buttons(in_theme, *in_config.palette);
 		_shape_round_accent_button(in_theme, *in_config.palette);
 		_shape_inputs(in_theme, *in_config.palette);
