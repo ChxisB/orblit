@@ -138,10 +138,10 @@ void AnimationTrackEditor::_add_track_copy_row(TreeItem *in_parent, int in_track
 	item->set_cell_mode(0, TreeItem::CELL_MODE_CHECK);
 	item->set_icon(0, icon);
 	item->set_text(0, text);
-	Dictionary metadata;
-	metadata["track_idx"] = in_track;
-	metadata["path"] = path;
-	item->set_metadata(0, metadata);
+	Dictionary item_meta;
+	item_meta["track_idx"] = in_track;
+	item_meta["path"] = path;
+	item->set_metadata(0, item_meta);
 }
 
 void AnimationTrackEditor::_fill_track_copy_dialog() {
@@ -186,10 +186,10 @@ void AnimationTrackEditor::_store_track_clipboard() {
 	}
 
 	for (TreeItem *item = tree_root->get_first_child(); item; item = item->get_next()) {
-		const Dictionary metadata = item->get_metadata(0);
-		const int track = metadata["track_idx"];
+		const Dictionary item_meta = item->get_metadata(0);
+		const int track = item_meta["track_idx"];
 		if (item->is_checked(0) && track >= 0 && track < animation->get_track_count()) {
-			track_clipboard.push_back(_read_track_for_clipboard(track, metadata["path"]));
+			track_clipboard.push_back(_read_track_for_clipboard(track, item_meta["path"]));
 		}
 	}
 }

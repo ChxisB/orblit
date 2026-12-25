@@ -155,8 +155,8 @@ void EditorSettingsDialog::_popup_at_remembered_size() {
 		return;
 	}
 	// The Project Manager window is small, so the dialog starts smaller there.
-	const Size2 size = in_project_manager ? Size2(800, 600) : Size2(900, 700);
-	popup_centered_clamped(size * EDSCALE, 0.8);
+	const Size2 dialog_size = in_project_manager ? Size2(800, 600) : Size2(900, 700);
+	popup_centered_clamped(dialog_size * EDSCALE, 0.8);
 #endif
 }
 

@@ -20,8 +20,6 @@
 #include "scene/ui/popup_menu.h"
 #include "scene/ui/separator.h"
 
-namespace {
-
 // Where a shortcut of a toolbar button works.
 enum class ShortcutScope {
 	NONE,
@@ -30,6 +28,8 @@ enum class ShortcutScope {
 	// Anywhere, so it also works when the scene tree dock is focused.
 	GLOBAL,
 };
+
+namespace {
 
 constexpr int BUTTON_TOGGLE = 1 << 0;
 // The tooltip is composed when the language changes, so the button must not translate it a second time.
@@ -222,8 +222,8 @@ void Entity3DEditor::_register_view_shortcuts() {
 		{ "spatial_editor/focus_selection", TTRC("Focus Selection"), KeyModifierMask::CMD_OR_CTRL + Key::F },
 		{ "spatial_editor/focus_aabb", TTRC("Focus and Frame Selection"), Key::F },
 	};
-	for (const ViewShortcut &shortcut : simple_shortcuts) {
-		ED_SHORTCUT(shortcut.id, shortcut.label, shortcut.key);
+	for (const ViewShortcut &view_shortcut : simple_shortcuts) {
+		ED_SHORTCUT(view_shortcut.id, view_shortcut.label, view_shortcut.key);
 	}
 
 	// Aligning has several default keys. The macOS keys differ, as Ctrl is taken by the system there.
@@ -240,8 +240,8 @@ void Entity3DEditor::_register_view_shortcuts() {
 		{ "spatial_editor/increase_fov", TTRC("Increase Field of View"), KeyModifierMask::CMD_OR_CTRL + Key::MINUS },
 		{ "spatial_editor/reset_fov", TTRC("Reset Field of View to Default"), KeyModifierMask::CMD_OR_CTRL + Key::KEY_0 },
 	};
-	for (const ViewShortcut &shortcut : later_shortcuts) {
-		ED_SHORTCUT(shortcut.id, shortcut.label, shortcut.key);
+	for (const ViewShortcut &view_shortcut : later_shortcuts) {
+		ED_SHORTCUT(view_shortcut.id, view_shortcut.label, view_shortcut.key);
 	}
 }
 

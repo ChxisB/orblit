@@ -41,9 +41,9 @@ void ConnectionInfoDialog::popup_connections(const String &in_method, const Vect
 	TreeItem *root = tree->create_item();
 
 	for (Entity *target : in_nodes) {
-		List<Connection> connections;
-		target->get_signals_connected_to_this(&connections);
-		for (const Connection &connection : connections) {
+		List<Connection> signal_links;
+		target->get_signals_connected_to_this(&signal_links);
+		for (const Connection &connection : signal_links) {
 			if (connection.callable.get_method() != in_method) {
 				continue;
 			}

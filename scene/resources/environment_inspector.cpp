@@ -13,10 +13,10 @@ void Environment::_validate_property(PropertyInfo &in_property) const {
 	if (!Engine::get_singleton()->is_editor_hint()) {
 		return;
 	}
-	const String name = in_property.name;
+	const String property_name = in_property.name;
 	// Each property belongs to at most one of these, so their order is free.
-	if (_hides_background_property(name) || _hides_lighting_property(name) || _hides_tone_or_fog_property(name) ||
-			_hides_glow_property(name) || _hides_ssao_property(name)) {
+	if (_hides_background_property(property_name) || _hides_lighting_property(property_name) || _hides_tone_or_fog_property(property_name) ||
+			_hides_glow_property(property_name) || _hides_ssao_property(property_name)) {
 		in_property.usage = PROPERTY_USAGE_NO_EDITOR;
 	}
 }

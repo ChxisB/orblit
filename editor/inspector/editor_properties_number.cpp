@@ -201,8 +201,8 @@ void EditorPropertyEasing::_draw_easing() {
 	easing_draw->draw_polyline(EditorPropertyRules::sample_easing_curve(exponent, flip, easing_draw->get_size(), segments), line_color, 1.0, true);
 
 	const int decimals = EditorPropertyRules::get_easing_decimals(exponent);
-	const String label = TranslationSystem::get_singleton()->format_number(rtos(exponent).pad_decimals(decimals), _get_locale());
-	font->draw_string(easing_draw->get_canvas_item(), Point2(10, 10 + font->get_ascent(font_size)), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, text_color);
+	const String formatted = TranslationSystem::get_singleton()->format_number(rtos(exponent).pad_decimals(decimals), _get_locale());
+	font->draw_string(easing_draw->get_canvas_item(), Point2(10, 10 + font->get_ascent(font_size)), formatted, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, text_color);
 }
 
 void EditorPropertyEasing::update_property() {

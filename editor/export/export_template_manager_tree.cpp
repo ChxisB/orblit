@@ -97,12 +97,12 @@ void ExportTemplateManager::_fill_template_tree(Tree *in_tree_arg, const HashMap
 		in_tree_arg->clear();
 	}
 
-	TreeItem *parent = in_tree_arg->create_item();
-	_setup_item_text(parent, String());
+	TreeItem *parent_item = in_tree_arg->create_item();
+	_setup_item_text(parent_item, String());
 
 	const Color disabled_color = get_theme_color(CACHED_NAME("font_disabled_color"), EditorStringName(Editor));
 	if (fill.is_available_tree() && !in_is_current_version) {
-		TreeItem *notice = parent->create_child();
+		TreeItem *notice = parent_item->create_child();
 		notice->set_text(0, TTR("Downloads are only available for the current Orblit version."));
 		notice->set_custom_color(0, disabled_color);
 		return;
@@ -113,8 +113,8 @@ void ExportTemplateManager::_fill_template_tree(Tree *in_tree_arg, const HashMap
 		if (!_is_platform_listed(fill, entry.value)) {
 			continue;
 		}
-		parent = _get_group_parent(fill, entry.value, parent, current_group);
-		TreeItem *platform_item = _add_platform_item(fill, parent, entry.value);
+		parent_item = _get_group_parent(fill, entry.value, parent_item, current_group);
+		TreeItem *platform_item = _add_platform_item(fill, parent_item, entry.value);
 
 		for (const TemplateID id : entry.value.templates) {
 			_add_template_item(fill, platform_item, entry.value, id);
@@ -387,8 +387,8 @@ void ExportTemplateManager::_draw_item_progress(TreeItem *in_item, const Rect2 &
 			// A turning icon waits at the right end until a downloader is free.
 			const uint64_t frame = Engine::get_singleton()->get_frames_drawn();
 			const Ref<Texture2D> spinner = theme_cache.progress_icons[frame / 4 % 8];
-			const Vector2 position(in_rect_arg.get_end().x - spinner->get_width(), in_rect_arg.position.y + in_rect_arg.size.y * 0.5 - spinner->get_height() * 0.5);
-			rendering->canvas_item_add_texture_rect(canvas_item, Rect2(position, spinner->get_size()), spinner->get_rid());
+			const Vector2 spinner_position(in_rect_arg.get_end().x - spinner->get_width(), in_rect_arg.position.y + in_rect_arg.size.y * 0.5 - spinner->get_height() * 0.5);
+			rendering->canvas_item_add_texture_rect(canvas_item, Rect2(spinner_position, spinner->get_size()), spinner->get_rid());
 		} break;
 
 		case DownloadStatus::IN_PROGRESS: {

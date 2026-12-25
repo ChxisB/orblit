@@ -13,15 +13,15 @@ Ref<DynamicFontImportSettingsData> DynamicFontImportSettingsDialog::_get_selecte
 }
 
 Ref<DynamicFontImportSettingsData> DynamicFontImportSettingsDialog::_new_variation_data() {
-	Ref<DynamicFontImportSettingsData> data;
-	data.instantiate();
-	data->owner = this;
+	Ref<DynamicFontImportSettingsData> font_data;
+	font_data.instantiate();
+	font_data->owner = this;
 	for (const ResourceImporter::ImportOption &entry : options_variations) {
-		data->defaults[entry.option.name] = entry.default_value;
+		font_data->defaults[entry.option.name] = entry.default_value;
 	}
-	data->options = options_variations;
-	data->fd = font_main;
-	return data;
+	font_data->options = options_variations;
+	font_data->fd = font_main;
+	return font_data;
 }
 
 void DynamicFontImportSettingsDialog::_setup_config_item(TreeItem *p_item, const String &p_name) {

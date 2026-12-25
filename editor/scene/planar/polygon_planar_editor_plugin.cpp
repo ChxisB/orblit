@@ -67,9 +67,9 @@ Entity2D *Polygon2DEditor::_get_node() const {
 void Polygon2DEditor::_watch_node(Polygon2D *in_node, bool in_watch) {
 	// Every redraw of the polygon can change what the dock and the viewport overlay show.
 	CanvasItem *viewport_control = CanvasItemEditor::get_singleton()->get_viewport_control();
-	CanvasItem *canvas_item = Object::cast_to<CanvasItem>(canvas);
+	CanvasItem *canvas_node = Object::cast_to<CanvasItem>(canvas);
 	const Callable listeners[] = {
-		member_callable(canvas_item, &CanvasItem::queue_redraw),
+		member_callable(canvas_node, &CanvasItem::queue_redraw),
 		member_callable(this, &Polygon2DEditor::_update_available_modes),
 		member_callable(viewport_control, &CanvasItem::queue_redraw),
 	};
@@ -349,8 +349,8 @@ void Polygon2DEditor::_update_available_modes() {
 	if (!has_polygon && current_mode != MODE_POINTS) {
 		_select_mode(MODE_POINTS);
 	}
-	for (const Mode mode : { MODE_UV, MODE_POLYGONS, MODE_BONES }) {
-		mode_buttons[mode]->set_disabled(!has_polygon);
+	for (const Mode each_mode : { MODE_UV, MODE_POLYGONS, MODE_BONES }) {
+		mode_buttons[each_mode]->set_disabled(!has_polygon);
 	}
 }
 

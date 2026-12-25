@@ -219,12 +219,12 @@ void AnimationPlayerEditor::_prepare_onion_layers_2_prolog() {
 	onion.temp.anim_player_position = player->get_current_animation_position();
 
 	// Every past and future step is rendered with the capture shader.
-	Ref<ShaderMaterial> material = onion.capture.material;
-	rs->canvas_item_set_material(onion.capture.canvas_item, material->get_rid());
-	material->set_shader_parameter("backdrop", GET_PROJECT_SETTING("rendering/environment/defaults/default_clear_color"));
-	material->set_shader_parameter("only_changes", onion.differences_only);
-	material->set_shader_parameter("now_frame", onion.differences_only ? rs->viewport_get_texture(present) : RID());
-	material->set_shader_parameter("tint", onion.force_white_modulate ? Color(1, 1, 1) : Color(GET_EDITOR_SETTING("editors/animation/onion_layers_past_color")));
+	Ref<ShaderMaterial> capture_material = onion.capture.material;
+	rs->canvas_item_set_material(onion.capture.canvas_item, capture_material->get_rid());
+	capture_material->set_shader_parameter("backdrop", GET_PROJECT_SETTING("rendering/environment/defaults/default_clear_color"));
+	capture_material->set_shader_parameter("only_changes", onion.differences_only);
+	capture_material->set_shader_parameter("now_frame", onion.differences_only ? rs->viewport_get_texture(present) : RID());
+	capture_material->set_shader_parameter("tint", onion.force_white_modulate ? Color(1, 1, 1) : Color(GET_EDITOR_SETTING("editors/animation/onion_layers_past_color")));
 
 	_prepare_onion_layers_2_step_prepare(onion.past ? -(int)onion.steps : 0, 0);
 }
@@ -328,7 +328,7 @@ void AnimationPlayerEditor::forward_force_draw_over_viewport(Control *in_overlay
 		return;
 	}
 
-	const RID canvas_item = in_overlay->get_canvas_item();
+	const RID item_rid = in_overlay->get_canvas_item();
 	Rect2 src_rect = in_overlay->get_global_rect();
 	// The captures are stored upside down, so the source rect is mirrored vertically.
 	const float flipped_y = onion.capture_size.y - (src_rect.position.y + src_rect.size.y);
@@ -340,7 +340,7 @@ void AnimationPlayerEditor::forward_force_draw_over_viewport(Control *in_overlay
 	const LocalVector<float> alphas = AnimationPlayerRules::get_onion_alphas(onion.past, onion.future, onion.steps);
 	for (uint32_t capture_idx = 0; capture_idx < alphas.size(); capture_idx++) {
 		if (onion.captures_valid[capture_idx]) {
-			RS::get_singleton()->canvas_item_add_texture_rect_region(canvas_item, dst_rect, RS::get_singleton()->viewport_get_texture(onion.captures[capture_idx]), src_rect, Color(1, 1, 1, alphas[capture_idx]));
+			RS::get_singleton()->canvas_item_add_texture_rect_region(item_rid, dst_rect, RS::get_singleton()->viewport_get_texture(onion.captures[capture_idx]), src_rect, Color(1, 1, 1, alphas[capture_idx]));
 		}
 	}
 }

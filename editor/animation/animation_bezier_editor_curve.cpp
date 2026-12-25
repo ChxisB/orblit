@@ -71,8 +71,8 @@ void AnimationBezierTrackEdit::_draw_bezier_segment(const Vector2 &in_start, con
 
 	const int start_px = view.get_x(in_start.x);
 	const int end_px = view.get_x(in_end.x);
-	const bool visible = start_px <= right_limit && end_px >= view.name_limit;
-	if (!visible) {
+	const bool in_view = start_px <= right_limit && end_px >= view.name_limit;
+	if (!in_view) {
 		return;
 	}
 

@@ -66,14 +66,14 @@ bool SurfaceColumns::is_complete() const {
 
 uint64_t SurfaceColumns::get_format() const {
 	uint64_t found = RenderingSystemEnums::ARRAY_FORMAT_VERTEX;
-	found |= normals.is_empty() ? 0 : RenderingSystemEnums::ARRAY_FORMAT_NORMAL;
-	found |= tangents.is_empty() ? 0 : RenderingSystemEnums::ARRAY_FORMAT_TANGENT;
-	found |= colors.is_empty() ? 0 : RenderingSystemEnums::ARRAY_FORMAT_COLOR;
-	found |= uvs.is_empty() ? 0 : RenderingSystemEnums::ARRAY_FORMAT_TEX_UV;
-	found |= uv2s.is_empty() ? 0 : RenderingSystemEnums::ARRAY_FORMAT_TEX_UV2;
-	found |= weights.is_empty() ? 0 : RenderingSystemEnums::ARRAY_FORMAT_WEIGHTS;
-	found |= bones.is_empty() || weights.is_empty() ? 0 : RenderingSystemEnums::ARRAY_FORMAT_BONES;
-	found |= get_influences() == 8 ? RenderingSystemEnums::ARRAY_FLAG_USE_8_BONE_WEIGHTS : 0;
+	found |= normals.is_empty() ? 0 : uint64_t(RenderingSystemEnums::ARRAY_FORMAT_NORMAL);
+	found |= tangents.is_empty() ? 0 : uint64_t(RenderingSystemEnums::ARRAY_FORMAT_TANGENT);
+	found |= colors.is_empty() ? 0 : uint64_t(RenderingSystemEnums::ARRAY_FORMAT_COLOR);
+	found |= uvs.is_empty() ? 0 : uint64_t(RenderingSystemEnums::ARRAY_FORMAT_TEX_UV);
+	found |= uv2s.is_empty() ? 0 : uint64_t(RenderingSystemEnums::ARRAY_FORMAT_TEX_UV2);
+	found |= weights.is_empty() ? 0 : uint64_t(RenderingSystemEnums::ARRAY_FORMAT_WEIGHTS);
+	found |= bones.is_empty() || weights.is_empty() ? 0 : uint64_t(RenderingSystemEnums::ARRAY_FORMAT_BONES);
+	found |= get_influences() == 8 ? uint64_t(RenderingSystemEnums::ARRAY_FLAG_USE_8_BONE_WEIGHTS) : 0;
 	for (int i = 0; i < SURFACE_CUSTOM_CHANNELS; i++) {
 		const int width = customs[i].size() / positions.size();
 		if (width > 0) {

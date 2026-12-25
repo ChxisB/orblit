@@ -199,8 +199,8 @@ void EditorBuildProfileManager::_disable_unused_classes(const HashSet<StringName
 			continue;
 		}
 		// A disabled class takes its subclasses with it, so only the topmost one is listed.
-		const StringName parent = ClassRegistry::get_parent_class(name);
-		if (!parent || in_used.has(parent)) {
+		const StringName parent_class = ClassRegistry::get_parent_class(name);
+		if (!parent_class || in_used.has(parent_class)) {
 			edited->set_disable_class(name, true);
 		}
 	}

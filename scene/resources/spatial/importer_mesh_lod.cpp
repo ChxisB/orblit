@@ -199,7 +199,7 @@ class LevelBuilder final {
 
 	void start_simplifier() {
 		// The boundary is always locked, because the mesh may be one material's part of a larger one.
-		uint32_t options = allow_prune ? MeshTools::SIMPLIFY_PRUNE : 0;
+		uint32_t options = allow_prune ? uint32_t(MeshTools::SIMPLIFY_PRUNE) : 0;
 		if (deformable) {
 			// A regular tessellation still looks right once the mesh bends.
 			options |= MeshTools::SIMPLIFY_REGULARIZE;

@@ -57,22 +57,22 @@ bool SpriteFramesEditor::can_drop_data_fw(const Point2 &in_point, const Variant 
 		return false;
 	}
 
-	Dictionary data = in_data_arg;
-	if (!data.has("type")) {
+	Dictionary drag_data = in_data_arg;
+	if (!drag_data.has("type")) {
 		return false;
 	}
-	if (data.has("from") && (Object *)(data["from"]) == frame_tools.list) {
+	if (drag_data.has("from") && (Object *)(drag_data["from"]) == frame_tools.list) {
 		return true;
 	}
 
-	const String type = data["type"];
-	if (type == "resource" && data.has("resource")) {
-		const Ref<Resource> resource = data["resource"];
+	const String type = drag_data["type"];
+	if (type == "resource" && drag_data.has("resource")) {
+		const Ref<Resource> resource = drag_data["resource"];
 		if (Ref<Texture2D>(resource).is_valid()) {
 			return true;
 		}
 	}
-	return type == "files" && SpriteFramesDrag::are_all_textures(data["files"]);
+	return type == "files" && SpriteFramesDrag::are_all_textures(drag_data["files"]);
 }
 
 void SpriteFramesEditor::drop_data_fw(const Point2 &in_point, const Variant &in_data_arg, Control *in_from) {
@@ -80,21 +80,21 @@ void SpriteFramesEditor::drop_data_fw(const Point2 &in_point, const Variant &in_
 		return;
 	}
 
-	Dictionary data = in_data_arg;
+	Dictionary drag_data = in_data_arg;
 	const int at_pos = _frame_at_drag_point(in_point);
-	const String type = data["type"];
+	const String type = drag_data["type"];
 
-	if (type == "resource" && data.has("resource")) {
-		const Ref<Resource> resource = data["resource"];
+	if (type == "resource" && drag_data.has("resource")) {
+		const Ref<Resource> resource = drag_data["resource"];
 		const Ref<Texture2D> texture = resource;
 		if (texture.is_valid()) {
-			const bool is_reorder = data.has("from") && (Object *)(data["from"]) == frame_tools.list;
-			_drop_texture(texture, is_reorder, data.has("frame") ? int(data["frame"]) : -1, at_pos);
+			const bool is_reorder = drag_data.has("from") && (Object *)(drag_data["from"]) == frame_tools.list;
+			_drop_texture(texture, is_reorder, drag_data.has("frame") ? int(drag_data["frame"]) : -1, at_pos);
 		}
 	}
 
 	if (type == "files") {
-		const Vector<String> files = data["files"];
+		const Vector<String> files = drag_data["files"];
 		// Holding Ctrl opens the file as a sprite sheet instead of adding it as a frame.
 		if (Input::get_singleton()->is_key_pressed(Key::CMD_OR_CTRL)) {
 			_prepare_sprite_sheet(files[0]);

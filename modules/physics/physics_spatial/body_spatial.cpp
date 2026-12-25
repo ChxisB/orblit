@@ -34,15 +34,15 @@ void OrblitBody3D::_update_transform_dependent() {
 }
 
 void OrblitBody3D::_derive_mass_from_shapes() {
-	const OrblitShapeMass3D shapes(*this);
+	const OrblitShapeMass3D mass_shapes(*this);
 	if (calculate_center_of_mass) {
-		center_of_mass_local = shapes.center_of_mass(mass);
+		center_of_mass_local = mass_shapes.center_of_mass(mass);
 	}
 	if (!calculate_inertia) {
 		return;
 	}
 
-	Basis tensor = shapes.inertia_tensor(mass, center_of_mass_local);
+	Basis tensor = mass_shapes.inertia_tensor(mass, center_of_mass_local);
 	// A positive component set from outside replaces what the shapes give on that axis.
 	for (int axis = 0; axis < 3; axis++) {
 		if (inertia[axis] > 0.0) {

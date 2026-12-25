@@ -1441,14 +1441,14 @@ void PopupMenu::_update_shadow_offsets() const {
 		return;
 	}
 
-	const real_t size = box->get_shadow_size();
+	const real_t shadow_size = box->get_shadow_size();
 	const Point2 shift = box->get_shadow_offset();
 	const real_t side = is_layout_rtl() ? shift.x : -shift.x;
 	const real_t none = 0;
-	panel->set_offset(SIDE_LEFT, MAX(none, size + side));
-	panel->set_offset(SIDE_RIGHT, MIN(none, -size + side));
-	panel->set_offset(SIDE_TOP, MAX(none, size - shift.y));
-	panel->set_offset(SIDE_BOTTOM, MIN(none, -size - shift.y));
+	panel->set_offset(SIDE_LEFT, MAX(none, shadow_size + side));
+	panel->set_offset(SIDE_RIGHT, MIN(none, -shadow_size + side));
+	panel->set_offset(SIDE_TOP, MAX(none, shadow_size - shift.y));
+	panel->set_offset(SIDE_BOTTOM, MIN(none, -shadow_size - shift.y));
 }
 
 Rect2i PopupMenu::_popup_adjust_rect() const {

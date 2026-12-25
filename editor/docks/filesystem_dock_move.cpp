@@ -207,9 +207,9 @@ void FileSystemDock::_update_resource_paths_after_move(const HashMap<String, Str
 
 void FileSystemDock::_update_dependencies_after_move(const HashMap<String, String> &in_renames, const HashSet<String> &in_file_owners) const {
 	// The file system still lists the old paths. The loader can read the new ones without a rescan.
-	EditorData &data = EditorNode::get_editor_data();
+	EditorData &editor_data = EditorNode::get_editor_data();
 	// The scene that is open now reloads first.
-	const String edited_scene_path = data.get_scene_path(data.get_edited_scene());
+	const String edited_scene_path = editor_data.get_scene_path(editor_data.get_edited_scene());
 	List<String> scenes_to_reload;
 	for (const String &owner : in_file_owners) {
 		// No rescan has run, so the owner can still carry its old path.
@@ -220,7 +220,7 @@ void FileSystemDock::_update_dependencies_after_move(const HashMap<String, Strin
 			EditorNode::get_singleton()->add_io_error(TTR("Unable to update dependencies for:") + "\n" + owner + "\n");
 			continue;
 		}
-		if (ResourceLoader::get_resource_type(file) != "Prefab" || data.get_edited_scene_from_path(file) == -1) {
+		if (ResourceLoader::get_resource_type(file) != "Prefab" || editor_data.get_edited_scene_from_path(file) == -1) {
 			continue;
 		}
 		if (file == edited_scene_path) {

@@ -78,7 +78,7 @@ void TextureRegionEditor::_draw_grid(const Transform2D &p_view) {
 	Color color = get_theme_color(CACHED_NAME("mono_color"), EditorStringName(Editor));
 	color.a *= 0.15;
 	const Transform2D to_texture = p_view.affine_inverse();
-	const Size2 size = overlay->get_size();
+	const Size2 overlay_size = overlay->get_size();
 
 	for (int axis = 0; axis < 2; axis++) {
 		if (grid.step[axis] == 0) {
@@ -86,7 +86,7 @@ void TextureRegionEditor::_draw_grid(const Transform2D &p_view) {
 		}
 		const real_t separation = grid.separation[axis];
 		int last_cell = 0;
-		for (int i = 0; i < size[axis] + separation; i++) {
+		for (int i = 0; i < overlay_size[axis] + separation; i++) {
 			Point2 on_screen;
 			on_screen[axis] = i;
 			const int cell = Math::fast_ftoi(Math::floor((to_texture.xform(on_screen)[axis] - grid.offset[axis]) / (grid.step[axis] + separation)));
@@ -97,13 +97,13 @@ void TextureRegionEditor::_draw_grid(const Transform2D &p_view) {
 			}
 			if (separation == 0) {
 				Point2 end = on_screen;
-				end[1 - axis] = size[1 - axis];
+				end[1 - axis] = overlay_size[1 - axis];
 				overlay->draw_line(on_screen, end, color);
 			} else {
 				Rect2 band;
 				band.position[axis] = i - separation * zoom;
 				band.size[axis] = separation * zoom;
-				band.size[1 - axis] = size[1 - axis];
+				band.size[1 - axis] = overlay_size[1 - axis];
 				overlay->draw_rect(band, color);
 			}
 		}

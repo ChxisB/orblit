@@ -54,8 +54,8 @@ Dictionary GLTFDocument::_serialize_state_image(Ref<GLTFState> in_state_arg, int
 		PRINT_ERROR("glTF export: Image's image is null.");
 		return Dictionary();
 	}
-	const String name = texture->get_name();
-	image->set_name(_gen_unique_name(in_state_arg, name.is_empty() ? itos(in_index).pad_zeros(3) : name));
+	const String texture_name = texture->get_name();
+	image->set_name(_gen_unique_name(in_state_arg, texture_name.is_empty() ? itos(in_index).pad_zeros(3) : texture_name));
 	return _serialize_image(in_state_arg, image, { _image_format, _lossy_quality, _image_save_extension });
 }
 

@@ -187,9 +187,9 @@ void TileMapLayerEditor::_tab_changed(int in_tab_id) {
 
 bool TileMapLayerEditor::forward_canvas_gui_input(const Ref<InputEvent> &in_event) {
 	if (in_event->is_pressed()) {
-		for (const LayerShortcut &shortcut : LAYER_SHORTCUTS) {
-			if (ED_IS_SHORTCUT(shortcut.path, in_event)) {
-				_layers_select_next_or_previous(shortcut.next);
+		for (const LayerShortcut &layer_shortcut : LAYER_SHORTCUTS) {
+			if (ED_IS_SHORTCUT(layer_shortcut.path, in_event)) {
+				_layers_select_next_or_previous(layer_shortcut.next);
 				return true;
 			}
 		}

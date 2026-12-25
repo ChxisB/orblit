@@ -43,12 +43,12 @@ void AnimationTrackEditor::_ask_insert_confirmation(const AnimationInsertRules::
 
 void AnimationTrackEditor::commit_insert_queue() {
 	Vector<AnimationInsertRules::InsertCandidate> candidates;
-	for (const InsertData &data : insert_data) {
+	for (const InsertData &to_insert : insert_data) {
 		AnimationInsertRules::InsertCandidate candidate;
-		candidate.type = data.type;
-		candidate.value_type = data.value.get_type();
-		candidate.creates_track = data.track_idx == -1;
-		candidate.query = data.query;
+		candidate.type = to_insert.type;
+		candidate.value_type = to_insert.value.get_type();
+		candidate.creates_track = to_insert.track_idx == -1;
+		candidate.query = to_insert.query;
 		candidates.push_back(candidate);
 	}
 	const AnimationInsertRules::InsertSummary summary = AnimationInsertRules::summarize_inserts(candidates);
@@ -97,9 +97,9 @@ void AnimationTrackEditor::_insert_track(bool in_reset_wanted, bool in_create_be
 	TrackIndices next_tracks(animation.ptr(), reset_anim.ptr());
 	bool advance = false;
 	while (insert_data.size()) {
-		const InsertData &data = insert_data.front()->get();
-		advance = advance || data.advance;
-		next_tracks = _confirm_insert(data, next_tracks, in_reset_wanted, reset_anim, in_create_beziers);
+		const InsertData &to_insert = insert_data.front()->get();
+		advance = advance || to_insert.advance;
+		next_tracks = _confirm_insert(to_insert, next_tracks, in_reset_wanted, reset_anim, in_create_beziers);
 		insert_data.pop_front();
 	}
 	history->commit_action();
@@ -149,15 +149,15 @@ void AnimationTrackEditor::insert_transform_3d_key(Entity3D *in_node_arg, const 
 
 	const EntityPath path = _make_transform_track_path(in_node_arg, in_sub);
 
-	InsertData data;
-	data.path = path;
+	InsertData to_insert;
+	to_insert.path = path;
 	// TRANSLATORS: This describes the target of new animation track, will be inserted into another string.
-	data.query = vformat(TTR("node '%s'"), in_node_arg->get_name());
-	data.advance = false;
-	data.track_idx = _find_last_track(path, in_type_arg);
-	data.value = in_value;
-	data.type = in_type_arg;
-	_query_insert(data);
+	to_insert.query = vformat(TTR("node '%s'"), in_node_arg->get_name());
+	to_insert.advance = false;
+	to_insert.track_idx = _find_last_track(path, in_type_arg);
+	to_insert.value = in_value;
+	to_insert.type = in_type_arg;
+	_query_insert(to_insert);
 }
 
 bool AnimationTrackEditor::has_transform_3d_track(Entity3D *in_node_arg, const String &in_sub, const Animation::TrackType in_type_arg) {
@@ -185,15 +185,15 @@ void AnimationTrackEditor::_insert_animation_key(EntityPath in_path, const Varia
 
 	// An animation property always goes to an animation track.
 	const String path = String(in_path);
-	InsertData data;
-	data.path = path;
-	data.track_idx = _find_animation_track(path);
-	data.value = in_value;
-	data.type = Animation::TYPE_ANIMATION;
+	InsertData to_insert;
+	to_insert.path = path;
+	to_insert.track_idx = _find_animation_track(path);
+	to_insert.value = in_value;
+	to_insert.type = Animation::TYPE_ANIMATION;
 	// TRANSLATORS: This describes the target of new animation track, will be inserted into another string.
-	data.query = TTR("animation");
-	data.advance = false;
-	_query_insert(data);
+	to_insert.query = TTR("animation");
+	to_insert.advance = false;
+	_query_insert(to_insert);
 }
 
 bool AnimationTrackEditor::_queue_existing_track_inserts(const EntityPath &in_path, const String &in_property, const Variant &in_value, bool in_advance) {
@@ -201,22 +201,22 @@ bool AnimationTrackEditor::_queue_existing_track_inserts(const EntityPath &in_pa
 	for (int i = 0; i < animation->get_track_count(); i++) {
 		const Animation::TrackType type = animation->track_get_type(i);
 
-		InsertData data;
-		data.track_idx = i;
-		data.advance = in_advance;
-		data.type = type;
+		InsertData to_insert;
+		to_insert.track_idx = i;
+		to_insert.advance = in_advance;
+		to_insert.type = type;
 		if (type == Animation::TYPE_VALUE && animation->track_get_path(i) == in_path) {
-			data.path = in_path;
-			data.value = in_value;
+			to_insert.path = in_path;
+			to_insert.value = in_value;
 			// TRANSLATORS: This describes the target of new animation track, will be inserted into another string.
-			data.query = vformat(TTR("property '%s'"), in_property);
-		} else if (type == Animation::TYPE_BEZIER && AnimationInsertRules::get_bezier_component(String(animation->track_get_path(i)), String(in_path), in_value, data.value)) {
-			data.path = animation->track_get_path(i);
-			data.query = vformat(TTR("property '%s'"), in_property);
+			to_insert.query = vformat(TTR("property '%s'"), in_property);
+		} else if (type == Animation::TYPE_BEZIER && AnimationInsertRules::get_bezier_component(String(animation->track_get_path(i)), String(in_path), in_value, to_insert.value)) {
+			to_insert.path = animation->track_get_path(i);
+			to_insert.query = vformat(TTR("property '%s'"), in_property);
 		} else {
 			continue;
 		}
-		_query_insert(data);
+		_query_insert(to_insert);
 		queued = true;
 	}
 	return queued;
@@ -256,14 +256,14 @@ void AnimationTrackEditor::insert_node_value_key(Entity *in_node_arg, const Stri
 		return;
 	}
 
-	InsertData data;
-	data.path = property_path;
-	data.track_idx = -1;
-	data.value = value;
-	data.type = Animation::TYPE_VALUE;
-	data.query = vformat(TTR("property '%s'"), in_property);
-	data.advance = in_advance;
-	_query_insert(data);
+	InsertData to_insert;
+	to_insert.path = property_path;
+	to_insert.track_idx = -1;
+	to_insert.value = value;
+	to_insert.type = Animation::TYPE_VALUE;
+	to_insert.query = vformat(TTR("property '%s'"), in_property);
+	to_insert.advance = in_advance;
+	_query_insert(to_insert);
 }
 
 void AnimationTrackEditor::insert_value_key(const String &in_property, bool in_advance) {

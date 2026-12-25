@@ -110,10 +110,10 @@ void StageDock::_carry_over_signals(Entity *in_old, Entity *in_new) {
 	List<MethodInfo> signals;
 	in_old->get_signal_list(&signals);
 	for (const MethodInfo &signal_info : signals) {
-		List<Object::Connection> connections;
-		in_old->get_signal_connection_list(signal_info.name, &connections);
+		List<Object::Connection> signal_links;
+		in_old->get_signal_connection_list(signal_info.name, &signal_links);
 
-		for (const Object::Connection &connection : connections) {
+		for (const Object::Connection &connection : signal_links) {
 			if (connection.flags & Object::CONNECT_PERSIST) {
 				in_new->connect(connection.signal.get_name(), connection.callable, connection.flags);
 			}

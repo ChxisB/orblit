@@ -236,14 +236,14 @@ AnimationNode::NodeTimeInfo AnimationNodeOneShot::_process(ProcessState &in_proc
 	const bool blends = sync || fading_in || shot.fading_out;
 
 	// The main input keeps what the shot leaves over, unless the shot is added on top.
-	FilterAction filter = FILTER_IGNORE;
+	FilterAction action = FILTER_IGNORE;
 	pi.weight = 1.0;
 	if (mix != MIX_MODE_ADD) {
 		pi.seeked &= blends;
 		pi.weight = 1.0 - weight;
-		filter = FILTER_BLEND;
+		action = FILTER_BLEND;
 	}
-	const NodeTimeInfo main_time = blend_input(in_process_state, in_instance, 0, pi, filter, sync, in_test_only);
+	const NodeTimeInfo main_time = blend_input(in_process_state, in_instance, 0, pi, action, sync, in_test_only);
 
 	pi = in_playback_info;
 	if (shot.firing) {

@@ -541,12 +541,12 @@ void GenericTilePolygonEditor::set_tile_set(Ref<TileSet> in_tile_set) {
 	add_polygon(TilePolygonMath::scaled(in_tile_set->get_tile_shape_polygon(), in_tile_set->get_tile_size()));
 
 	// A change of the tile set redraws the view.
-	const Callable redraw = member_callable((CanvasItem *)base_control, &CanvasItem::queue_redraw);
+	const Callable redraw_callback = member_callable((CanvasItem *)base_control, &CanvasItem::queue_redraw);
 	if (tile_set.is_valid()) {
-		tile_set->disconnect_changed(redraw);
+		tile_set->disconnect_changed(redraw_callback);
 	}
 	tile_set = in_tile_set;
-	tile_set->connect_changed(redraw);
+	tile_set->connect_changed(redraw_callback);
 
 	// Zoom in steps until the tile is about as tall as the view, then back off one step.
 	const int target_height = 200 * EDSCALE;

@@ -290,16 +290,16 @@ void Entity3DEditor::_xform_dialog_action() {
 			continue;
 		}
 
-		Transform3D global = node->get_global_gizmo_transform();
+		Transform3D gizmo_transform = node->get_global_gizmo_transform();
 		if (apply_after) {
-			global = global * change;
+			gizmo_transform = gizmo_transform * change;
 		} else {
-			global.basis = change.basis * global.basis;
-			global.origin += change.origin;
+			gizmo_transform.basis = change.basis * gizmo_transform.basis;
+			gizmo_transform.origin += change.origin;
 		}
 
 		Entity3D *parent = node->get_parent_entity_3d();
-		const Transform3D local = parent ? parent->get_global_transform().affine_inverse() * global : global;
+		const Transform3D local = parent ? parent->get_global_transform().affine_inverse() * gizmo_transform : gizmo_transform;
 		undo_redo->add_do_method(node, "set_transform", local);
 		undo_redo->add_undo_method(node, "set_transform", node->get_transform());
 	}

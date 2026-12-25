@@ -124,16 +124,16 @@ void CanvasItemEditor::_draw_locks_and_groups(Entity *in_node_arg, const Transfo
 			return;
 		}
 		// Badges line up to the right of the node's origin.
-		const RID canvas_item = viewport->get_canvas_item();
+		const RID item_rid = viewport->get_canvas_item();
 		const Point2 origin = (transform * in_canvas * in_parent).xform(Point2(0, 0));
 		real_t shift = 0;
 		if (show_lock_gizmos && in_node->has_meta("_edit_lock_")) {
 			const Ref<Texture2D> lock = get_editor_theme_icon(CACHED_NAME("LockViewport"));
-			lock->draw(canvas_item, origin + Point2(shift, 0));
+			lock->draw(item_rid, origin + Point2(shift, 0));
 			shift += lock->get_size().x;
 		}
 		if (show_group_gizmos && in_item->has_meta("_edit_group_")) {
-			get_editor_theme_icon(CACHED_NAME("GroupViewport"))->draw(canvas_item, origin + Point2(shift, 0));
+			get_editor_theme_icon(CACHED_NAME("GroupViewport"))->draw(item_rid, origin + Point2(shift, 0));
 		}
 	});
 }
@@ -167,10 +167,10 @@ void CanvasItemEditor::_draw_control_anchors(Control *control) {
 	}
 
 	const AnchorSet anchors = _collect_anchors(control, transform * control->get_screen_transform());
-	const RID canvas_item = viewport->get_canvas_item();
+	const RID item_rid = viewport->get_canvas_item();
 	const bool rtl = control->is_layout_rtl();
 	for (int i = 0; i < 4; i++) {
-		anchor_handle->draw_rect(canvas_item, CanvasItemEditorRules::anchor_handle_rect(i, rtl, anchors.screen[i], anchor_handle->get_size()));
+		anchor_handle->draw_rect(item_rid, CanvasItemEditorRules::anchor_handle_rect(i, rtl, anchors.screen[i], anchor_handle->get_size()));
 	}
 }
 
@@ -360,7 +360,7 @@ void CanvasItemEditor::_draw_item_handles(CanvasItem *in_item, const Transform2D
 // One handle on each corner, pushed outward along the corner's bisector, and one in the middle of each side.
 void CanvasItemEditor::_draw_resize_handles(CanvasItem *in_item, const Transform2D &in_xform) {
 	const Corners corners = rect_corners(in_xform, in_item->_edit_get_rect());
-	const RID canvas_item = viewport->get_canvas_item();
+	const RID item_rid = viewport->get_canvas_item();
 	const Size2 handle = select_handle->get_size();
 	for (size_t i = 0; i < corners.size(); i++) {
 		const Vector2 &corner = corners[i];
@@ -368,10 +368,10 @@ void CanvasItemEditor::_draw_resize_handles(CanvasItem *in_item, const Transform
 		const Vector2 &after = corners[(i + 1) % 4];
 
 		const Vector2 outward = ((corner - before).normalized() + (corner - after).normalized()).normalized() * (Math::SQRT2 * (handle.width / 2));
-		select_handle->draw(canvas_item, (corner + outward - (handle / 2)).floor());
+		select_handle->draw(item_rid, (corner + outward - (handle / 2)).floor());
 
 		const Vector2 side_middle = (corner + after) / 2 + (after - corner).orthogonal().normalized() * (handle.width / 2);
-		select_handle->draw(canvas_item, (side_middle - (handle / 2)).floor());
+		select_handle->draw(item_rid, (side_middle - (handle / 2)).floor());
 	}
 }
 

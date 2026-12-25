@@ -177,10 +177,10 @@ void DynamicFontImportSettingsDialog::_build_configuration_list(HSplitContainer 
 	VBoxContainer *side = font_dialog_add<VBoxContainer>(p_page);
 	HBoxContainer *header = font_dialog_add<HBoxContainer>(side);
 
-	Label *title = font_dialog_add<Label>(header);
-	title->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
-	title->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	title->set_text(TTR("Configuration:"));
+	Label *title_label = font_dialog_add<Label>(header);
+	title_label->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
+	title_label->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	title_label->set_text(TTR("Configuration:"));
 
 	add_var = font_dialog_add<Button>(header);
 	add_var->set_tooltip_text(TTR("Add new font variation configuration."));

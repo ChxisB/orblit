@@ -175,8 +175,8 @@ bool ScriptCreateDialog::_validate_parent(const String &in_parent) {
 
 String ScriptCreateDialog::_check_on_disk(const String &in_path, bool in_file_must_exist) {
 	// A missing folder is made on OK, so it is noted rather than refused.
-	const Ref<DirAccess> parent = DirAccess::create(DirAccess::ACCESS_RESOURCES);
-	missing_base_dir = parent->change_dir(in_path.get_base_dir()) != OK;
+	const Ref<DirAccess> dir = DirAccess::create(DirAccess::ACCESS_RESOURCES);
+	missing_base_dir = dir->change_dir(in_path.get_base_dir()) != OK;
 
 	const Ref<DirAccess> resources = DirAccess::create(DirAccess::ACCESS_RESOURCES);
 	if (resources->dir_exists(in_path)) {
@@ -237,17 +237,17 @@ void ScriptCreateDialog::_parent_name_changed(const String &in_parent) {
 
 // A project template is only offered again in this project.
 void ScriptCreateDialog::_remember_template(const ScriptLanguage::ScriptTemplate &in_template) {
-	const String parent = parent_name->get_text();
+	const String parent_class = parent_name->get_text();
 	EditorSettings *settings = EditorSettings::get_singleton();
 	Dictionary in_project = settings->get_project_metadata("script_setup", "templates_dictionary", Dictionary());
 	if (in_template.origin == ScriptLanguage::TEMPLATE_PROJECT) {
-		in_project[parent] = in_template.get_hash();
+		in_project[parent_class] = in_template.get_hash();
 	} else {
 		Dictionary everywhere = GET_EDITOR_SETTING("_script_setup_templates_dictionary");
-		everywhere[parent] = in_template.get_hash();
+		everywhere[parent_class] = in_template.get_hash();
 		settings->set("_script_setup_templates_dictionary", everywhere);
 		// An older project choice would otherwise win over this newer one.
-		if (!in_project.erase(parent)) {
+		if (!in_project.erase(parent_class)) {
 			return;
 		}
 	}
@@ -284,14 +284,14 @@ void ScriptCreateDialog::_update_template_menu() {
 }
 
 void ScriptCreateDialog::_fill_template_menu() {
-	const String parent = parent_name->get_text();
+	const String parent_class = parent_name->get_text();
 	// A script parent has no template folder of its own. Its named ancestor does.
-	const String extended = parent.begins_with("\"") ? ScriptTemplates::parent_class_of_script(parent.unquote()) : parent;
+	const String extended = parent_class.begins_with("\"") ? ScriptTemplates::parent_class_of_script(parent_class.unquote()) : parent_class;
 	const Vector<String> hierarchy = ScriptTemplates::class_hierarchy(extended);
 
 	const Dictionary in_project = EditorSettings::get_singleton()->get_project_metadata("script_setup", "templates_dictionary", Dictionary());
 	const Dictionary everywhere = GET_EDITOR_SETTING("_script_setup_templates_dictionary");
-	ScriptTemplateChoice choice(in_project.get(parent, String()), everywhere.get(parent, String()));
+	ScriptTemplateChoice choice(in_project.get(parent_class, String()), everywhere.get(parent_class, String()));
 
 	_add_template_group(ScriptLanguage::TEMPLATE_PROJECT, TTRC("Project"), hierarchy, choice);
 	_add_template_group(ScriptLanguage::TEMPLATE_EDITOR, TTRC("Editor"), hierarchy, choice);

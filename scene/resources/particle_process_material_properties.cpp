@@ -89,14 +89,14 @@ void ParticleProcessMaterial::_hide_replaced_axes(PropertyInfo &in_property) con
 // The inspector edits each minimum and maximum as one range, so the two floats
 // behind it are saved but not listed. A few pairs mean something else and stay.
 void ParticleProcessMaterial::_validate_editor_property(PropertyInfo &in_property) const {
-	const String name = in_property.name;
-	const bool is_bound = name.ends_with("_min") || name.ends_with("_max");
-	const bool is_curve_range = name.begins_with("scale_over_velocity_") || name.begins_with("orbit_velocity_");
+	const String property_name = in_property.name;
+	const bool is_bound = property_name.ends_with("_min") || property_name.ends_with("_max");
+	const bool is_curve_range = property_name.begins_with("scale_over_velocity_") || property_name.begins_with("orbit_velocity_");
 	if (is_bound && is_curve_range) {
-		if (_is_curve_range_unused(name)) {
+		if (_is_curve_range_unused(property_name)) {
 			in_property.usage = PROPERTY_USAGE_NO_EDITOR;
 		}
-	} else if (is_bound && !particle_bound_has_own_row(name)) {
+	} else if (is_bound && !particle_bound_has_own_row(property_name)) {
 		in_property.usage &= ~PROPERTY_USAGE_EDITOR;
 	} else {
 		_hide_replaced_axes(in_property);

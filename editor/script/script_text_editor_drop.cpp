@@ -147,15 +147,15 @@ Variant ScriptTextEditor::get_drag_data_fw(const Point2 &in_point, Control *in_f
 }
 
 bool ScriptTextEditor::can_drop_data_fw(const Point2 &in_point, const Variant &in_data_arg, Control *in_from) const {
-	Dictionary data = in_data_arg;
-	if (!data.has("type")) {
+	Dictionary drag_data = in_data_arg;
+	if (!drag_data.has("type")) {
 		return false;
 	}
 	static const char *const ACCEPTED_TYPES[] = { "resource", "files", "nodes", "obj_property", "files_and_dirs" };
-	const String type = data["type"];
+	const String type = drag_data["type"];
 	for (const char *accepted : ACCEPTED_TYPES) {
 		if (type == accepted) {
-			_set_drop_info_text(data);
+			_set_drop_info_text(drag_data);
 			return true;
 		}
 	}
@@ -404,22 +404,22 @@ void ScriptTextEditor::_insert_dropped_text(const DropRequest &in_request, const
 }
 
 void ScriptTextEditor::drop_data_fw(const Point2 &in_point, const Variant &in_data_arg, Control *in_from) {
-	Dictionary data = in_data_arg;
+	Dictionary drag_data = in_data_arg;
 	const DropRequest request = _read_drop_request(in_point);
 
 	String text;
 	bool new_line_first = false;
-	const String type = data.get("type", "");
+	const String type = drag_data.get("type", "");
 	if (type == "resource") {
-		text = _text_for_resource_drop(data, request);
+		text = _text_for_resource_drop(drag_data, request);
 	} else if (type == "files" || type == "files_and_dirs") {
-		text = _text_for_file_drop(data, request);
+		text = _text_for_file_drop(drag_data, request);
 	} else if (type == "nodes") {
-		text = _text_for_node_drop(data, request, new_line_first);
+		text = _text_for_node_drop(drag_data, request, new_line_first);
 	} else if (type == "obj_property") {
 		// Quotes may appear in a property name. The text is escaped for the quote style in use.
 		const bool literal = GET_EDITOR_SETTING("text_editor/completion/add_node_path_literals");
-		text = String(literal ? "^" : "") + ScriptDropParts::quoted(String(data["property"]));
+		text = String(literal ? "^" : "") + ScriptDropParts::quoted(String(drag_data["property"]));
 	}
 
 	if (!text.is_empty()) {

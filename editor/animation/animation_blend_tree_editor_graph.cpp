@@ -217,9 +217,9 @@ void AnimationNodeBlendTreeEditor::_add_animation_picker(GraphNode *in_node, con
 }
 
 void AnimationNodeBlendTreeEditor::_connect_graph_nodes() {
-	LocalVector<AnimationNodeBlendTree::NodeConnection> connections;
-	blend_tree->get_node_connections(&connections);
-	for (const AnimationNodeBlendTree::NodeConnection &wire : connections) {
+	LocalVector<AnimationNodeBlendTree::NodeConnection> links;
+	blend_tree->get_node_connections(&links);
+	for (const AnimationNodeBlendTree::NodeConnection &wire : links) {
 		graph->connect_node(wire.output_node, 0, wire.input_node, wire.input_index);
 	}
 }
@@ -269,7 +269,7 @@ void AnimationNodeBlendTreeEditor::pan_to_node(const StringName &in_node_name, i
 	}
 
 	// Flash the node once the view arrives.
-	const EntityPath modulate("modulate");
-	pan_to_tween->tween_property(target_node, modulate, Color(1, 1, 1, 1) * 10, 0.05);
-	pan_to_tween->set_trans(Tween::TRANS_LINEAR)->set_ease(Tween::EASE_OUT)->tween_property(target_node, modulate, Color(1, 1, 1, 1), 0.3);
+	const EntityPath modulate_path("modulate");
+	pan_to_tween->tween_property(target_node, modulate_path, Color(1, 1, 1, 1) * 10, 0.05);
+	pan_to_tween->set_trans(Tween::TRANS_LINEAR)->set_ease(Tween::EASE_OUT)->tween_property(target_node, modulate_path, Color(1, 1, 1, 1), 0.3);
 }

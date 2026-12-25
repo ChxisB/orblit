@@ -82,10 +82,8 @@ Ref<Texture2D> EditorNode::_get_theme_class_icon(const String &in_class, const S
 
 Ref<Texture2D> EditorNode::_get_class_or_script_icon(const String &in_class, const String &in_script_path, const String &in_fallback, bool in_fallback_script_to_theme, bool in_skip_fallback_virtual) {
 	RETURN_VALUE_IF_MSG(in_class.is_empty(), nullptr, "Class name cannot be empty.");
-	EditorData &data = EditorNode::get_editor_data();
-
 	if (!in_script_path.is_empty()) {
-		const Ref<Texture2D> script_icon = data.get_script_icon(in_script_path);
+		const Ref<Texture2D> script_icon = editor_data.get_script_icon(in_script_path);
 		if (script_icon.is_valid()) {
 			return script_icon;
 		}
@@ -98,11 +96,11 @@ Ref<Texture2D> EditorNode::_get_class_or_script_icon(const String &in_class, con
 	}
 
 	// The script gave nothing, so the class name itself is tried.
-	const Ref<Texture2D> extension_icon = data.extension_class_get_icon(in_class);
+	const Ref<Texture2D> extension_icon = editor_data.extension_class_get_icon(in_class);
 	if (extension_icon.is_valid()) {
 		return extension_icon;
 	}
-	const EditorData::CustomType *custom_type = data.get_custom_type_by_name(in_class);
+	const EditorData::CustomType *custom_type = editor_data.get_custom_type_by_name(in_class);
 	if (custom_type && custom_type->icon.is_valid()) {
 		return custom_type->icon;
 	}

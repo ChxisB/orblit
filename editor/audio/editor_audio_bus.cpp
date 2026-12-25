@@ -581,16 +581,16 @@ Variant EditorAudioBus::get_drag_data(const Point2 &in_point) {
 	ghost->set_position((in_point == Vector2(Math::INF, Math::INF)) ? Vector2() : -in_point);
 	set_drag_preview(preview);
 
-	Dictionary data;
-	data["type"] = "move_audio_bus";
-	data["index"] = get_index();
+	Dictionary drag_data;
+	drag_data["type"] = "move_audio_bus";
+	drag_data["index"] = get_index();
 
 	// The last strip has nothing behind it, so it needs no end target.
 	if (get_index() < AudioSystem::get_singleton()->get_bus_count() - 1) {
 		emit_signal(CACHED_NAME("drop_end_request"));
 	}
 
-	return data;
+	return drag_data;
 }
 
 bool EditorAudioBus::can_drop_data(const Point2 &in_point, const Variant &in_data_arg) const {
@@ -598,8 +598,8 @@ bool EditorAudioBus::can_drop_data(const Point2 &in_point, const Variant &in_dat
 		return false;
 	}
 
-	const Dictionary data = in_data_arg;
-	if (!data.has("type") || String(data["type"]) != "move_audio_bus" || (int)data["index"] == get_index()) {
+	const Dictionary drag_data = in_data_arg;
+	if (!drag_data.has("type") || String(drag_data["type"]) != "move_audio_bus" || (int)drag_data["index"] == get_index()) {
 		return false;
 	}
 	hovering_drop = true;
@@ -607,8 +607,8 @@ bool EditorAudioBus::can_drop_data(const Point2 &in_point, const Variant &in_dat
 }
 
 void EditorAudioBus::drop_data(const Point2 &in_point, const Variant &in_data_arg) {
-	const Dictionary data = in_data_arg;
-	emit_signal(CACHED_NAME("dropped"), data["index"], get_index());
+	const Dictionary drag_data = in_data_arg;
+	emit_signal(CACHED_NAME("dropped"), drag_data["index"], get_index());
 }
 
 void EditorAudioBus::register_members() {

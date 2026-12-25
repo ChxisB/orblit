@@ -845,8 +845,8 @@ void EditorPropertyCheck::_checkbox_pressed() {
 }
 
 void EditorPropertyCheck::update_property() {
-	const bool checked = get_edited_property_value();
-	checkbox->set_pressed(checked);
+	const bool is_checked = get_edited_property_value();
+	checkbox->set_pressed(is_checked);
 	checkbox->set_disabled(is_read_only());
 }
 

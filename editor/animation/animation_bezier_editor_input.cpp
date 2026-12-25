@@ -59,11 +59,11 @@ void AnimationBezierTrackEdit::_handle_edit_shortcuts(const Ref<InputEvent> &in_
 		PASTE,
 		REMOVE,
 	};
-	struct Shortcut {
+	struct EditShortcut {
 		const char *name;
 		Edit edit;
 	};
-	static const Shortcut shortcuts[] = {
+	static const EditShortcut shortcuts[] = {
 		{ "animation_editor/duplicate_selected_keys", Edit::DUPLICATE },
 		{ "animation_editor/cut_selected_keys", Edit::CUT },
 		{ "animation_editor/copy_selected_keys", Edit::COPY },
@@ -71,7 +71,7 @@ void AnimationBezierTrackEdit::_handle_edit_shortcuts(const Ref<InputEvent> &in_
 		{ "animation_editor/delete_selection", Edit::REMOVE },
 	};
 
-	for (const Shortcut &shortcut : shortcuts) {
+	for (const EditShortcut &shortcut : shortcuts) {
 		if (!ED_IS_SHORTCUT(shortcut.name, in_event)) {
 			continue;
 		}

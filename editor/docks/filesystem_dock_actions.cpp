@@ -256,10 +256,10 @@ void FileSystemDock::_show_owners(const Vector<String> &in_selected) {
 void FileSystemDock::_start_move(const Vector<String> &in_selected) {
 	// Moving or copying files goes through a folder picker. The list runs from the last item to the first.
 	to_move.clear();
-	const Vector<String> top_level = _remove_self_included_paths(in_selected);
-	for (int i = top_level.size() - 1; i >= 0; i--) {
-		if (top_level[i] != "res://") {
-			to_move.push_back(FileOrFolder(top_level[i], !top_level[i].ends_with("/")));
+	const Vector<String> top_paths = _remove_self_included_paths(in_selected);
+	for (int i = top_paths.size() - 1; i >= 0; i--) {
+		if (top_paths[i] != "res://") {
+			to_move.push_back(FileOrFolder(top_paths[i], !top_paths[i].ends_with("/")));
 		}
 	}
 	if (to_move.is_empty()) {
@@ -314,9 +314,9 @@ void FileSystemDock::_start_duplicate(const Vector<String> &in_selected) {
 
 	const String bare_path = to_duplicate.path.trim_suffix("/");
 	const String name = bare_path.get_file();
-	const String title = (to_duplicate.is_file ? TTR("Duplicating file:") : TTR("Duplicating folder:")) + " " + name;
+	const String heading = (to_duplicate.is_file ? TTR("Duplicating file:") : TTR("Duplicating folder:")) + " " + name;
 	const DirectoryCreateDialog::Mode mode = to_duplicate.is_file ? DirectoryCreateDialog::MODE_FILE : DirectoryCreateDialog::MODE_DIRECTORY;
-	make_dir_dialog->config(bare_path.get_base_dir(), member_callable(this, &FileSystemDock::_duplicate_operation_confirm), mode, title, name);
+	make_dir_dialog->config(bare_path.get_base_dir(), member_callable(this, &FileSystemDock::_duplicate_operation_confirm), mode, heading, name);
 	make_dir_dialog->popup_centered();
 }
 

@@ -84,15 +84,15 @@ bool EditorPropertyArray::_is_drop_valid(const Dictionary &in_drag_data) const {
 	if (is_read_only()) {
 		return false;
 	}
-	Dictionary data = in_drag_data;
-	const String kind = data.get("type", "");
+	Dictionary drag_data = in_drag_data;
+	const String kind = drag_data.get("type", "");
 	if (kind == "files") {
-		return collection_files_match(data["files"], _allowed_types());
+		return collection_files_match(drag_data["files"], _allowed_types());
 	}
 	if (kind == "resource") {
-		return collection_resource_matches(data["resource"], _allowed_types());
+		return collection_resource_matches(drag_data["resource"], _allowed_types());
 	}
-	return kind == "nodes" && _are_nodes_allowed(data["nodes"]);
+	return kind == "nodes" && _are_nodes_allowed(drag_data["nodes"]);
 }
 
 bool EditorPropertyArray::_are_nodes_allowed(const Array &in_paths) const {
@@ -124,8 +124,8 @@ bool EditorPropertyArray::can_drop_data_fw(const Point2 &in_point, const Variant
 }
 
 void EditorPropertyArray::drop_data_fw(const Point2 &in_point, const Variant &in_data_arg, Control *in_from) {
-	Dictionary data = in_data_arg;
-	const String kind = data.get("type", "");
+	Dictionary drag_data = in_data_arg;
+	const String kind = drag_data.get("type", "");
 	Variant array = object->get_array();
 	if (array.is_array()) {
 		array = array.duplicate();
@@ -134,7 +134,7 @@ void EditorPropertyArray::drop_data_fw(const Point2 &in_point, const Variant &in
 	}
 
 	if (kind == "files") {
-		const PackedStringArray files = data["files"];
+		const PackedStringArray files = drag_data["files"];
 		for (const String &file : files) {
 			const Ref<Resource> resource = ResourceLoader::load(file);
 			if (resource.is_valid()) {
@@ -142,13 +142,13 @@ void EditorPropertyArray::drop_data_fw(const Point2 &in_point, const Variant &in
 			}
 		}
 	} else if (kind == "resource") {
-		const Ref<Resource> resource = data["resource"];
+		const Ref<Resource> resource = drag_data["resource"];
 		if (resource.is_null()) {
 			return;
 		}
 		array.call("push_back", resource);
 	} else if (kind == "nodes") {
-		_append_nodes(array, data["nodes"]);
+		_append_nodes(array, drag_data["nodes"]);
 	} else {
 		return;
 	}

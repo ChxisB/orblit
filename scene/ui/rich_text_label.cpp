@@ -1355,9 +1355,9 @@ Label *RichTextLabel::_make_drag_preview(const String &in_dragged) const {
 }
 
 Variant RichTextLabel::get_drag_data(const Point2 &in_point) {
-	Variant data = Control::get_drag_data(in_point);
-	if (data != Variant() || !selection.drag_attempt || !selection.enabled) {
-		return data;
+	Variant drag_data = Control::get_drag_data(in_point);
+	if (drag_data != Variant() || !selection.drag_attempt || !selection.enabled) {
+		return drag_data;
 	}
 	const String dragged = get_selected_text();
 	set_drag_preview(_make_drag_preview(dragged));

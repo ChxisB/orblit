@@ -151,21 +151,21 @@ void ProjectList::deselect_project(int in_index) {
 }
 
 LocalVector<int> ProjectList::_get_visible_indices() const {
-	LocalVector<int> visible;
+	LocalVector<int> shown;
 	for (int i = 0; i < _projects.size(); i++) {
 		if (_projects[i].control->is_visible()) {
-			visible.push_back(i);
+			shown.push_back(i);
 		}
 	}
-	return visible;
+	return shown;
 }
 
 void ProjectList::select_first_visible_project() {
 	_clear_project_selection();
 
-	const LocalVector<int> visible = _get_visible_indices();
-	if (!visible.is_empty()) {
-		_select_project_nocheck(visible[0]);
+	const LocalVector<int> shown = _get_visible_indices();
+	if (!shown.is_empty()) {
+		_select_project_nocheck(shown[0]);
 	}
 }
 

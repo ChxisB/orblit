@@ -427,8 +427,8 @@ String GraphNode::_describe_port(Side in_side, int in_type) const {
 
 	const int port = _find_selected_port(in_side);
 	if (graph && port >= 0) {
-		const String connections = graph->get_connections_description(get_name(), port);
-		text += " " + (connections.is_empty() ? ETR("no connections") : connections);
+		const String description = graph->get_connections_description(get_name(), port);
+		text += " " + (description.is_empty() ? ETR("no connections") : description);
 	}
 	return text;
 }

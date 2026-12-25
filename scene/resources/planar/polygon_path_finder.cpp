@@ -270,15 +270,15 @@ void PolygonPathFinder::_set_data(const Dictionary &in_data_arg) {
 	RETURN_IF(!in_data_arg.has("bounds"));
 
 	const Vector<Vector2> positions = in_data_arg["points"];
-	const Array connections = in_data_arg["connections"];
+	const Array neighbors = in_data_arg["connections"];
 	const Vector<int> segments = in_data_arg["segments"];
-	RETURN_IF(connections.size() != positions.size());
+	RETURN_IF(neighbors.size() != positions.size());
 	RETURN_IF(segments.size() & 1);
 
 	edges.clear();
 	_store_points(positions);
 	for (int i = 0; i < positions.size(); i++) {
-		_load_connections(i, connections[i]);
+		_load_connections(i, neighbors[i]);
 	}
 
 	const Vector<real_t> penalties = in_data_arg.get("penalties", Vector<real_t>());
@@ -300,7 +300,7 @@ Dictionary PolygonPathFinder::_get_data() const {
 	const int count = MAX(0, points.size() - 2);
 	Vector<Vector2> positions;
 	Vector<real_t> penalties;
-	Array connections;
+	Array neighbors;
 
 	for (int i = 0; i < count; i++) {
 		positions.push_back(points[i].pos);
@@ -309,7 +309,7 @@ Dictionary PolygonPathFinder::_get_data() const {
 		for (const int other : points[i].connections) {
 			others.push_back(other);
 		}
-		connections.push_back(others);
+		neighbors.push_back(others);
 	}
 
 	Vector<int> segments;
@@ -322,7 +322,7 @@ Dictionary PolygonPathFinder::_get_data() const {
 	data["bounds"] = bounds;
 	data["points"] = positions;
 	data["penalties"] = penalties;
-	data["connections"] = connections;
+	data["connections"] = neighbors;
 	data["segments"] = segments;
 	return data;
 }

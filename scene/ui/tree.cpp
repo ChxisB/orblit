@@ -2104,8 +2104,8 @@ void Tree::_on_drag_begin() {
 	if (theme_cache.scroll_speed <= 0) {
 		return;
 	}
-	const Dictionary data = get_viewport()->gui_get_drag_data();
-	if (data.get("type", "").operator String() != "tab") {
+	const Dictionary drag_data = get_viewport()->gui_get_drag_data();
+	if (drag_data.get("type", "").operator String() != "tab") {
 		scrolling = true;
 		set_internal_frame_enabled(true);
 	}
@@ -2840,9 +2840,9 @@ TreeItem *Tree::get_item_with_metadata(const Variant &in_find, int in_column) co
 
 void Tree::_do_incr_search(const String &in_add) {
 	const uint64_t now = OS::get_singleton()->get_ticks_usec() / 1000;
-	const uint64_t window = uint64_t(GET_PROJECT_SETTING_CACHED(uint64_t, "gui/timers/incremental_search_max_interval_msec"));
+	const uint64_t search_window_msec = uint64_t(GET_PROJECT_SETTING_CACHED(uint64_t, "gui/timers/incremental_search_max_interval_msec"));
 	// A pause starts over. Repeating the one letter typed so far keeps it, which steps through the matches.
-	if (now - last_keypress > window) {
+	if (now - last_keypress > search_window_msec) {
 		incr_search = in_add;
 	} else if (incr_search != in_add) {
 		incr_search += in_add;

@@ -90,18 +90,18 @@ void Path3DGizmo::_draw_edit_handles(const Ref<Curve3D> &p_curve) {
 	const Path3DEditorPlugin *plugin = Path3DEditorPlugin::singleton;
 	_secondary_handles_info.resize(p_curve->get_point_count() * 3);
 
-	HandleList handles;
+	HandleList drawn_handles;
 	if (plugin->_is_mode(Path3DEditorPlugin::MODE_EDIT_CURVE)) {
-		_draw_control_handles(p_curve, handles);
+		_draw_control_handles(p_curve, drawn_handles);
 	}
 	if (plugin->_is_mode(Path3DEditorPlugin::MODE_EDIT_TILT)) {
-		_draw_tilt_handles(p_curve, handles);
+		_draw_tilt_handles(p_curve, drawn_handles);
 	}
 	if (!plugin->_is_mode(Path3DEditorPlugin::MODE_EDIT)) {
 		_add_point_handles(p_curve);
 	}
-	if (!handles.points.is_empty()) {
-		add_handles(handles.points, gizmo_plugin->get_material("sec_handles"), handles.ids, false, true);
+	if (!drawn_handles.points.is_empty()) {
+		add_handles(drawn_handles.points, gizmo_plugin->get_material("sec_handles"), drawn_handles.ids, false, true);
 	}
 }
 
@@ -211,10 +211,10 @@ void Path3DGizmoPlugin::redraw(EditorEntity3DGizmo *p_gizmo) {
 	}
 
 	const bool loops = curve->is_closed();
-	const Ref<StandardMaterial3D> materials[KIND_MAX] = { loops ? closed : first, loops ? plain : last, plain, picked };
+	const Ref<StandardMaterial3D> kind_materials[KIND_MAX] = { loops ? closed : first, loops ? plain : last, plain, picked };
 	for (int kind = 0; kind < KIND_MAX; kind++) {
 		if (!points[kind].is_empty()) {
-			p_gizmo->add_vertices(points[kind], materials[kind], Mesh::PRIMITIVE_POINTS);
+			p_gizmo->add_vertices(points[kind], kind_materials[kind], Mesh::PRIMITIVE_POINTS);
 		}
 	}
 }

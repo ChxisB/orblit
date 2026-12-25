@@ -49,21 +49,21 @@ static Ref<Resource> _picker_wrap_resource(const StringName &p_type, const Ref<R
 
 // What a drag from the script list, the shader list, an inspector or the file system carries.
 Ref<Resource> EditorResourcePicker::_get_dropped_resource(const Variant &p_data) const {
-	const Dictionary data = p_data;
-	const String kind = data.get("type", "");
+	const Dictionary drag_data = p_data;
+	const String kind = drag_data.get("type", "");
 
 	if (kind == "resource") {
-		return data["resource"];
+		return drag_data["resource"];
 	}
 	if (kind == "script_list_element") {
-		ScriptEditorBase *editor = Object::cast_to<ScriptEditorBase>(data["script_list_element"]);
+		ScriptEditorBase *editor = Object::cast_to<ScriptEditorBase>(drag_data["script_list_element"]);
 		return editor ? editor->get_edited_resource() : Ref<Resource>();
 	}
 	if (kind == "shader_list_element") {
-		return ResourceCache::get_ref(data["file_path"]);
+		return ResourceCache::get_ref(drag_data["file_path"]);
 	}
 	if (kind == "files") {
-		const Vector<String> files = data["files"];
+		const Vector<String> files = drag_data["files"];
 		if (files.size() == 1 && ResourceLoader::exists(files[0])) {
 			// The type of a file is only certain once it is loaded.
 			return ResourceLoader::load(files[0]);
@@ -96,9 +96,9 @@ Variant EditorResourcePicker::get_drag_data_fw(const Point2 &p_point, Control *p
 	if (edited_resource.is_null()) {
 		return Variant();
 	}
-	Dictionary data = EditorNode::get_singleton()->drag_resource(edited_resource, p_from);
-	data["source_picker"] = get_instance_id();
-	return data;
+	Dictionary drag_data = EditorNode::get_singleton()->drag_resource(edited_resource, p_from);
+	drag_data["source_picker"] = get_instance_id();
+	return drag_data;
 }
 
 bool EditorResourcePicker::can_drop_data_fw(const Point2 &p_point, const Variant &p_data, Control *p_from) const {

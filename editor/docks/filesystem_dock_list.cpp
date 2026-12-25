@@ -66,11 +66,11 @@ Rect2 FileSystemList::_get_edit_popup_rect(int in_item) {
 
 bool FileSystemList::edit_selected() {
 	RETURN_VALUE_IF_MSG(!is_anything_selected(), false, "No item selected.");
-	const int current = get_current();
-	RETURN_VALUE_IF_MSG(current < 0, false, "No current item selected.");
+	const int current_index = get_current();
+	RETURN_VALUE_IF_MSG(current_index < 0, false, "No current item selected.");
 	ensure_current_is_visible();
 
-	Rect2 popup_rect = _get_edit_popup_rect(current);
+	Rect2 popup_rect = _get_edit_popup_rect(current_index);
 	if (is_layout_rtl()) {
 		popup_rect.position.x = get_size().width - popup_rect.position.x - popup_rect.size.x;
 	}
@@ -79,7 +79,7 @@ bool FileSystemList::edit_selected() {
 	popup_editor->set_size(popup_rect.size);
 
 	// The extension stays out of the selection, so typing replaces the name only.
-	const String name = get_item_text(current);
+	const String name = get_item_text(current_index);
 	line_editor->set_text(name);
 	line_editor->select(0, name.rfind_char('.'));
 

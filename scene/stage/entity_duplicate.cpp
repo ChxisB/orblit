@@ -402,9 +402,9 @@ void Entity::_duplicate_signals(const Entity *in_original, Entity *in_copy) cons
 	emitters.push_back(this);
 	for (uint32_t next = 0; next < emitters.size(); next++) {
 		const Entity *emitter = emitters[next];
-		List<Connection> connections;
-		emitter->get_all_signal_connections(&connections);
-		for (const Connection &connection : connections) {
+		List<Connection> outgoing;
+		emitter->get_all_signal_connections(&outgoing);
+		for (const Connection &connection : outgoing) {
 			if (connection.flags & CONNECT_PERSIST) {
 				entity_copy_connection(connection, emitter, in_original, in_copy);
 			}

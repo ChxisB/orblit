@@ -505,11 +505,11 @@ String VisualShaderNodeTexture::_get_uniform_hint() const {
 }
 
 String VisualShaderNodeTexture::generate_global(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg) const {
-	const char *name = texture_uniform_name(source);
-	if (name == nullptr || !_is_source_readable(in_mode, in_type_arg)) {
+	const char *uniform_name = texture_uniform_name(source);
+	if (uniform_name == nullptr || !_is_source_readable(in_mode, in_type_arg)) {
 		return String();
 	}
-	return "uniform sampler2D " + make_unique_id(in_type_arg, in_id_arg, name) + _get_uniform_hint() + ";\n";
+	return "uniform sampler2D " + make_unique_id(in_type_arg, in_id_arg, uniform_name) + _get_uniform_hint() + ";\n";
 }
 
 String VisualShaderNodeTexture::_get_sampler(VisualShader::Type in_type_arg, int in_id_arg, const String &in_port_sampler) const {

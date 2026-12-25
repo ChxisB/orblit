@@ -152,9 +152,9 @@ void ConnectionsDock::_add_signal(TreeItem *in_section_item, const MethodInfo &i
 
 // Only connections saved with the scene are listed.
 void ConnectionsDock::_add_connections(TreeItem *in_signal_item, const StringName &in_signal_name, const ListState &in_state) {
-	List<Object::Connection> connections;
-	in_state.object->get_signal_connection_list(in_signal_name, &connections);
-	for (const Object::Connection &connection : connections) {
+	List<Object::Connection> signal_links;
+	in_state.object->get_signal_connection_list(in_signal_name, &signal_links);
+	for (const Object::Connection &connection : signal_links) {
 		if (connection.flags & CONNECT_PERSIST) {
 			_add_connection(in_signal_item, connection, in_state);
 		}
@@ -162,16 +162,16 @@ void ConnectionsDock::_add_connections(TreeItem *in_signal_item, const StringNam
 }
 
 void ConnectionsDock::_add_connection(TreeItem *in_signal_item, const Object::Connection &in_connection, const ListState &in_state) {
-	const SignalConnectionData data = in_connection;
+	const SignalConnectionData connection_data = in_connection;
 	const Entity *source = Object::cast_to<Entity>(in_state.object);
-	const Entity *target = Object::cast_to<Entity>(data.target);
+	const Entity *target = Object::cast_to<Entity>(connection_data.target);
 	// Rows name the target by its path from the source, which a resource source does not have.
 	if (!source || !target) {
 		return;
 	}
 
 	TreeItem *item = tree->create_item(in_signal_item);
-	item->set_text(0, connection_rules::connection_label(String(source->get_path_to(target)), data));
+	item->set_text(0, connection_rules::connection_label(String(source->get_path_to(target)), connection_data));
 	item->set_metadata(0, in_connection);
 	item->set_icon(0, get_editor_theme_icon(CACHED_NAME("Slot")));
 	if (in_state.symbol_font.is_valid()) {

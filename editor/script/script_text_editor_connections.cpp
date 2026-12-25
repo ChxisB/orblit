@@ -202,9 +202,9 @@ void ScriptTextEditor::_update_connected_methods() {
 	_gather_nodes_with_script(root, root, script, nodes);
 	HashSet<StringName> marked;
 	for (Entity *node : nodes) {
-		List<Connection> connections;
-		node->get_signals_connected_to_this(&connections);
-		for (const Connection &connection : connections) {
+		List<Connection> signal_links;
+		node->get_signals_connected_to_this(&signal_links);
+		for (const Connection &connection : signal_links) {
 			_mark_slot(connection, script, marked);
 		}
 	}

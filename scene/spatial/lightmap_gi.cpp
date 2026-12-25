@@ -72,9 +72,9 @@ void LightmapGI::_visit_users(Vector<String> *r_missing, Apply in_apply) const {
 		}
 		const int32_t sub_instance = light_data->get_user_sub_instance(i);
 		if (sub_instance >= 0) {
-			const RID instance = node->call("get_bake_mesh_instance", sub_instance);
-			if (instance.is_valid()) {
-				in_apply(instance, i);
+			const RID mesh_instance = node->call("get_bake_mesh_instance", sub_instance);
+			if (mesh_instance.is_valid()) {
+				in_apply(mesh_instance, i);
 			}
 		} else {
 			VisualInstance3D *vi = Object::cast_to<VisualInstance3D>(node);

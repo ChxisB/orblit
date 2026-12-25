@@ -187,11 +187,11 @@ void EditorBuildProfileManager::_update_edited_profile() {
 	String selected_class;
 	int selected_option = -1;
 	if (class_list->get_selected()) {
-		const Variant metadata = class_list->get_selected()->get_metadata(0);
-		if (metadata.is_string()) {
-			selected_class = metadata;
-		} else if (metadata.get_type() == Variant::INT) {
-			selected_option = metadata;
+		const Variant item_meta = class_list->get_selected()->get_metadata(0);
+		if (item_meta.is_string()) {
+			selected_class = item_meta;
+		} else if (item_meta.get_type() == Variant::INT) {
+			selected_option = item_meta;
 		}
 	}
 
@@ -277,15 +277,15 @@ void EditorBuildProfileManager::_class_list_item_selected() {
 		return;
 	}
 
-	const Variant metadata = item->get_metadata(0);
-	if (metadata.is_string()) {
-		description_bit->parse_symbol("class|" + metadata.operator String() + "|");
+	const Variant item_meta = item->get_metadata(0);
+	if (item_meta.is_string()) {
+		description_bit->parse_symbol("class|" + item_meta.operator String() + "|");
 		return;
 	}
-	if (metadata.get_type() != Variant::INT) {
+	if (item_meta.get_type() != Variant::INT) {
 		return;
 	}
-	const String description = EditorBuildProfile::get_build_option_description(EditorBuildProfile::BuildOption(int(metadata)));
+	const String description = EditorBuildProfile::get_build_option_description(EditorBuildProfile::BuildOption(int(item_meta)));
 	description_bit->set_custom_text(TTR(item->get_text(0)), String(), TTR(description));
 }
 
@@ -296,13 +296,13 @@ void EditorBuildProfileManager::_class_list_item_edited() {
 	}
 
 	const bool checked = item->is_checked(0);
-	const Variant metadata = item->get_metadata(0);
-	if (metadata.is_string()) {
-		edited->set_disable_class(String(metadata), !checked);
+	const Variant item_meta = item->get_metadata(0);
+	if (item_meta.is_string()) {
+		edited->set_disable_class(String(item_meta), !checked);
 		// Turning a class off or on changes which rows exist.
 		_update_edited_profile();
-	} else if (metadata.get_type() == Variant::INT) {
-		edited->set_disable_build_option(EditorBuildProfile::BuildOption(int(metadata)), !checked);
+	} else if (item_meta.get_type() == Variant::INT) {
+		edited->set_disable_build_option(EditorBuildProfile::BuildOption(int(item_meta)), !checked);
 	}
 }
 
@@ -312,9 +312,9 @@ void EditorBuildProfileManager::_class_list_item_collapsed(Object *in_item) {
 		return;
 	}
 
-	const Variant metadata = item->get_metadata(0);
-	if (metadata.is_string()) {
-		edited->set_item_collapsed(String(metadata), item->is_collapsed());
+	const Variant item_meta = item->get_metadata(0);
+	if (item_meta.is_string()) {
+		edited->set_item_collapsed(String(item_meta), item->is_collapsed());
 	}
 }
 

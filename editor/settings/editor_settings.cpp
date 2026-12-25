@@ -321,15 +321,15 @@ void EditorSettings::set_optimize_save(bool in_optimize) {
 
 PackedStringArray EditorSettings::get_changed_settings() const {
 	PackedStringArray names;
-	for (const String &name : changed_settings) {
-		names.push_back(name);
+	for (const String &setting : changed_settings) {
+		names.push_back(setting);
 	}
 	return names;
 }
 
 bool EditorSettings::check_changed_settings_in_group(const String &in_setting_prefix) const {
-	for (const String &name : changed_settings) {
-		if (name.begins_with(in_setting_prefix)) {
+	for (const String &setting : changed_settings) {
+		if (setting.begins_with(in_setting_prefix)) {
 			return true;
 		}
 	}

@@ -236,9 +236,9 @@ void StageDock::_create_reparent_to_new() {
 		RETURN_IF_NULL(member);
 	}
 
-	const StageSelectionRules::TopLevel top_level = StageSelectionRules::find_top_level(selection, scene_root);
-	Entity *top_node = top_level.top;
-	const bool only_one_top_node = top_level.single_parent;
+	const StageSelectionRules::TopLevel top = StageSelectionRules::find_top_level(selection, scene_root);
+	Entity *top_node = top.top;
+	const bool only_one_top_node = top.single_parent;
 
 	Entity *parent = only_one_top_node ? top_node->get_parent() : top_node->get_parent()->get_parent();
 	const int original_position = only_one_top_node ? top_node->get_index(false) : -1;

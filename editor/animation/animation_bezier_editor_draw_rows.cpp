@@ -30,8 +30,8 @@ AnimationBezierTrackEdit::RowIconRects AnimationBezierTrackEdit::_get_row_icon_r
 	const Ref<Texture2D> &lock = in_ctx.lock_icon;
 	rects.lock = Rect2(rects.remove.position.x - gap - lock->get_width(), in_row_top, lock->get_width(), lock->get_height());
 
-	const Ref<Texture2D> &visible = in_ctx.visible_icon;
-	rects.visibility = Rect2(rects.lock.position.x - gap - visible->get_width(), in_row_top, visible->get_width(), visible->get_height());
+	const Ref<Texture2D> &eye_icon = in_ctx.visible_icon;
+	rects.visibility = Rect2(rects.lock.position.x - gap - eye_icon->get_width(), in_row_top, eye_icon->get_width(), eye_icon->get_height());
 
 	const Ref<Texture2D> &solo = in_ctx.solo_icon;
 	rects.solo = Rect2(rects.visibility.position.x - gap - solo->get_width(), in_row_top, solo->get_width(), solo->get_height());

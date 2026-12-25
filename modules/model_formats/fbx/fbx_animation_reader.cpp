@@ -65,12 +65,12 @@ Ref<GLTFAnimation> FBXDocument::_new_clip(Ref<FBXState> in_state_arg, const ufbx
 	Ref<GLTFAnimation> animation;
 	animation.instantiate();
 	if (in_stack.name.length > 0) {
-		const String name = FBXConvert::to_string(in_stack.name);
-		if (FBXNames::is_looping_clip_name(name)) {
+		const String clip_name = FBXConvert::to_string(in_stack.name);
+		if (FBXNames::is_looping_clip_name(clip_name)) {
 			animation->set_loop(true);
 		}
-		animation->set_original_name(name);
-		animation->set_name(FBXNames::claim_animation_name(in_state_arg->unique_animation_names, name));
+		animation->set_original_name(clip_name);
+		animation->set_name(FBXNames::claim_animation_name(in_state_arg->unique_animation_names, clip_name));
 	}
 	// The span of the clip, which a trimmed import cuts to.
 	Dictionary span;

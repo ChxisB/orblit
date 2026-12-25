@@ -83,15 +83,15 @@ bool BaseMaterial3D::_is_property_unused(const String &in_name) const {
 }
 
 void BaseMaterial3D::_validate_property(PropertyInfo &in_property) const {
-	const String name = in_property.name;
-	if (Engine::get_singleton()->is_editor_hint() && _is_property_hidden(name)) {
+	const String property_name = in_property.name;
+	if (Engine::get_singleton()->is_editor_hint() && _is_property_hidden(property_name)) {
 		in_property.usage = PROPERTY_USAGE_NO_EDITOR;
 	}
-	if (_is_property_unused(name)) {
+	if (_is_property_unused(property_name)) {
 		in_property.usage = PROPERTY_USAGE_NONE;
 	}
 	// Vertex lighting needs its own roughness, which a packed texture lacks.
-	if (orm && name == "shading_mode") {
+	if (orm && property_name == "shading_mode") {
 		in_property.hint_string = "Unshaded,Per-Pixel";
 	}
 }

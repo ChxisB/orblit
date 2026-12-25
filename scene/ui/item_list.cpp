@@ -206,13 +206,13 @@ void ItemList::set_item_icon(int in_idx_arg, const Ref<Texture2D> &in_icon) {
 		return;
 	}
 
-	const Callable redraw = member_callable((CanvasItem *)this, &CanvasItem::queue_redraw);
+	const Callable redraw_callback = member_callable((CanvasItem *)this, &CanvasItem::queue_redraw);
 	if (item.icon.is_valid()) {
-		item.icon->disconnect_changed(redraw);
+		item.icon->disconnect_changed(redraw_callback);
 	}
 	item.icon = in_icon;
 	if (in_icon.is_valid()) {
-		in_icon->connect_changed(redraw);
+		in_icon->connect_changed(redraw_callback);
 	}
 
 	queue_redraw();

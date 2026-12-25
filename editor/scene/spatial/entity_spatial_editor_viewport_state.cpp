@@ -274,9 +274,9 @@ void Entity3DEditorViewport::focus_selection() {
 	EntityFocusRules::PointAverage average;
 	for (Entity *node : selection) {
 		Entity3D *spatial = Object::cast_to<Entity3D>(node);
-		Entity3DEditorSelectedItem *data = spatial ? editor_selection->get_node_editor_data<Entity3DEditorSelectedItem>(spatial) : nullptr;
-		if (data) {
-			add_focus_points(spatial, data, average);
+		Entity3DEditorSelectedItem *selected_item = spatial ? editor_selection->get_node_editor_data<Entity3DEditorSelectedItem>(spatial) : nullptr;
+		if (selected_item) {
+			add_focus_points(spatial, selected_item, average);
 		}
 	}
 

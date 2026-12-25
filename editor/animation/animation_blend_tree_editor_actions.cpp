@@ -102,9 +102,9 @@ void AnimationNodeBlendTreeEditor::_delete_node_request(const String &in_which) 
 	undo_redo->add_undo_method(blend_tree.ptr(), "add_node", in_which, blend_tree->get_node(in_which), blend_tree->get_node_position(in_which));
 
 	// Removing a node drops its wires, so undo has to make them again.
-	LocalVector<AnimationNodeBlendTree::NodeConnection> connections;
-	blend_tree->get_node_connections(&connections);
-	for (const AnimationNodeBlendTree::NodeConnection &wire : connections) {
+	LocalVector<AnimationNodeBlendTree::NodeConnection> links;
+	blend_tree->get_node_connections(&links);
+	for (const AnimationNodeBlendTree::NodeConnection &wire : links) {
 		if (wire.output_node == in_which || wire.input_node == in_which) {
 			undo_redo->add_undo_method(blend_tree.ptr(), "connect_node", wire.input_node, wire.input_index, wire.output_node);
 		}

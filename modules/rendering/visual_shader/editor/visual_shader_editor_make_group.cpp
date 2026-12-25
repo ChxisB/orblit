@@ -57,21 +57,21 @@ void queue_group_links(const GraphTarget &in_target, const BuildData &in_data, i
 } // namespace
 
 void VisualShaderEditor::_make_group_from_selection() {
-	BuildData data;
-	const String problem = VisualShaderGroupBuilder::gather(edited_shader_graph, selected_element_ids(graph), data);
+	BuildData build_data;
+	const String problem = VisualShaderGroupBuilder::gather(edited_shader_graph, selected_element_ids(graph), build_data);
 	if (!problem.is_empty()) {
 		alert->set_text(problem);
 		alert->popup_centered();
 		return;
 	}
-	if (data.node_ids.is_empty()) {
+	if (build_data.node_ids.is_empty()) {
 		return;
 	}
 
 	VisualShaderGroupBuilder::BuildOptions options;
 	options.ui_scale = cached_theme_base_scale;
 	options.shader_mode = _get_validation_shader_mode();
-	const Ref<VisualShaderGroup> group = VisualShaderGroupBuilder::build(edited_shader_graph, data, options);
+	const Ref<VisualShaderGroup> group = VisualShaderGroupBuilder::build(edited_shader_graph, build_data, options);
 	if (group.is_null()) {
 		return;
 	}
@@ -82,10 +82,10 @@ void VisualShaderEditor::_make_group_from_selection() {
 
 	// The group node takes the place of the selection. Its final size is not known yet, so the center is a guess.
 	Vector2 center;
-	for (const int id : data.node_ids) {
+	for (const int id : build_data.node_ids) {
 		center += VisualShaderGroupBuilder::node_rect(edited_shader_graph, id, cached_theme_base_scale).get_center();
 	}
-	center /= (real_t)data.node_ids.size();
+	center /= (real_t)build_data.node_ids.size();
 
 	const VisualShader::Type type = get_current_shader_type();
 	EditorUndoRedoManager *history = EditorUndoRedoManager::get_singleton();
@@ -93,10 +93,10 @@ void VisualShaderEditor::_make_group_from_selection() {
 	const GraphTarget target{ history, edited_shader_graph.ptr(), graph_plugin.ptr(), type };
 
 	const int instance_id = edited_shader_graph->get_valid_node_id();
-	queue_group_undo(target, data, instance_id);
+	queue_group_undo(target, build_data, instance_id);
 
 	// The selection is deleted first, because its links and the group's links end at the same outer ports.
-	_delete_nodes(type, data.node_ids);
+	_delete_nodes(type, build_data.node_ids);
 
 	if (visual_shader.is_valid() && group_edit_stack.is_empty()) {
 		history->add_do_method(visual_shader.ptr(), "add_node", type, instance, center, instance_id);
@@ -104,7 +104,7 @@ void VisualShaderEditor::_make_group_from_selection() {
 		history->add_do_method(edited_shader_graph.ptr(), "add_node", instance, center, instance_id);
 	}
 	history->add_do_method(graph_plugin.ptr(), "add_node", type, instance_id, false, false);
-	queue_group_links(target, data, instance_id);
+	queue_group_links(target, build_data, instance_id);
 	history->commit_action();
 
 	graph->set_selected(graph->get_entity_or_null(itos(instance_id)));

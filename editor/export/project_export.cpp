@@ -183,9 +183,9 @@ void ProjectExportDialog::_remember_and_reset() {
 }
 
 void ProjectExportDialog::_apply_theme_colors() {
-	const Ref<Theme> theme = EditorNode::get_singleton()->get_editor_theme();
-	export_error->add_theme_color_override(SCENE_NAME(font_color), theme->get_color(CACHED_NAME("error_color"), EditorStringName(Editor)));
-	export_warning->add_theme_color_override(SCENE_NAME(font_color), theme->get_color(CACHED_NAME("warning_color"), EditorStringName(Editor)));
+	const Ref<Theme> editor_theme = EditorNode::get_singleton()->get_editor_theme();
+	export_error->add_theme_color_override(SCENE_NAME(font_color), editor_theme->get_color(CACHED_NAME("error_color"), EditorStringName(Editor)));
+	export_warning->add_theme_color_override(SCENE_NAME(font_color), editor_theme->get_color(CACHED_NAME("warning_color"), EditorStringName(Editor)));
 }
 
 void ProjectExportDialog::shortcut_input(const Ref<InputEvent> &in_event) {

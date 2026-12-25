@@ -83,9 +83,9 @@ void ProjectManager::_notification(int in_what) {
 void ProjectManager::_on_enter_stage() {
 	Engine::get_singleton()->set_editor_hint(false);
 
-	if (Window *window = get_window()) {
+	if (Window *host_window = get_window()) {
 		// macOS full screen and extend to title move the window buttons.
-		window->connect("titlebar_changed", member_callable(this, &ProjectManager::_titlebar_resized));
+		host_window->connect("titlebar_changed", member_callable(this, &ProjectManager::_titlebar_resized));
 	}
 
 	// The constructor already made the theme.
@@ -163,8 +163,8 @@ void ProjectManager::_update_theme(bool in_skip_creation) {
 
 	Vector<Ref<Theme>> themes = { theme, ThemeDB::get_singleton()->get_default_theme() };
 	use_project_manager_themes(this, themes);
-	if (Window *window = get_window()) {
-		use_project_manager_themes(window, themes);
+	if (Window *host_window = get_window()) {
+		use_project_manager_themes(host_window, themes);
 	}
 
 	_apply_theme_to_controls();

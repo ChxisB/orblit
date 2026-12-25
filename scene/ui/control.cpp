@@ -1311,7 +1311,7 @@ void Control::set_stretch_ratio(real_t in_ratio) {
 // Offset transform. Nothing is stored until a value differs from its default.
 
 const Control::OffsetTransform &Control::_offset_transform_values() const {
-	static const OffsetTransform untouched;
+	static const OffsetTransform untouched{};
 	return data.offset_transform ? *data.offset_transform : untouched;
 }
 

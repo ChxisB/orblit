@@ -531,8 +531,8 @@ void AnimationTrackEdit::draw_rect_clipped(const Rect2 &in_rect_arg, const Color
 		return;
 	}
 
-	const Rect2 visible(clip_left, 0, clip_right - clip_left, get_size().height);
-	draw_rect(visible.intersection(in_rect_arg), in_color, in_filled);
+	const Rect2 clip_area(clip_left, 0, clip_right - clip_left, get_size().height);
+	draw_rect(clip_area.intersection(in_rect_arg), in_color, in_filled);
 }
 
 void AnimationTrackEdit::draw_bg(int in_clip_left, int in_clip_right) {
@@ -1233,8 +1233,8 @@ void AnimationTrackEdit::drop_data(const Point2 &in_point, const Variant &in_dat
 		return;
 	}
 
-	const Dictionary data = in_data_arg;
-	const int from_track = data["index"];
+	const Dictionary drag_data = in_data_arg;
+	const int from_track = drag_data["index"];
 	emit_signal(CACHED_NAME("dropped"), from_track, dropping_at < 0 ? track : track + 1);
 }
 

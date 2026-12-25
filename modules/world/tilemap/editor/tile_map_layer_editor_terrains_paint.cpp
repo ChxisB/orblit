@@ -241,12 +241,12 @@ TreeItem *TileMapLayerEditorTerrainsPlugin::_find_terrain_item(const TileSet::Te
 
 void TileMapLayerEditorTerrainsPlugin::_select_pattern_in_list(const Ref<TileSet> &in_tile_set, const TileSet::TerrainsPattern &in_pattern, int in_terrain_set) {
 	for (int i = 0; i < terrains_tile_list->get_item_count(); i++) {
-		Dictionary metadata = terrains_tile_list->get_item_metadata(i);
-		if (int(metadata["type"]) != SELECTED_TYPE_PATTERN) {
+		Dictionary item_meta = terrains_tile_list->get_item_metadata(i);
+		if (int(item_meta["type"]) != SELECTED_TYPE_PATTERN) {
 			continue;
 		}
 		TileSet::TerrainsPattern listed(*in_tile_set, in_terrain_set);
-		listed.from_array(metadata["terrains_pattern"]);
+		listed.from_array(item_meta["terrains_pattern"]);
 		if (listed == in_pattern) {
 			terrains_tile_list->select(i);
 			break;

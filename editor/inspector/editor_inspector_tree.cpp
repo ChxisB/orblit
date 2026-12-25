@@ -37,6 +37,8 @@ EditorPropertyNameProcessor::Style script_safe_style(const PropertyInfo &in_info
 	return in_style;
 }
 
+} // namespace
+
 // Follows the group and subgroup entries of a property list, so each property can be put under its folders.
 struct GroupScope {
 	String group;
@@ -108,6 +110,8 @@ struct GroupScope {
 		return in_path;
 	}
 };
+
+namespace {
 
 // The longest registered array prefix that starts the name, with the element index after it.
 String find_array_prefix(const HashMap<String, EditorInspectorArray *> &in_arrays, const String &in_name, int &out_index) {

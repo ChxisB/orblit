@@ -129,8 +129,8 @@ bool GridMapEditor::_on_menu_shortcut(const Ref<InputEvent> &in_event) {
 		{ "grid_map/next_floor", MENU_OPTION_NEXT_LEVEL },
 	};
 	for (const FloorShortcut &entry : floor_shortcuts) {
-		const Ref<Shortcut> shortcut = ED_GET_SHORTCUT(entry.id);
-		if (shortcut.is_valid() && shortcut->matches_event(in_event)) {
+		const Ref<Shortcut> entry_shortcut = ED_GET_SHORTCUT(entry.id);
+		if (entry_shortcut.is_valid() && entry_shortcut->matches_event(in_event)) {
 			accept_event();
 			_menu_option(entry.option);
 			return true;
@@ -139,8 +139,8 @@ bool GridMapEditor::_on_menu_shortcut(const Ref<InputEvent> &in_event) {
 
 	PopupMenu *menu = options->get_popup();
 	for (int i = 0; i < menu->get_item_count(); ++i) {
-		const Ref<Shortcut> &shortcut = menu->get_item_shortcut(i);
-		if (shortcut.is_valid() && shortcut->matches_event(in_event)) {
+		const Ref<Shortcut> &item_shortcut = menu->get_item_shortcut(i);
+		if (item_shortcut.is_valid() && item_shortcut->matches_event(in_event)) {
 			// Consume the event, so that no other plugin acts on it as well.
 			accept_event();
 			_menu_option(menu->get_item_id(i));
@@ -177,8 +177,8 @@ bool GridMapEditor::_on_key_pressed(const Ref<InputEventKey> &in_key, const Ref<
 
 	out_result = EditorPlugin::AFTER_GUI_INPUT_STOP;
 	for (BaseButton *button : viewport_shortcut_buttons) {
-		const Ref<Shortcut> shortcut = button->get_shortcut();
-		if (button->is_disabled() || shortcut.is_null() || !shortcut->matches_event(in_event)) {
+		const Ref<Shortcut> button_shortcut = button->get_shortcut();
+		if (button->is_disabled() || button_shortcut.is_null() || !button_shortcut->matches_event(in_event)) {
 			continue;
 		}
 		if (!button->is_toggle_mode()) {

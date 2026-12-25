@@ -160,17 +160,17 @@ void EditorAudioStreamPicker::_draw_playheads(float p_length, const Rect2 &p_are
 // The icon and name, centered in `p_area`. A playing stream shows a blinking play icon.
 void EditorAudioStreamPicker::_draw_caption(const Ref<AudioStream> &p_stream, const Rect2 &p_area) {
 	Ref<Texture2D> icon;
-	Color modulate(1, 1, 1, 1);
+	Color tint(1, 1, 1, 1);
 	if (tagged_frame_offset_count > 0) {
 		icon = get_editor_theme_icon(CACHED_NAME("Play"));
 		if ((OS::get_singleton()->get_ticks_msec() % 500) > 250) {
-			modulate = Color(1, 0.5, 0.5, 1);
+			tint = Color(1, 0.5, 0.5, 1);
 		}
 	} else {
 		icon = EditorNode::get_singleton()->get_object_icon(p_stream.ptr());
 	}
 	const float icon_y = p_area.position.y + (p_area.size.height - icon->get_height()) / 2;
-	stream_preview_rect->draw_texture(icon, Point2i(EDSCALE * 4, icon_y), modulate);
+	stream_preview_rect->draw_texture(icon, Point2i(EDSCALE * 4, icon_y), tint);
 
 	const int width = p_area.size.width;
 	const float text_width = width - 4 * EDSCALE - icon->get_width();

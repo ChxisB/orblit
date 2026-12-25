@@ -221,13 +221,13 @@ void Polygon2DEditor::_press_create_internal(const Ref<InputEventMouseButton> &i
 	previous.capture(node);
 	const int internal_vertices = node->get_internal_vertex_count();
 
-	VertexData data{ previous.polygon, previous.uv, previous.colors };
-	append_vertex(data, in_xform.affine_inverse().xform(snap_point(in_event->get_position())));
+	VertexData vertices{ previous.polygon, previous.uv, previous.colors };
+	append_vertex(vertices, in_xform.affine_inverse().xform(snap_point(in_event->get_position())));
 
 	PropertyAction action(TTR("Create Internal Vertex"), node);
-	action.set("set_uv", data.uv, node->get_uv());
-	action.set("set_polygon", data.polygon, node->get_polygon());
-	action.set("set_vertex_colors", data.colors, node->get_vertex_colors());
+	action.set("set_uv", vertices.uv, node->get_uv());
+	action.set("set_polygon", vertices.polygon, node->get_polygon());
+	action.set("set_vertex_colors", vertices.colors, node->get_vertex_colors());
 	// The new vertex starts without weight on every bone.
 	for (int i = 0; i < node->get_bone_count(); i++) {
 		Vector<float> weights = node->get_bone_weights(i);
@@ -253,13 +253,13 @@ void Polygon2DEditor::_press_remove_internal(const Ref<InputEventMouseButton> &i
 	// The removed vertex cannot stay highlighted.
 	hovered_point = closest == hovered_point ? -1 : hovered_point;
 
-	VertexData data{ previous.polygon, previous.uv, previous.colors };
-	remove_vertex(data, closest);
+	VertexData vertices{ previous.polygon, previous.uv, previous.colors };
+	remove_vertex(vertices, closest);
 
 	PropertyAction action(TTR("Remove Internal Vertex"), node);
-	action.set("set_uv", data.uv, node->get_uv());
-	action.set("set_polygon", data.polygon, node->get_polygon());
-	action.set("set_vertex_colors", data.colors, node->get_vertex_colors());
+	action.set("set_uv", vertices.uv, node->get_uv());
+	action.set("set_polygon", vertices.polygon, node->get_polygon());
+	action.set("set_vertex_colors", vertices.colors, node->get_vertex_colors());
 	action.set("set_polygons", get_polygons_without_vertex(node->get_polygons(), closest), node->get_polygons());
 	for (int i = 0; i < node->get_bone_count(); i++) {
 		Vector<float> weights = node->get_bone_weights(i);

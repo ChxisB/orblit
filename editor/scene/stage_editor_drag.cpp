@@ -137,12 +137,12 @@ bool StageEditor::can_drop_data_fw(const Point2 &in_point, const Variant &in_dat
 		return false;
 	}
 
-	Dictionary data = in_data_arg;
-	if (!data.has("type")) {
+	Dictionary drag_data = in_data_arg;
+	if (!drag_data.has("type")) {
 		return false;
 	}
 	// A drag that carries the root of another scene is refused.
-	Object *data_root = data.get("scene_root", (Object *)nullptr);
+	Object *data_root = drag_data.get("scene_root", (Object *)nullptr);
 	if (data_root && get_stage()->get_edited_scene_root() != data_root) {
 		return false;
 	}
@@ -151,16 +151,16 @@ bool StageEditor::can_drop_data_fw(const Point2 &in_point, const Variant &in_dat
 		return false;
 	}
 
-	const String type = data["type"];
+	const String type = drag_data["type"];
 	if (type == "files") {
-		return _can_drop_files(item, in_point, data["files"]);
+		return _can_drop_files(item, in_point, drag_data["files"]);
 	}
-	if (type == "script_list_element" && _listed_script(data).is_valid()) {
+	if (type == "script_list_element" && _listed_script(drag_data).is_valid()) {
 		tree->set_drop_mode_flags(Tree::DROP_MODE_ON_ITEM);
 		return _has_drop_selection(item, in_point);
 	}
 	// Rows move in the unfiltered tree only, where their order is the order of the entities.
-	return filter.is_empty() && type == "nodes" && _can_drop_nodes(item, in_point, data["nodes"]);
+	return filter.is_empty() && type == "nodes" && _can_drop_nodes(item, in_point, drag_data["nodes"]);
 }
 
 bool StageEditor::_can_drop_files(TreeItem *in_item, const Point2 &in_point, const Vector<String> &in_files) const {
@@ -205,20 +205,20 @@ void StageEditor::drop_data_fw(const Point2 &in_point, const Variant &in_data_ar
 		return;
 	}
 
-	Dictionary data = in_data_arg;
-	const String type = data["type"];
+	Dictionary drag_data = in_data_arg;
+	const String type = drag_data["type"];
 	if (type == "nodes") {
-		const Array nodes = data["nodes"];
+		const Array nodes = drag_data["nodes"];
 		emit_signal(CACHED_NAME("nodes_rearranged"), nodes, target, section);
 	} else if (type == "files") {
-		const Vector<String> files = data["files"];
+		const Vector<String> files = drag_data["files"];
 		if (_is_script_type(EditorFileSystem::get_singleton()->get_file_type(files[0]))) {
 			emit_signal(CACHED_NAME("script_dropped"), files[0], target);
 		} else {
 			emit_signal(CACHED_NAME("files_dropped"), files, target, section);
 		}
 	} else if (type == "script_list_element") {
-		_drop_listed_script(_listed_script(data), target);
+		_drop_listed_script(_listed_script(drag_data), target);
 	}
 }
 

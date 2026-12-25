@@ -135,12 +135,12 @@ Ref<Texture2D> ScriptTextEditor::get_theme_icon() {
 		}
 	}
 
-	EditorData &data = EditorNode::get_editor_data();
+	EditorData &editor_data = EditorNode::get_editor_data();
 	if (built_in) {
-		const Ref<Texture2D> internal_icon = data.extension_class_get_icon(class_name + "Internal");
+		const Ref<Texture2D> internal_icon = editor_data.extension_class_get_icon(class_name + "Internal");
 		if (internal_icon.is_valid()) {
 			return internal_icon;
 		}
 	}
-	return data.extension_class_get_icon(class_name);
+	return editor_data.extension_class_get_icon(class_name);
 }

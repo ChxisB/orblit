@@ -97,32 +97,32 @@ void SceneImportSettingsDialog::_select_node(const String &in_id) {
 	MeshInstance3D *mesh_node = Object::cast_to<MeshInstance3D>(nd.node);
 	_show_selection_box(mesh_node);
 
-	SceneImportSettingsData *data = scene_import_settings_data;
+	SceneImportSettingsData *settings_data = scene_import_settings_data;
 	if (nd.node == scene) {
-		data->settings = &defaults;
-		data->category = ResourceImporterScene::INTERNAL_IMPORT_CATEGORY_MAX;
+		settings_data->settings = &defaults;
+		settings_data->category = ResourceImporterScene::INTERNAL_IMPORT_CATEGORY_MAX;
 		return;
 	}
 
-	data->settings = &nd.settings;
+	settings_data->settings = &nd.settings;
 	// Only whole scenes offer node generation, and only scenes and animation libraries offer the rest.
 	const String import_type = _resource_importer_scene->get_scene_import_type();
 	const bool hides_node_options = import_type != "Prefab";
 	const bool hides_animation_options = hides_node_options && import_type != "AnimationLibrary";
 
 	if (mesh_node) {
-		data->category = ResourceImporterScene::INTERNAL_IMPORT_CATEGORY_MESH_3D_NODE;
-		data->hide_options = hides_node_options;
+		settings_data->category = ResourceImporterScene::INTERNAL_IMPORT_CATEGORY_MESH_3D_NODE;
+		settings_data->hide_options = hides_node_options;
 	} else if (Object::cast_to<AnimationPlayer>(nd.node)) {
-		data->category = ResourceImporterScene::INTERNAL_IMPORT_CATEGORY_ANIMATION_NODE;
-		data->hide_options = hides_animation_options;
+		settings_data->category = ResourceImporterScene::INTERNAL_IMPORT_CATEGORY_ANIMATION_NODE;
+		settings_data->hide_options = hides_animation_options;
 	} else if (Object::cast_to<Skeleton3D>(nd.node)) {
-		data->category = ResourceImporterScene::INTERNAL_IMPORT_CATEGORY_SKELETON_3D_NODE;
-		data->hide_options = hides_animation_options;
+		settings_data->category = ResourceImporterScene::INTERNAL_IMPORT_CATEGORY_SKELETON_3D_NODE;
+		settings_data->hide_options = hides_animation_options;
 		bones_mesh_preview->show();
 	} else {
-		data->category = ResourceImporterScene::INTERNAL_IMPORT_CATEGORY_NODE;
-		data->hide_options = hides_node_options;
+		settings_data->category = ResourceImporterScene::INTERNAL_IMPORT_CATEGORY_NODE;
+		settings_data->hide_options = hides_node_options;
 	}
 }
 
@@ -215,16 +215,16 @@ void SceneImportSettingsDialog::_set_scene_visible(bool in_visible) {
 }
 
 void SceneImportSettingsDialog::_show_options() {
-	SceneImportSettingsData *data = scene_import_settings_data;
+	SceneImportSettingsData *settings_data = scene_import_settings_data;
 	List<ResourceImporter::ImportOption> options;
-	if (data->category == ResourceImporterScene::INTERNAL_IMPORT_CATEGORY_MAX) {
+	if (settings_data->category == ResourceImporterScene::INTERNAL_IMPORT_CATEGORY_MAX) {
 		_resource_importer_scene->get_import_options(base_path, &options);
 	} else {
-		_resource_importer_scene->get_internal_import_options(data->category, &options);
+		_resource_importer_scene->get_internal_import_options(settings_data->category, &options);
 	}
-	data->_load_options(options);
-	inspector->edit(data);
-	data->notify_property_list_changed();
+	settings_data->_load_options(options);
+	inspector->edit(settings_data);
+	settings_data->notify_property_list_changed();
 }
 
 void SceneImportSettingsDialog::_inspector_property_edited(const String &in_name_arg) {

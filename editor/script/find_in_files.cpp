@@ -149,8 +149,8 @@ void FindInFilesContainer::_start_find_in_files() {
 
 void FindInFilesContainer::_update_current_title() {
 	const bool renaming = _get_current_panel()->get_finder()->is_rename_mode();
-	const String title = renaming ? TTR("Rename: %s") : TTR("Find: %s");
-	tabs->set_tab_title(tabs->get_current_tab(), vformat(title, search_control->get_search_text()));
+	const String heading = renaming ? TTR("Rename: %s") : TTR("Find: %s");
+	tabs->set_tab_title(tabs->get_current_tab(), vformat(heading, search_control->get_search_text()));
 }
 
 void FindInFilesContainer::_on_tab_changed() {

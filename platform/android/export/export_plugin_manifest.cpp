@@ -124,8 +124,8 @@ void EditorExportPlatformAndroid::_write_tmp_manifest(const Ref<EditorExportPres
 	print_verbose("Building temporary manifest...");
 	Vector<String> permissions;
 	Vector<FeatureInfo> features;
-	Vector<MetadataInfo> metadata;
-	_get_manifest_info(in_preset, in_give_internet, permissions, features, metadata);
+	Vector<MetadataInfo> manifest_metadata;
+	_get_manifest_info(in_preset, in_give_internet, permissions, features, manifest_metadata);
 	const bool manages_storage = _has_manage_external_storage_permission(permissions);
 
 	String manifest = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    xmlns:tools=\"http://schemas.android.com/tools\">\n";
@@ -149,7 +149,7 @@ void EditorExportPlatformAndroid::_write_tmp_manifest(const Ref<EditorExportPres
 		manifest += "<!-- End of manifest element contents from " + name + " -->\n";
 	}
 
-	manifest += _get_application_tag(self, in_preset, in_export_format, _has_read_write_storage_permission(permissions), in_debug, metadata);
+	manifest += _get_application_tag(self, in_preset, in_export_format, _has_read_write_storage_permission(permissions), in_debug, manifest_metadata);
 	manifest += "</manifest>\n";
 
 	const String manifest_path = in_export_src_dir.path_join("AndroidManifest.xml");

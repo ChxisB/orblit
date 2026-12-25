@@ -812,19 +812,19 @@ Span<VisualShaderNode::FixedPort> VisualShaderNodeParticleOutput::_get_ports() c
 }
 
 VisualShaderNode::FixedPort VisualShaderNodeParticleOutput::_get_port(int in_port) const {
-	const Span<FixedPort> ports = _get_ports();
-	if (in_port < 0 || uint64_t(in_port) >= ports.size()) {
+	const Span<FixedPort> fixed_ports = _get_ports();
+	if (in_port < 0 || uint64_t(in_port) >= fixed_ports.size()) {
 		return { PORT_TYPE_SCALAR, "" };
 	}
-	return ports[in_port];
+	return fixed_ports[in_port];
 }
 
 int VisualShaderNodeParticleOutput::get_input_port_count() const {
-	const Span<FixedPort> ports = _get_ports();
-	if (ports.is_empty()) {
+	const Span<FixedPort> fixed_ports = _get_ports();
+	if (fixed_ports.is_empty()) {
 		PRINT_ERROR(vformat("Unexpected shader_type %d for VisualShaderNodeParticleOutput.", shader_type));
 	}
-	return ports.size();
+	return fixed_ports.size();
 }
 
 VisualShaderNodeParticleOutput::PortType VisualShaderNodeParticleOutput::get_input_port_type(int in_port_arg) const {

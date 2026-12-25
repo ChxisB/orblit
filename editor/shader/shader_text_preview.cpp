@@ -253,9 +253,9 @@ Ref<ShaderMaterial> TextShaderPreview::_get_source_material() const {
 
 	const Vector<String> wanted = uniform_keys(shader_material);
 	for (const Ref<Material> &candidate : candidates) {
-		const Ref<ShaderMaterial> material = candidate;
-		if (material.is_valid() && uniform_keys(material) == wanted) {
-			return material;
+		const Ref<ShaderMaterial> other = candidate;
+		if (other.is_valid() && uniform_keys(other) == wanted) {
+			return other;
 		}
 	}
 	return Ref<ShaderMaterial>();

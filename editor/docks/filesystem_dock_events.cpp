@@ -59,15 +59,15 @@ void FileSystemDock::_on_start() {
 }
 
 void FileSystemDock::_on_drag_begin() {
-	const Dictionary data = get_viewport()->gui_get_drag_data();
-	if (!tree->is_visible_in_stage() || !data.has("type")) {
+	const Dictionary drag_data = get_viewport()->gui_get_drag_data();
+	if (!tree->is_visible_in_stage() || !drag_data.has("type")) {
 		return;
 	}
 
-	const String type = data["type"];
-	if (data.has("favorite")) {
+	const String type = drag_data["type"];
+	if (drag_data.has("favorite")) {
 		// Only a drag of all the favorites can be dropped between the rows.
-		if (String(data["favorite"]) == "all") {
+		if (String(drag_data["favorite"]) == "all") {
 			tree->set_drop_mode_flags(Tree::DROP_MODE_INBETWEEN);
 		}
 	} else if (type == "files" || type == "files_and_dirs") {

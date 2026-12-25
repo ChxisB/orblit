@@ -182,9 +182,9 @@ void TileMapLayerEditorTerrainsPlugin::_update_selection() {
 	if (!selected_item || !selected_item->get_metadata(0)) {
 		return;
 	}
-	Dictionary metadata = selected_item->get_metadata(0);
-	selected_terrain_set = metadata["terrain_set"];
-	selected_terrain = metadata["terrain_id"];
+	Dictionary item_meta = selected_item->get_metadata(0);
+	selected_terrain_set = item_meta["terrain_set"];
+	selected_terrain = item_meta["terrain_id"];
 
 	if (erase_button->is_pressed()) {
 		selected_type = SELECTED_TYPE_PATTERN;
@@ -195,14 +195,14 @@ void TileMapLayerEditorTerrainsPlugin::_update_selection() {
 		return;
 	}
 
-	metadata = terrains_tile_list->get_item_metadata(terrains_tile_list->get_selected_items()[0]);
-	const int type = metadata["type"];
+	item_meta = terrains_tile_list->get_item_metadata(terrains_tile_list->get_selected_items()[0]);
+	const int type = item_meta["type"];
 	if (type == SELECTED_TYPE_CONNECT || type == SELECTED_TYPE_PATH) {
 		selected_type = SelectedType(type);
 	} else if (type == SELECTED_TYPE_PATTERN) {
 		selected_type = SELECTED_TYPE_PATTERN;
 		selected_terrains_pattern = TileSet::TerrainsPattern(*edited.tile_set, selected_terrain_set);
-		selected_terrains_pattern.from_array(metadata["terrains_pattern"]);
+		selected_terrains_pattern.from_array(item_meta["terrains_pattern"]);
 	} else {
 		RETURN_AFTER_ERROR();
 	}
@@ -249,10 +249,10 @@ void TileMapLayerEditorTerrainsPlugin::_update_terrains_tree() {
 			item->set_icon_max_width(0, 32 * EDSCALE);
 			item->set_icon(0, icons[terrain_set][terrain]);
 
-			Dictionary metadata;
-			metadata["terrain_set"] = terrain_set;
-			metadata["terrain_id"] = terrain;
-			item->set_metadata(0, metadata);
+			Dictionary item_meta;
+			item_meta["terrain_set"] = terrain_set;
+			item_meta["terrain_id"] = terrain;
+			item->set_metadata(0, item_meta);
 		}
 	}
 }
@@ -260,9 +260,9 @@ void TileMapLayerEditorTerrainsPlugin::_update_terrains_tree() {
 void TileMapLayerEditorTerrainsPlugin::_add_mode_item(const Ref<Texture2D> &in_icon, const String &in_tooltip, SelectedType in_type) {
 	const int item_index = terrains_tile_list->add_icon_item(in_icon);
 	terrains_tile_list->set_item_tooltip(item_index, in_tooltip);
-	Dictionary metadata;
-	metadata["type"] = in_type;
-	terrains_tile_list->set_item_metadata(item_index, metadata);
+	Dictionary item_meta;
+	item_meta["type"] = in_type;
+	terrains_tile_list->set_item_metadata(item_index, item_meta);
 }
 
 void TileMapLayerEditorTerrainsPlugin::_add_pattern_items(const Ref<TileSet> &in_tile_set, int in_terrain_set, int in_terrain_id) {
@@ -280,10 +280,10 @@ void TileMapLayerEditorTerrainsPlugin::_add_pattern_items(const Ref<TileSet> &in
 			terrains_tile_list->set_item_icon_region(item_index, icon.region);
 			terrains_tile_list->set_item_icon_transposed(item_index, icon.transpose);
 
-			Dictionary metadata;
-			metadata["type"] = SELECTED_TYPE_PATTERN;
-			metadata["terrains_pattern"] = pattern.as_array();
-			terrains_tile_list->set_item_metadata(item_index, metadata);
+			Dictionary item_meta;
+			item_meta["type"] = SELECTED_TYPE_PATTERN;
+			item_meta["terrains_pattern"] = pattern.as_array();
+			terrains_tile_list->set_item_metadata(item_index, item_meta);
 		}
 	}
 }

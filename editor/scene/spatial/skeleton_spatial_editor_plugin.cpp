@@ -309,11 +309,11 @@ void Skeleton3DEditor::_update_gizmo_visible() {
 	_subgizmo_selection_change();
 
 	// In edit mode the transform gizmo shows only for a selected bone that can move.
-	bool visible = true;
+	bool bone_visible = true;
 	if (edit_mode) {
-		visible = selected_bone != -1 && skeleton->is_bone_enabled(selected_bone) && !skeleton->is_show_rest_only();
+		bone_visible = selected_bone != -1 && skeleton->is_bone_enabled(selected_bone) && !skeleton->is_show_rest_only();
 	}
-	skeleton->set_transform_gizmo_visible(visible);
+	skeleton->set_transform_gizmo_visible(bone_visible);
 	_draw_gizmo();
 }
 

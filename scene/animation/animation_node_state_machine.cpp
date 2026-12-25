@@ -138,10 +138,10 @@ StringName AnimationNodeStateMachine::get_node_name(const Ref<AnimationNode> &in
 }
 
 void AnimationNodeStateMachine::get_child_nodes(LocalVector<ChildNode> *out_child_nodes) {
-	for (const StringName &name : get_node_list()) {
+	for (const StringName &state_name : get_node_list()) {
 		ChildNode child;
-		child.name = name;
-		child.node = states[name].node;
+		child.name = state_name;
+		child.node = states[state_name].node;
 		out_child_nodes->push_back(child);
 	}
 }
@@ -221,8 +221,8 @@ LocalVector<StringName> AnimationNodeStateMachine::get_node_list() const {
 
 TypedArray<StringName> AnimationNodeStateMachine::get_node_list_as_typed_array() const {
 	TypedArray<StringName> result;
-	for (const StringName &name : get_node_list()) {
-		result.push_back(name);
+	for (const StringName &state_name : get_node_list()) {
+		result.push_back(state_name);
 	}
 	return result;
 }
@@ -457,9 +457,9 @@ Array AnimationNodeStateMachine::_get_transition_list() const {
 }
 
 void AnimationNodeStateMachine::_get_property_list(List<PropertyInfo> *in_list_arg) const {
-	for (const StringName &name : get_node_list()) {
-		in_list_arg->push_back(PropertyInfo(Variant::OBJECT, "states/" + name + "/node", PROPERTY_HINT_RESOURCE_TYPE, AnimationNode::get_static_class_name(), PROPERTY_USAGE_NO_EDITOR));
-		in_list_arg->push_back(PropertyInfo(Variant::VECTOR2, "states/" + name + "/position", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR));
+	for (const StringName &state_name : get_node_list()) {
+		in_list_arg->push_back(PropertyInfo(Variant::OBJECT, "states/" + state_name + "/node", PROPERTY_HINT_RESOURCE_TYPE, AnimationNode::get_static_class_name(), PROPERTY_USAGE_NO_EDITOR));
+		in_list_arg->push_back(PropertyInfo(Variant::VECTOR2, "states/" + state_name + "/position", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR));
 	}
 
 	in_list_arg->push_back(PropertyInfo(Variant::ARRAY, "transitions", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR));

@@ -256,10 +256,10 @@ void Entity::replace_by(RequiredParam<Entity> in_node_arg, bool in_keep_groups) 
 
 // Moves the saved connections that point at this entity over to `in_new_target`.
 void Entity::_replace_connections_target(Entity *in_new_target) {
-	List<Connection> connections;
-	get_signals_connected_to_this(&connections);
+	List<Connection> signal_links;
+	get_signals_connected_to_this(&signal_links);
 
-	for (const Connection &c : connections) {
+	for (const Connection &c : signal_links) {
 		if (!(c.flags & CONNECT_PERSIST)) {
 			continue;
 		}

@@ -243,18 +243,18 @@ void AnimationTrackEditor::_insert_key_from_track(float in_ofs, int in_track) {
 		return;
 	}
 
-	InsertData data;
-	data.path = animation->track_get_path(in_track);
-	data.advance = false;
-	data.track_idx = in_track;
-	data.type = animation->track_get_type(in_track);
+	InsertData to_insert;
+	to_insert.path = animation->track_get_path(in_track);
+	to_insert.advance = false;
+	to_insert.track_idx = in_track;
+	to_insert.type = animation->track_get_type(in_track);
 	// TRANSLATORS: This describes the target of new animation track, will be inserted into another string.
-	data.query = vformat(TTR("node '%s'"), node->get_name());
-	data.time = in_ofs;
-	if (!_read_new_key_value(in_track, node, data.value)) {
+	to_insert.query = vformat(TTR("node '%s'"), node->get_name());
+	to_insert.time = in_ofs;
+	if (!_read_new_key_value(in_track, node, to_insert.value)) {
 		return;
 	}
-	_query_insert(data);
+	_query_insert(to_insert);
 }
 
 void AnimationTrackEditor::_add_method_key(const String &in_method) {

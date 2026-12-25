@@ -59,8 +59,8 @@ void DynamicFontImportSettingsDialog::_add_glyph_range_item(int32_t in_start, in
 }
 
 void DynamicFontImportSettingsDialog::_change_text_opts() {
-	const Ref<DynamicFontImportSettingsData> data = _get_selected_data();
-	if (data.is_null()) {
+	const Ref<DynamicFontImportSettingsData> font_data = _get_selected_data();
+	if (font_data.is_null()) {
 		return;
 	}
 
@@ -68,38 +68,38 @@ void DynamicFontImportSettingsDialog::_change_text_opts() {
 	text_font.instantiate();
 	text_font->set_base_font(font_main);
 	text_font->set_opentype_features(text_settings_data->get("opentype_features"));
-	text_font->set_variation_opentype(data->get("variation_opentype"));
-	text_font->set_variation_embolden(data->get("variation_embolden"));
-	text_font->set_variation_face_index(data->get("variation_face_index"));
-	text_font->set_variation_transform(data->get("variation_transform"));
+	text_font->set_variation_opentype(font_data->get("variation_opentype"));
+	text_font->set_variation_embolden(font_data->get("variation_embolden"));
+	text_font->set_variation_face_index(font_data->get("variation_face_index"));
+	text_font->set_variation_transform(font_data->get("variation_transform"));
 
 	text_edit->add_theme_font_override(SCENE_NAME(font), text_font);
 }
 
 void DynamicFontImportSettingsDialog::_glyph_update_lbl() {
-	const Ref<DynamicFontImportSettingsData> data = _get_selected_data();
-	if (data.is_null()) {
+	const Ref<DynamicFontImportSettingsData> font_data = _get_selected_data();
+	if (font_data.is_null()) {
 		return;
 	}
-	label_glyphs->set_text(vformat(TTR("Preloaded glyphs: %d"), data->get_preload_count()));
+	label_glyphs->set_text(vformat(TTR("Preloaded glyphs: %d"), font_data->get_preload_count()));
 }
 
 void DynamicFontImportSettingsDialog::_glyph_clear() {
-	const Ref<DynamicFontImportSettingsData> data = _get_selected_data();
-	if (data.is_null()) {
+	const Ref<DynamicFontImportSettingsData> font_data = _get_selected_data();
+	if (font_data.is_null()) {
 		return;
 	}
-	data->selected_glyphs.clear();
+	font_data->selected_glyphs.clear();
 	_glyph_update_lbl();
 	_range_selected();
 }
 
 void DynamicFontImportSettingsDialog::_glyph_text_selected() {
-	const Ref<DynamicFontImportSettingsData> data = _get_selected_data();
-	if (data.is_null()) {
+	const Ref<DynamicFontImportSettingsData> font_data = _get_selected_data();
+	if (font_data.is_null()) {
 		return;
 	}
-	data->select_text_glyphs(text_edit->get_text(), text_settings_data->get("opentype_features"), text_settings_data->get("language"));
+	font_data->select_text_glyphs(text_edit->get_text(), text_settings_data->get("opentype_features"), text_settings_data->get("language"));
 	_glyph_update_lbl();
 	_range_selected();
 }
@@ -111,8 +111,8 @@ void DynamicFontImportSettingsDialog::_locale_edited() {
 }
 
 void DynamicFontImportSettingsDialog::_process_locales() {
-	const Ref<DynamicFontImportSettingsData> data = _get_selected_data();
-	if (data.is_null()) {
+	const Ref<DynamicFontImportSettingsData> font_data = _get_selected_data();
+	if (font_data.is_null()) {
 		return;
 	}
 	for (int i = 0; i < locale_root->get_child_count(); i++) {
@@ -125,7 +125,7 @@ void DynamicFontImportSettingsDialog::_process_locales() {
 			continue;
 		}
 		for (const String &message : translation->get_translated_message_list()) {
-			data->select_text_glyphs(message, Dictionary(), translation->get_locale());
+			font_data->select_text_glyphs(message, Dictionary(), translation->get_locale());
 		}
 	}
 	_glyph_update_lbl();
@@ -155,8 +155,8 @@ void DynamicFontImportSettingsDialog::_update_range_check(TreeItem *p_range, con
 }
 
 void DynamicFontImportSettingsDialog::_glyph_selected() {
-	const Ref<DynamicFontImportSettingsData> data = _get_selected_data();
-	if (data.is_null()) {
+	const Ref<DynamicFontImportSettingsData> font_data = _get_selected_data();
+	if (font_data.is_null()) {
 		return;
 	}
 
@@ -166,8 +166,8 @@ void DynamicFontImportSettingsDialog::_glyph_selected() {
 	const int column = glyph_table->get_selected_column();
 	const int32_t c = item->get_metadata(column);
 	if (font_main->has_char(c)) {
-		const bool select = !data->is_char_selected(c);
-		data->toggle_char(c);
+		const bool select = !font_data->is_char_selected(c);
+		font_data->toggle_char(c);
 		if (select) {
 			highlight_font_glyph_cell(item, column, glyph_table->get_theme_color(CACHED_NAME("font_selected_color"), EditorStringName(Editor)), get_font_table_selection_fill(glyph_table));
 		} else {
@@ -179,7 +179,7 @@ void DynamicFontImportSettingsDialog::_glyph_selected() {
 
 	item = glyph_tree->get_selected();
 	RETURN_IF_NULL(item);
-	_update_range_check(item, **data);
+	_update_range_check(item, **font_data);
 }
 
 void DynamicFontImportSettingsDialog::_range_edited() {
@@ -198,8 +198,8 @@ void DynamicFontImportSettingsDialog::_range_selected() {
 }
 
 void DynamicFontImportSettingsDialog::_edit_range(int32_t in_start, int32_t in_end_arg) {
-	const Ref<DynamicFontImportSettingsData> data = _get_selected_data();
-	if (data.is_null()) {
+	const Ref<DynamicFontImportSettingsData> font_data = _get_selected_data();
+	if (font_data.is_null()) {
 		return;
 	}
 
@@ -209,7 +209,7 @@ void DynamicFontImportSettingsDialog::_edit_range(int32_t in_start, int32_t in_e
 
 	FontGlyphCellStyle style;
 	style.font = font_main.ptr();
-	style.data = data.ptr();
+	style.data = font_data.ptr();
 	style.selected_text = glyph_table->get_theme_color(CACHED_NAME("font_selected_color"), EditorStringName(Editor));
 	style.selected_fill = get_font_table_selection_fill(glyph_table);
 	style.missing_fill = glyph_table->get_theme_color(CACHED_NAME("dark_color_2"), EditorStringName(Editor));
@@ -238,13 +238,13 @@ void DynamicFontImportSettingsDialog::_edit_range(int32_t in_start, int32_t in_e
 }
 
 void DynamicFontImportSettingsDialog::_range_update(int32_t in_start, int32_t in_end_arg) {
-	const Ref<DynamicFontImportSettingsData> data = _get_selected_data();
-	if (data.is_null()) {
+	const Ref<DynamicFontImportSettingsData> font_data = _get_selected_data();
+	if (font_data.is_null()) {
 		return;
 	}
 
-	const bool select = !data->is_range_selected(in_start, in_end_arg);
-	data->set_range_selected(in_start, in_end_arg, select);
+	const bool select = !font_data->is_range_selected(in_start, in_end_arg);
+	font_data->set_range_selected(in_start, in_end_arg, select);
 	_edit_range(in_start, in_end_arg);
 
 	TreeItem *item = glyph_tree->get_selected();

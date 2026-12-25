@@ -290,12 +290,12 @@ bool InputEventConfigurationDialog::_show_options(const Ref<InputEvent> &p_event
 	const Ref<InputEventKey> key = p_event;
 	bool sided = false;
 	if (key.is_valid()) {
-		const InputEventRules::KeyMode mode = InputEventRules::mode_of(key);
-		if (mode == InputEventRules::KEYMODE_NONE) {
+		const InputEventRules::KeyMode event_mode = InputEventRules::mode_of(key);
+		if (event_mode == InputEventRules::KEYMODE_NONE) {
 			return false;
 		}
-		key_mode->select(mode);
-		sided = mode == InputEventRules::KEYMODE_PHY_KEYCODE && InputEventRules::has_two_locations(key->get_physical_keycode());
+		key_mode->select(event_mode);
+		sided = event_mode == InputEventRules::KEYMODE_PHY_KEYCODE && InputEventRules::has_two_locations(key->get_physical_keycode());
 		if (sided) {
 			key_location->select((int)key->get_location());
 		}

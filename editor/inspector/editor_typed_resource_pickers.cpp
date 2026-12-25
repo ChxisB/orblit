@@ -57,10 +57,10 @@ void EditorShaderPicker::set_create_options(Object *p_menu) {
 }
 
 bool EditorShaderPicker::handle_menu_selected(int p_id) {
-	const Ref<ShaderMaterial> material(get_edited_material());
-	if (p_id != OBJ_MENU_NEW_SHADER || material.is_null()) {
+	const Ref<ShaderMaterial> shader_material(get_edited_material());
+	if (p_id != OBJ_MENU_NEW_SHADER || shader_material.is_null()) {
 		return false;
 	}
-	StageDock::get_singleton()->open_shader_dialog(material, preferred_mode);
+	StageDock::get_singleton()->open_shader_dialog(shader_material, preferred_mode);
 	return true;
 }

@@ -32,7 +32,7 @@ ExportResourceTree::ExportResourceTree(ExportDialogHost *in_host) {
 
 void ExportResourceTree::fill(const Ref<EditorExportPreset> &in_preset) {
 	const bool customized = in_preset->get_export_filter() == EditorExportPreset::EXPORT_CUSTOMIZED;
-	TreeItem *root = create_item();
+	TreeItem *root_item = create_item();
 	if (customized) {
 		set_columns(2);
 		set_column_expand(1, false);
@@ -41,7 +41,7 @@ void ExportResourceTree::fill(const Ref<EditorExportPreset> &in_preset) {
 		set_columns(1);
 	}
 
-	_fill_directory(EditorFileSystem::get_singleton()->get_filesystem(), root, in_preset);
+	_fill_directory(EditorFileSystem::get_singleton()->get_filesystem(), root_item, in_preset);
 
 	if (customized) {
 		_relabel_all();
@@ -214,12 +214,12 @@ void ExportResourceTree::_check_propagated(Object *in_item, int in_column) {
 
 void ExportResourceTree::_popup_requested(bool in_arrow_clicked) {
 	// The popup is placed in the space of the window that holds the tree.
-	Window *window = get_window();
+	Window *parent_window = get_window();
 	Rect2 bounds = get_custom_popup_rect();
-	bounds.position += window->get_global_canvas_transform().get_origin();
-	bounds.size *= window->get_global_canvas_transform().get_scale();
-	if (!window->is_embedding_subwindows()) {
-		bounds.position += window->get_position();
+	bounds.position += parent_window->get_global_canvas_transform().get_origin();
+	bounds.size *= parent_window->get_global_canvas_transform().get_scale();
+	if (!parent_window->is_embedding_subwindows()) {
+		bounds.position += parent_window->get_position();
 	}
 	mode_menu->popup(bounds);
 }

@@ -36,7 +36,7 @@ public:
 
 	// A switch that changes which other options show up asks the dock to refresh.
 	void toggle(const String &in_name, bool in_default, bool in_refreshes = false) {
-		add(Variant::BOOL, in_name, in_default, PROPERTY_HINT_NONE, String(), in_refreshes ? OPT_REFRESH : PROPERTY_USAGE_DEFAULT);
+		add(Variant::BOOL, in_name, in_default, PROPERTY_HINT_NONE, String(), in_refreshes ? OPT_REFRESH : int(PROPERTY_USAGE_DEFAULT));
 	}
 
 	void choice(const String &in_name, const String &in_labels, int in_default, uint32_t in_usage = PROPERTY_USAGE_DEFAULT) {

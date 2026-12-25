@@ -342,9 +342,9 @@ Button *StageDock::_make_root_button(VBoxContainer *in_column, const String &in_
 void StageDock::_build_create_root_page() {
 	HBoxContainer *top_row = heap_new(HBoxContainer);
 	top_row->set_h_size_flags(SIZE_EXPAND_FILL);
-	Label *title = heap_new(Label(TTRC("Create Root Node:")));
-	title->set_theme_type_variation("HeaderSmall");
-	top_row->add_child(title);
+	Label *title_label = heap_new(Label(TTRC("Create Root Node:")));
+	title_label->set_theme_type_variation("HeaderSmall");
+	top_row->add_child(title_label);
 	top_row->add_spacer();
 
 	node_shortcuts_toggle = heap_new(Button);

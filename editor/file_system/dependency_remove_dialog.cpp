@@ -216,14 +216,14 @@ void DependencyRemoveDialog::_build_owner_tree(const Vector<RemovedDependency> &
 }
 
 void DependencyRemoveDialog::_add_dependency_item(const RemovedDependency &in_entry, HashMap<String, TreeItem *> &r_items) {
-	TreeItem *parent = owners->get_root();
+	TreeItem *root_item = owners->get_root();
 	if (!in_entry.dependency_folder.is_empty()) {
 		if (!r_items.has(in_entry.dependency_folder)) {
-			r_items[in_entry.dependency_folder] = _add_icon_item(parent, in_entry.dependency_folder, CACHED_NAME("Folder"));
+			r_items[in_entry.dependency_folder] = _add_icon_item(root_item, in_entry.dependency_folder, CACHED_NAME("Folder"));
 		}
-		parent = r_items[in_entry.dependency_folder];
+		root_item = r_items[in_entry.dependency_folder];
 	}
-	r_items[in_entry.dependency] = _add_icon_item(parent, in_entry.dependency, CACHED_NAME("Warning"));
+	r_items[in_entry.dependency] = _add_icon_item(root_item, in_entry.dependency, CACHED_NAME("Warning"));
 }
 
 TreeItem *DependencyRemoveDialog::_add_icon_item(TreeItem *in_parent, const String &in_text, const StringName &in_icon) {

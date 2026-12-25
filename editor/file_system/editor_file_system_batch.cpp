@@ -96,12 +96,12 @@ Ref<Resource> EditorFileSystem::_load_resource_on_startup(ResourceFormatImporter
 	return importer->load_internal(path, r_error, use_sub_threads, r_progress, cache_mode, false);
 }
 
-void EditorFileSystem::_reimport_thread(uint32_t index, ImportThreadData *data) {
+void EditorFileSystem::_reimport_thread(uint32_t index, ImportThreadData *thread_data) {
 	ResourceLoader::set_is_import_thread(true);
-	_reimport_file(data->reimport_files[data->reimport_from + int(index)].path);
+	_reimport_file(thread_data->reimport_files[thread_data->reimport_from + int(index)].path);
 	ResourceLoader::set_is_import_thread(false);
 
-	data->imported_sem->post();
+	thread_data->imported_sem->post();
 }
 
 void EditorFileSystem::_plan_reimport(const String &requested, ReimportPlan &r_plan) {
@@ -165,13 +165,13 @@ void EditorFileSystem::_import_thread_run(const ReimportPlan &plan, int run_star
 
 	importer->import_threaded_begin();
 	Semaphore finished;
-	ImportThreadData data;
-	data.reimport_from = run_start;
-	data.reimport_files = plan.files.ptr();
-	data.imported_sem = &finished;
+	ImportThreadData thread_data;
+	thread_data.reimport_from = run_start;
+	thread_data.reimport_files = plan.files.ptr();
+	thread_data.imported_sem = &finished;
 
 	const int count = run_end - run_start + 1;
-	const WorkerThreadPool::GroupID task = WorkerThreadPool::get_singleton()->add_template_group_task(this, &EditorFileSystem::_reimport_thread, &data, count, -1, false, vformat(TTR("Import resources of type: %s"), importer_name));
+	const WorkerThreadPool::GroupID task = WorkerThreadPool::get_singleton()->add_template_group_task(this, &EditorFileSystem::_reimport_thread, &thread_data, count, -1, false, vformat(TTR("Import resources of type: %s"), importer_name));
 	_wait_for_imports(finished, plan, run_start, count, progress);
 	WorkerThreadPool::get_singleton()->wait_for_group_task_completion(task);
 	ASSERT_IN_DEV_BUILD(!finished.try_wait());

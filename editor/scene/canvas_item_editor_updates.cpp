@@ -190,16 +190,16 @@ void CanvasItemEditor::_redraw_if_control_changed(Control *in_control, CanvasIte
 }
 
 void CanvasItemEditor::_redraw_if_item_changed(CanvasItem *in_item) {
-	CanvasItemEditorSelectedItem *data = editor_selection->get_node_editor_data<CanvasItemEditorSelectedItem>(in_item);
+	CanvasItemEditorSelectedItem *selected_item = editor_selection->get_node_editor_data<CanvasItemEditorSelectedItem>(in_item);
 	const Rect2 rect = in_item->_edit_use_rect() ? in_item->_edit_get_rect() : Rect2();
 	const Transform2D xform = in_item->get_global_transform();
-	if (rect != data->prev_rect || xform != data->prev_xform) {
+	if (rect != selected_item->prev_rect || xform != selected_item->prev_xform) {
 		viewport->queue_redraw();
-		data->prev_rect = rect;
-		data->prev_xform = xform;
+		selected_item->prev_rect = rect;
+		selected_item->prev_xform = xform;
 	}
 	if (Control *control = Object::cast_to<Control>(in_item)) {
-		_redraw_if_control_changed(control, data);
+		_redraw_if_control_changed(control, selected_item);
 	}
 }
 
@@ -350,20 +350,20 @@ void CanvasItemEditor::_place_overlay_panels() {
 // The canvas covers the project window and whatever the edited scene reaches, plus one
 // window of room on every side to scroll into.
 Rect2 CanvasItemEditor::_get_scrollable_area() {
-	const Size2 window(GET_PROJECT_SETTING("display/window/size/viewport_width"), GET_PROJECT_SETTING("display/window/size/viewport_height"));
-	Rect2 area = Rect2(Point2(), window);
+	const Size2 window_size(GET_PROJECT_SETTING("display/window/size/viewport_width"), GET_PROJECT_SETTING("display/window/size/viewport_height"));
+	Rect2 area = Rect2(Point2(), window_size);
 	if (EditorNode::get_singleton()->is_inside_stage() && EditorNode::get_singleton()->get_edited_scene()) {
 		const Rect2 content = _get_encompassing_rect(EditorNode::get_singleton()->get_edited_scene());
 		area.expand_to(content.position);
 		area.expand_to(content.position + content.size);
 	}
-	area.size += window * 2;
-	area.position -= window;
+	area.size += window_size * 2;
+	area.position -= window_size;
 	return area;
 }
 
 void CanvasItemEditor::_update_scroll_ranges() {
-	const Size2 window(GET_PROJECT_SETTING("display/window/size/viewport_width"), GET_PROJECT_SETTING("display/window/size/viewport_height"));
+	const Size2 window_size(GET_PROJECT_SETTING("display/window/size/viewport_width"), GET_PROJECT_SETTING("display/window/size/viewport_height"));
 	const Size2 bar_space = viewport->get_size() - Size2(v_scroll->get_minimum_size().width, h_scroll->get_minimum_size().height);
 	const Rect2 area = _get_scrollable_area();
 
@@ -372,7 +372,7 @@ void CanvasItemEditor::_update_scroll_ranges() {
 	vertical.area_size = area.size.height;
 	vertical.view_size = bar_space.y;
 	vertical.view_offset = view_offset.y;
-	vertical.page = window.y;
+	vertical.page = window_size.y;
 	apply_scroll_range(v_scroll, scroll_range(vertical, zoom));
 
 	ScrollAxis horizontal;
@@ -380,7 +380,7 @@ void CanvasItemEditor::_update_scroll_ranges() {
 	horizontal.area_size = area.size.width;
 	horizontal.view_size = bar_space.x;
 	horizontal.view_offset = view_offset.x;
-	horizontal.page = window.x;
+	horizontal.page = window_size.x;
 	apply_scroll_range(h_scroll, scroll_range(horizontal, zoom));
 }
 
@@ -508,18 +508,18 @@ List<CanvasItem *> CanvasItemEditor::_modified_canvas_items(const Array &in_sele
 void CanvasItemEditor::_add_commit_steps(const List<CanvasItem *> &in_items, bool in_commit_bones) {
 	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
 	for (CanvasItem *item : in_items) {
-		CanvasItemEditorSelectedItem *data = editor_selection->get_node_editor_data<CanvasItemEditorSelectedItem>(item);
-		if (!data) {
+		CanvasItemEditorSelectedItem *selected_item = editor_selection->get_node_editor_data<CanvasItemEditorSelectedItem>(item);
+		if (!selected_item) {
 			continue;
 		}
 		undo_redo->add_do_method(item, "_edit_set_state", item->_edit_get_state());
-		undo_redo->add_undo_method(item, "_edit_set_state", data->undo_state);
+		undo_redo->add_undo_method(item, "_edit_set_state", selected_item->undo_state);
 		if (!in_commit_bones) {
 			continue;
 		}
 		// Moving a bone moves its parents' state too, one entry per saved ancestor.
 		CanvasItem *ancestor = item;
-		for (const Dictionary &saved : data->pre_drag_bones_undo_state) {
+		for (const Dictionary &saved : selected_item->pre_drag_bones_undo_state) {
 			ancestor = Object::cast_to<CanvasItem>(ancestor->get_parent());
 			undo_redo->add_do_method(ancestor, "_edit_set_state", ancestor->_edit_get_state());
 			undo_redo->add_undo_method(ancestor, "_edit_set_state", saved);

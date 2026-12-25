@@ -1092,18 +1092,18 @@ void CodeEdit::_line_number_draw_callback(int in_line, int in_gutter, const Rect
 	if (!cached) {
 		cached = line_number_text_cache.insert(in_line, _shape_line_number(in_line));
 	}
-	const RID text = cached->value;
+	const RID shaped = cached->value;
 
-	const Size2 text_size = TS->shaped_text_get_size(text);
+	const Size2 text_size = TS->shaped_text_get_size(shaped);
 	const real_t x = is_layout_rtl() ? in_region_arg.get_end().x - text_size.width : in_region_arg.position.x;
-	const Point2 baseline(x, in_region_arg.get_center().y - text_size.y / 2 + TS->shaped_text_get_ascent(text));
+	const Point2 baseline(x, in_region_arg.get_center().y - text_size.y / 2 + TS->shaped_text_get_ascent(shaped));
 
 	// White means that the line has no color of its own.
 	Color color = get_line_gutter_item_color(in_line, line_number_gutter);
 	if (color == Color(1, 1, 1)) {
 		color = theme_cache.line_number_color;
 	}
-	TS->shaped_text_draw(text, get_text_canvas_item(), baseline, -1, -1, color);
+	TS->shaped_text_draw(shaped, get_text_canvas_item(), baseline, -1, -1, color);
 }
 
 RID CodeEdit::_shape_line_number(int in_line) {
@@ -1113,11 +1113,11 @@ RID CodeEdit::_shape_line_number(int in_line) {
 		number = TranslationSystem::get_singleton()->format_number(number, locale);
 	}
 
-	const RID text = TS->create_shaped_text();
+	const RID shaped = TS->create_shaped_text();
 	if (theme_cache.font.is_valid()) {
-		TS->shaped_text_add_string(text, number, theme_cache.font->get_rids(), theme_cache.font_size, theme_cache.font->get_opentype_features(), locale);
+		TS->shaped_text_add_string(shaped, number, theme_cache.font->get_rids(), theme_cache.font_size, theme_cache.font->get_opentype_features(), locale);
 	}
-	return text;
+	return shaped;
 }
 
 void CodeEdit::_clear_line_number_text_cache() {
@@ -1378,8 +1378,8 @@ void CodeEdit::toggle_foldable_lines_at_carets() {
 	begin_multicaret_edit();
 	// Carets come in line order, so each line is toggled once.
 	int toggled_line = -1;
-	const Vector<int> carets = get_sorted_carets();
-	for (const int caret : carets) {
+	const Vector<int> sorted_carets = get_sorted_carets();
+	for (const int caret : sorted_carets) {
 		if (multicaret_edit_ignore_caret(caret)) {
 			continue;
 		}
@@ -2006,20 +2006,20 @@ String CodeEdit::get_text_for_symbol_lookup() const {
 }
 
 String CodeEdit::get_text_with_cursor_char(int in_line, int in_column) const {
-	StringBuilder text;
+	StringBuilder builder;
 	for (int line = 0; line < get_line_count(); line++) {
 		if (line > 0) {
-			text += "\n";
+			builder += "\n";
 		}
 		const String line_text = get_line(line);
 		if (line != in_line || in_column < 0 || in_column > line_text.size()) {
-			text += line_text;
+			builder += line_text;
 			continue;
 		}
 		// U+FFFF is not a character, so it can only mean the cursor.
-		text += line_text.substr(0, in_column) + String::chr(0xFFFF) + line_text.substr(in_column);
+		builder += line_text.substr(0, in_column) + String::chr(0xFFFF) + line_text.substr(in_column);
 	}
-	return text.as_string();
+	return builder.as_string();
 }
 
 String CodeEdit::get_lookup_word(int in_line, int in_column) const {

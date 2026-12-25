@@ -159,8 +159,8 @@ void TabContainer::_update_accessibility(const RID &in_element) {
 	int tab_index = 0;
 	for (int i = 0; i < get_child_count(); i++) {
 		Entity *child = get_child(i);
-		const Window *window = Object::cast_to<Window>(child);
-		if ((window && !window->is_embedded()) || child->is_part_of_edited_scene()) {
+		const Window *child_window = Object::cast_to<Window>(child);
+		if ((child_window && !child_window->is_embedded()) || child->is_part_of_edited_scene()) {
 			continue;
 		}
 		if (_as_tab_control(child)) {

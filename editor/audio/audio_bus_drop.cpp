@@ -42,13 +42,13 @@ void EditorAudioBusDrop::_notification(int in_what) {
 }
 
 bool EditorAudioBusDrop::can_drop_data(const Point2 &in_point, const Variant &in_data_arg) const {
-	const Dictionary data = in_data_arg;
-	return data.has("type") && String(data["type"]) == "move_audio_bus";
+	const Dictionary drag_data = in_data_arg;
+	return drag_data.has("type") && String(drag_data["type"]) == "move_audio_bus";
 }
 
 void EditorAudioBusDrop::drop_data(const Point2 &in_point, const Variant &in_data_arg) {
-	const Dictionary data = in_data_arg;
-	emit_signal(CACHED_NAME("dropped"), data["index"], AudioSystem::get_singleton()->get_bus_count());
+	const Dictionary drag_data = in_data_arg;
+	emit_signal(CACHED_NAME("dropped"), drag_data["index"], AudioSystem::get_singleton()->get_bus_count());
 }
 
 void EditorAudioBusDrop::register_members() {

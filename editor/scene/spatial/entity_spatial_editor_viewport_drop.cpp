@@ -556,12 +556,12 @@ bool Entity3DEditorViewport::can_drop_data_fw(const Point2 &in_point, const Vari
 	}
 	preview_node_viewport_pos = in_point;
 
-	const Dictionary data = in_data_arg;
-	if (!data.has("type") || String(data["type"]) != "files") {
+	const Dictionary drag_data = in_data_arg;
+	if (!drag_data.has("type") || String(drag_data["type"]) != "files") {
 		tooltip_panel->hide();
 		return false;
 	}
-	const Vector<String> files = data["files"];
+	const Vector<String> files = drag_data["files"];
 
 	// If we already have a preview material or preview node, we just need to update them.
 	if (spatial_editor->get_preview_material().is_valid()) {
@@ -644,14 +644,14 @@ bool Entity3DEditorViewport::_scan_dropped_scene(const Ref<Prefab> &in_scene, co
 
 // Returns true when the resource makes the drop valid. Materials and textures become the preview material.
 bool Entity3DEditorViewport::_scan_dropped_other(const Ref<Resource> &in_resource, DropScan &io_scan) {
-	const Ref<Material> material = in_resource;
-	if (material.is_valid()) {
+	const Ref<Material> dropped_material = in_resource;
+	if (dropped_material.is_valid()) {
 		const Ref<BaseMaterial3D> base_material = in_resource;
 		const Ref<ShaderMaterial> shader_material = in_resource;
 		if (base_material.is_null() && shader_material.is_null()) {
 			return false;
 		}
-		spatial_editor->set_preview_material(material);
+		spatial_editor->set_preview_material(dropped_material);
 		io_scan.kinds |= DROP_MATERIAL;
 		return true;
 	}
@@ -720,9 +720,9 @@ void Entity3DEditorViewport::drop_data_fw(const Point2 &in_point, const Variant 
 	}
 
 	selected_files.clear();
-	const Dictionary data = in_data_arg;
-	if (data.has("type") && String(data["type"]) == "files") {
-		selected_files = data["files"];
+	const Dictionary drag_data = in_data_arg;
+	if (drag_data.has("type") && String(drag_data["type"]) == "files") {
+		selected_files = drag_data["files"];
 	}
 
 	target_node = _get_drop_target();

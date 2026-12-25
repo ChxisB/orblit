@@ -133,10 +133,10 @@ Variant EditorAudioBus::get_drag_data_fw(const Point2 &in_point, Control *in_fro
 		return Variant();
 	}
 
-	Dictionary data;
-	data["type"] = "audio_bus_effect";
-	data["bus"] = get_index();
-	data["effect"] = item->get_metadata(0);
+	Dictionary drag_data;
+	drag_data["type"] = "audio_bus_effect";
+	drag_data["bus"] = get_index();
+	drag_data["effect"] = item->get_metadata(0);
 
 	Label *preview = heap_new(Label);
 	preview->set_focus_mode(FOCUS_ACCESSIBILITY);
@@ -144,12 +144,12 @@ Variant EditorAudioBus::get_drag_data_fw(const Point2 &in_point, Control *in_fro
 	preview->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
 	effects->set_drag_preview(preview);
 
-	return data;
+	return drag_data;
 }
 
 bool EditorAudioBus::can_drop_data_fw(const Point2 &in_point, const Variant &in_data_arg, Control *in_from) const {
-	const Dictionary data = in_data_arg;
-	if (!data.has("type") || String(data["type"]) != "audio_bus_effect" || !_effect_item_at(in_point)) {
+	const Dictionary drag_data = in_data_arg;
+	if (!drag_data.has("type") || String(drag_data["type"]) != "audio_bus_effect" || !_effect_item_at(in_point)) {
 		return false;
 	}
 
@@ -158,7 +158,7 @@ bool EditorAudioBus::can_drop_data_fw(const Point2 &in_point, const Variant &in_
 }
 
 void EditorAudioBus::drop_data_fw(const Point2 &in_point, const Variant &in_data_arg, Control *in_from) {
-	const Dictionary data = in_data_arg;
+	const Dictionary drag_data = in_data_arg;
 
 	TreeItem *item = _effect_item_at(in_point);
 	if (!item) {
@@ -168,8 +168,8 @@ void EditorAudioBus::drop_data_fw(const Point2 &in_point, const Variant &in_data
 	const bool below = effects->get_drop_section_at_position(probe) > 0;
 
 	audio_bus_actions::EffectMove move;
-	move.from_bus = data["bus"];
-	move.effect = data["effect"];
+	move.from_bus = drag_data["bus"];
+	move.effect = drag_data["effect"];
 	move.to_bus = get_index();
 
 	// Dropping on the "Add Effect" row keeps paste_at at -1, which appends.

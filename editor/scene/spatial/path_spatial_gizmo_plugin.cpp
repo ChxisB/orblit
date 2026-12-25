@@ -20,8 +20,8 @@ Path3DGizmoPlugin::Path3DGizmoPlugin() {
 
 	const Ref<Theme> theme = EditorNode::get_singleton()->get_editor_theme();
 	const Ref<Texture2D> point_icon = theme->get_icon(CACHED_NAME("EditorPathSmoothHandle"), EditorStringName(EditorIcons));
-	for (const char *name : { "handles", "first_pt_handle", "last_pt_handle", "closed_pt_handle", "selected_pt_handle" }) {
-		create_handle_material(name, false, point_icon);
+	for (const char *material_name : { "handles", "first_pt_handle", "last_pt_handle", "closed_pt_handle", "selected_pt_handle" }) {
+		create_handle_material(material_name, false, point_icon);
 	}
 	create_handle_material("sec_handles", false, theme->get_icon(CACHED_NAME("EditorCurveHandle"), EditorStringName(EditorIcons)));
 }

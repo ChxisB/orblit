@@ -139,10 +139,10 @@ void StageDock::_node_replace_owner(Entity *in_base, Entity *in_node_arg, Entity
 }
 
 void StageDock::_node_strip_signal_inheritance(Entity *in_node_arg) {
-	List<Object::Connection> connections;
-	in_node_arg->get_all_signal_connections(&connections);
+	List<Object::Connection> signal_links;
+	in_node_arg->get_all_signal_connections(&signal_links);
 
-	for (Object::Connection connection : connections) {
+	for (Object::Connection connection : signal_links) {
 		connection.signal.disconnect(connection.callable);
 		connection.signal.connect(connection.callable, connection.flags & ~CONNECT_INHERITED);
 	}

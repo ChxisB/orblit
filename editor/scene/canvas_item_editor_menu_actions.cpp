@@ -119,21 +119,21 @@ bool CanvasItemEditor::_toggle_snap_option(int in_op) {
 	PopupMenu *config = snap_config_menu->get_popup();
 	switch (in_op) {
 		case SNAP_USE_ROTATION: {
-			const bool enabled = !ci_manipulator->is_snap_rotation_enabled();
-			ci_manipulator->set_snap_rotation_enabled(enabled);
-			_set_item_checked(config, in_op, enabled);
+			const bool turn_on = !ci_manipulator->is_snap_rotation_enabled();
+			ci_manipulator->set_snap_rotation_enabled(turn_on);
+			_set_item_checked(config, in_op, turn_on);
 			return true;
 		}
 		case SNAP_USE_SCALE: {
-			const bool enabled = !ci_manipulator->is_snap_scale_enabled();
-			ci_manipulator->set_snap_scale_enabled(enabled);
-			_set_item_checked(config, in_op, enabled);
+			const bool turn_on = !ci_manipulator->is_snap_scale_enabled();
+			ci_manipulator->set_snap_scale_enabled(turn_on);
+			_set_item_checked(config, in_op, turn_on);
 			return true;
 		}
 		case SNAP_RELATIVE: {
-			const bool enabled = !ci_manipulator->is_snap_relative_enabled();
-			ci_manipulator->set_snap_relative_enabled(enabled);
-			_set_item_checked(config, in_op, enabled);
+			const bool turn_on = !ci_manipulator->is_snap_relative_enabled();
+			ci_manipulator->set_snap_relative_enabled(turn_on);
+			_set_item_checked(config, in_op, turn_on);
 			viewport->queue_redraw();
 			return true;
 		}
@@ -144,25 +144,25 @@ bool CanvasItemEditor::_toggle_snap_option(int in_op) {
 
 // Lock, unlock, group and ungroup differ only in the meta key, its direction and the signal.
 void CanvasItemEditor::_edit_selection_meta(int in_op) {
-	String title;
+	String heading;
 	const char *key = "_edit_lock_";
 	const char *changed_signal = "item_lock_status_changed";
 	bool adding = true;
 	switch (in_op) {
 		case LOCK_SELECTED:
-			title = TTR("Lock Selected");
+			heading = TTR("Lock Selected");
 			break;
 		case UNLOCK_SELECTED:
-			title = TTR("Unlock Selected");
+			heading = TTR("Unlock Selected");
 			adding = false;
 			break;
 		case GROUP_SELECTED:
-			title = TTR("Group Selected");
+			heading = TTR("Group Selected");
 			key = "_edit_group_";
 			changed_signal = "item_group_status_changed";
 			break;
 		default:
-			title = TTR("Ungroup Selected");
+			heading = TTR("Ungroup Selected");
 			key = "_edit_group_";
 			changed_signal = "item_group_status_changed";
 			adding = false;
@@ -170,7 +170,7 @@ void CanvasItemEditor::_edit_selection_meta(int in_op) {
 	}
 
 	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
-	undo_redo->create_action(title);
+	undo_redo->create_action(heading);
 	for (Entity *entity : editor_selection->get_top_selected_node_list()) {
 		CanvasItem *item = Object::cast_to<CanvasItem>(entity);
 		if (!item || !item->is_inside_stage()) {
@@ -576,11 +576,11 @@ List<CanvasItem *> CanvasItemEditor::_get_edited_canvas_items(bool in_retrieve_l
 	for (CanvasItem *item : found) {
 		selected_nodes.insert(item);
 	}
-	List<CanvasItem *> top_level;
+	List<CanvasItem *> top_items;
 	for (CanvasItem *item : found) {
 		if (!selected_nodes.has(item->get_parent())) {
-			top_level.push_back(item);
+			top_items.push_back(item);
 		}
 	}
-	return top_level;
+	return top_items;
 }

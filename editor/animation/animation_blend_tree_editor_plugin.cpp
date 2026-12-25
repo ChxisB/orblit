@@ -243,9 +243,9 @@ void AnimationNodeBlendTreeEditor::_update_live_values() {
 }
 
 void AnimationNodeBlendTreeEditor::_update_connection_activity(const AnimationTree *in_tree) {
-	LocalVector<AnimationNodeBlendTree::NodeConnection> connections;
-	blend_tree->get_node_connections(&connections);
-	for (const AnimationNodeBlendTree::NodeConnection &wire : connections) {
+	LocalVector<AnimationNodeBlendTree::NodeConnection> links;
+	blend_tree->get_node_connections(&links);
+	for (const AnimationNodeBlendTree::NodeConnection &wire : links) {
 		const StringName path = AnimationTreeEditor::get_singleton()->get_base_path() + wire.input_node;
 		float activity = 0;
 		if (!in_tree->is_state_invalid()) {

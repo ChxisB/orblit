@@ -67,7 +67,7 @@ void AnimationNodeStateMachineEditor::_draw_snap_guides() {
 }
 
 Rect2 AnimationNodeStateMachineEditor::_layout_nodes() {
-	const int gap = 3 * EDSCALE;
+	const int spacing = 3 * EDSCALE;
 	AnimationTreeEditor *tree_editor = AnimationTreeEditor::get_singleton();
 	node_rects.clear();
 	Rect2 occupied;
@@ -82,9 +82,9 @@ Rect2 AnimationNodeStateMachineEditor::_layout_nodes() {
 		Size2 size = (selected ? theme_cache.frame_selected : theme_cache.frame)->get_minimum_size();
 		size.width += rect.title_width;
 		size.height += MAX(theme_cache.title_font->get_height(theme_cache.title_font_size), theme_cache.icon_node_play->get_height());
-		size.width += gap + theme_cache.icon_node_play->get_width();
+		size.width += spacing + theme_cache.icon_node_play->get_width();
 		if (rect.can_edit) {
-			size.width += gap + theme_cache.icon_node_edit->get_width();
+			size.width += spacing + theme_cache.icon_node_edit->get_width();
 		}
 
 		Vector2 center = state_machine->get_node_position(name) * EDSCALE;
@@ -297,9 +297,9 @@ void AnimationNodeStateMachineEditor::_draw_node_frames(const NodeRect &in_rect,
 }
 
 void AnimationNodeStateMachineEditor::_draw_node_parts(NodeRect &io_rect, const Ref<StyleBox> &in_frame, float in_opacity) {
-	const int gap = 3 * EDSCALE;
+	const int spacing = 3 * EDSCALE;
 	const int height = io_rect.node.size.height;
-	const Color modulate = Color(1, 1, 1, in_opacity);
+	const Color tint = Color(1, 1, 1, in_opacity);
 	const Ref<Font> &font = theme_cache.title_font;
 	const int font_size = theme_cache.title_font_size;
 	const bool hovered_here = hover.name == io_rect.node_name;
@@ -309,19 +309,19 @@ void AnimationNodeStateMachineEditor::_draw_node_parts(NodeRect &io_rect, const 
 
 	io_rect.play.position = cursor + Vector2(0, (height - theme_cache.icon_node_play->get_height()) / 2).floor();
 	io_rect.play.size = theme_cache.icon_node_play->get_size();
-	_draw_hoverable_icon(theme_cache.icon_node_play, io_rect.play.position, hovered_here && hover.area == NodeArea::PLAY, modulate);
-	cursor.x += gap + theme_cache.icon_node_play->get_width();
+	_draw_hoverable_icon(theme_cache.icon_node_play, io_rect.play.position, hovered_here && hover.area == NodeArea::PLAY, tint);
+	cursor.x += spacing + theme_cache.icon_node_play->get_width();
 
 	const float font_height = font->get_height(font_size);
 	io_rect.name.position = cursor + Vector2(0, (height - font_height) / 2).floor();
 	io_rect.name.size = Vector2(io_rect.title_width, font_height);
 	canvas.area->draw_string(font, io_rect.name.position + Vector2(0, font->get_ascent(font_size)), String(io_rect.node_name), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, StateMachineRules::with_alpha_scaled(theme_cache.title_color, in_opacity));
-	cursor.x += io_rect.title_width + gap;
+	cursor.x += io_rect.title_width + spacing;
 
 	if (io_rect.can_edit) {
 		io_rect.edit.position = cursor + Vector2(0, (height - theme_cache.icon_node_edit->get_height()) / 2).floor();
 		io_rect.edit.size = theme_cache.icon_node_edit->get_size();
-		_draw_hoverable_icon(theme_cache.icon_node_edit, io_rect.edit.position, hovered_here && hover.area == NodeArea::EDIT, modulate);
+		_draw_hoverable_icon(theme_cache.icon_node_edit, io_rect.edit.position, hovered_here && hover.area == NodeArea::EDIT, tint);
 	}
 }
 

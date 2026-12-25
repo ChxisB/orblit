@@ -140,14 +140,14 @@ SceneImportSettingsDialog::PreviewView &SceneImportSettingsDialog::_get_view() {
 void SceneImportSettingsDialog::_update_camera() {
 	const PreviewView &view = _get_view();
 	const AABB framed = _get_framed_aabb();
-	const float size = framed.get_longest_axis_size();
+	const float longest_side = framed.get_longest_axis_size();
 
-	camera->set_orthogonal(size * view.zoom, 0.0001, size * 2);
+	camera->set_orthogonal(longest_side * view.zoom, 0.0001, longest_side * 2);
 
 	Transform3D orbit_transform;
 	orbit_transform.basis = Basis(Vector3(0, 1, 0), view.rot_y) * Basis(Vector3(1, 0, 0), view.rot_x);
 	orbit_transform.origin = framed.get_center();
-	orbit_transform.translate_local(0, 0, size);
+	orbit_transform.translate_local(0, 0, longest_side);
 	camera->set_transform(orbit_transform);
 }
 

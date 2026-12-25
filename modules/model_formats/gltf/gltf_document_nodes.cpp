@@ -205,9 +205,9 @@ Error GLTFDocument::_parse_scenes(Ref<GLTFState> in_state_arg) {
 		}
 	}
 	// Exporters call an unnamed scene "Scene", so the file name says more.
-	const String name = scene_dict.get("name", String());
-	if (!name.is_empty() && !name.begins_with("Scene")) {
-		in_state_arg->scene_name = name;
+	const String scene_name = scene_dict.get("name", String());
+	if (!scene_name.is_empty() && !scene_name.begins_with("Scene")) {
+		in_state_arg->scene_name = scene_name;
 	} else if (in_state_arg->scene_name.is_empty()) {
 		in_state_arg->scene_name = in_state_arg->filename;
 	}

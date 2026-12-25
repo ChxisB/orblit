@@ -320,14 +320,14 @@ Voxelizer::BakeResult Voxelizer::plot_mesh(const Transform3D &in_xform, Ref<Mesh
 
 // Orders cells by level first, as the compute passes work one level at a time, and by Z least.
 void Voxelizer::_sort() {
-	struct Key {
+	struct CellKey {
 		uint64_t order = 0;
 		uint32_t index = 0;
 
-		bool operator<(const Key &in_other) const { return order < in_other.order; }
+		bool operator<(const CellKey &in_other) const { return order < in_other.order; }
 	};
 
-	LocalVector<Key> keys;
+	LocalVector<CellKey> keys;
 	keys.resize(cells.size());
 	for (uint32_t i = 0; i < cells.size(); i++) {
 		const Cell &cell = cells[i];

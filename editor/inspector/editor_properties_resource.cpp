@@ -690,8 +690,8 @@ Entity *EditorPropertyResource::_get_base_node() {
 }
 
 void EditorPropertyResource::_viewport_selected(const EntityPath &in_path) {
-	Entity *selected = get_entity(in_path);
-	if (!Object::cast_to<Viewport>(selected)) {
+	Entity *picked = get_entity(in_path);
+	if (!Object::cast_to<Viewport>(picked)) {
 		EditorNode::get_singleton()->show_warning(TTR("Selected node is not a Viewport!"));
 		return;
 	}
@@ -701,7 +701,7 @@ void EditorPropertyResource::_viewport_selected(const EntityPath &in_path) {
 
 	Entity *local_scene = _get_base_node();
 	RETURN_IF_NULL(local_scene);
-	texture->set_viewport_path_in_scene(local_scene->get_path_to(selected));
+	texture->set_viewport_path_in_scene(local_scene->get_path_to(picked));
 
 	emit_changed(get_edited_property(), texture);
 	update_property();

@@ -278,10 +278,10 @@ void ShaderTextEditor::_add_shader_preview(int line) {
 	preview->connect("goto_btn_pressed", member_callable(this, &ShaderTextEditor::goto_line_centered).bind(line, 0));
 	preview->connect("remove_btn_pressed", member_callable(this, &ShaderTextEditor::_remove_shader_preview).bind(line));
 	// Hovering brightens the band, which the line layer draws.
-	const Callable redraw = member_callable((CanvasItem *)preview_line_layer, &CanvasItem::queue_redraw);
+	const Callable redraw_callback = member_callable((CanvasItem *)preview_line_layer, &CanvasItem::queue_redraw);
 	for (Control *control : { (Control *)preview->get_panel_container(), preview->get_hover_control() }) {
-		control->connect(SCENE_NAME(mouse_entered), redraw);
-		control->connect(SCENE_NAME(mouse_exited), redraw);
+		control->connect(SCENE_NAME(mouse_entered), redraw_callback);
+		control->connect(SCENE_NAME(mouse_exited), redraw_callback);
 	}
 	preview_vbox->add_child(preview);
 }
@@ -700,10 +700,10 @@ ShaderTextEditor::ShaderTextEditor() {
 	ProjectSettings::get_singleton()->connect("settings_changed", member_callable(this, &ShaderTextEditor::_update_warnings).bind(true));
 
 	CodeEdit *text_editor = code_editor->get_text_editor();
-	const Callable redraw = member_callable(this, &ShaderTextEditor::_redraw_preview_lines);
-	text_editor->connect("_fold_line_updated", redraw, CONNECT_DEFERRED);
-	text_editor->connect(SCENE_NAME(theme_changed), redraw, CONNECT_DEFERRED);
-	text_editor->get_v_scroll_bar()->connect(SCENE_NAME(value_changed), redraw.unbind(1), CONNECT_DEFERRED);
+	const Callable redraw_callback = member_callable(this, &ShaderTextEditor::_redraw_preview_lines);
+	text_editor->connect("_fold_line_updated", redraw_callback, CONNECT_DEFERRED);
+	text_editor->connect(SCENE_NAME(theme_changed), redraw_callback, CONNECT_DEFERRED);
+	text_editor->get_v_scroll_bar()->connect(SCENE_NAME(value_changed), redraw_callback.unbind(1), CONNECT_DEFERRED);
 	text_editor->set_draw_executing_lines_gutter(false);
 
 	_build_preview_column();
@@ -714,7 +714,7 @@ ShaderTextEditor::ShaderTextEditor() {
 	main_box->set_h_size_flags(SIZE_EXPAND_FILL);
 	main_box->set_v_size_flags(SIZE_EXPAND_FILL);
 	main_box->add_theme_constant_override("separation", 0);
-	main_box->connect("dragged", redraw.unbind(1), CONNECT_DEFERRED);
+	main_box->connect("dragged", redraw_callback.unbind(1), CONNECT_DEFERRED);
 	main_box->add_child(preview_box);
 	main_box->add_child(code_editor);
 	editor_box->add_child(main_box);
@@ -724,7 +724,7 @@ ShaderTextEditor::ShaderTextEditor() {
 	preview_timer = heap_new(Timer);
 	preview_timer->set_one_shot(true);
 	preview_timer->set_wait_time(0.001);
-	preview_timer->connect("timeout", redraw);
+	preview_timer->connect("timeout", redraw_callback);
 	add_child(preview_timer);
 
 	InspectorDock::get_inspector_singleton()->connect(CACHED_NAME("edited_object_changed"), member_callable(this, &ShaderTextEditor::_recompile_previews));

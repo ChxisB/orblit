@@ -145,9 +145,9 @@ void CanvasItemEditor::_restore_snap_state(const Dictionary &in_state) {
 		if (!in_state.has(row.key)) {
 			continue;
 		}
-		const bool enabled = in_state[row.key];
-		(ci_manipulator.ptr()->*row.setter)(enabled);
-		_set_item_checked(snap_config_menu->get_popup(), row.menu_id, enabled);
+		const bool is_on = in_state[row.key];
+		(ci_manipulator.ptr()->*row.setter)(is_on);
+		_set_item_checked(snap_config_menu->get_popup(), row.menu_id, is_on);
 	}
 }
 

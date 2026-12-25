@@ -415,12 +415,12 @@ void VisualShaderEditor::add_custom_type(const String &in_name_arg, const String
 }
 
 Dictionary VisualShaderEditor::get_custom_node_data(Ref<VisualShaderNodeCustom> &in_custom_node) {
-	Dictionary data;
-	data["script"] = in_custom_node->get_script();
-	data["name"] = in_custom_node->_get_name();
-	data["description"] = in_custom_node->_get_description();
-	data["return_icon_type"] = in_custom_node->_get_return_icon_type();
-	data["highend"] = in_custom_node->_is_highend();
+	Dictionary node_data;
+	node_data["script"] = in_custom_node->get_script();
+	node_data["name"] = in_custom_node->_get_name();
+	node_data["description"] = in_custom_node->_get_description();
+	node_data["return_icon_type"] = in_custom_node->_get_return_icon_type();
+	node_data["highend"] = in_custom_node->_is_highend();
 
 	String category = "Addons/" + in_custom_node->_get_category().rstrip("/").lstrip("/");
 	// The subcategory method is optional, so a failed call only means there is none.
@@ -429,8 +429,8 @@ Dictionary VisualShaderEditor::get_custom_node_data(Ref<VisualShaderNodeCustom> 
 	if (call_error.error == Callable::CallError::CALL_OK && !subcategory.is_empty()) {
 		category += "/" + subcategory;
 	}
-	data["category"] = category;
-	return data;
+	node_data["category"] = category;
+	return node_data;
 }
 
 void VisualShaderEditor::_get_current_mode_limits(int &out_begin_type, int &out_end_type) const {
@@ -464,8 +464,8 @@ void VisualShaderEditor::_script_created(const Ref<Script> &in_script) {
 	probe.instantiate();
 	probe->set_script(in_script);
 
-	const Dictionary data = get_custom_node_data(probe);
-	add_custom_type(data["name"], String(), data["script"], data["description"], data["return_icon_type"], data["category"], data["highend"]);
+	const Dictionary node_data = get_custom_node_data(probe);
+	add_custom_type(node_data["name"], String(), node_data["script"], node_data["description"], node_data["return_icon_type"], node_data["category"], node_data["highend"]);
 	_update_options_menu();
 }
 
@@ -491,7 +491,7 @@ void VisualShaderEditor::_update_custom_script(const Ref<Script> &in_script) {
 		return;
 	}
 
-	const Dictionary data = get_custom_node_data(probe);
+	const Dictionary node_data = get_custom_node_data(probe);
 	bool nodes_changed = false;
 	bool entry_exists = false;
 
@@ -501,11 +501,11 @@ void VisualShaderEditor::_update_custom_script(const Ref<Script> &in_script) {
 		}
 		entry_exists = true;
 		AddOption &entry = add_options.write[i];
-		entry.name = data["name"];
-		entry.return_type = data["return_icon_type"];
-		entry.description = data["description"];
-		entry.category = data["category"];
-		entry.highend = data["highend"];
+		entry.name = node_data["name"];
+		entry.return_type = node_data["return_icon_type"];
+		entry.description = node_data["description"];
+		entry.category = node_data["category"];
+		entry.highend = node_data["highend"];
 
 		if (visual_shader.is_valid()) {
 			int first_type = 0;
@@ -517,7 +517,7 @@ void VisualShaderEditor::_update_custom_script(const Ref<Script> &in_script) {
 	}
 
 	if (!entry_exists) {
-		add_custom_type(data["name"], String(), data["script"], data["description"], data["return_icon_type"], data["category"], data["highend"]);
+		add_custom_type(node_data["name"], String(), node_data["script"], node_data["description"], node_data["return_icon_type"], node_data["category"], node_data["highend"]);
 	}
 
 	// Saving several scripts in a row must not refresh the menu or the shader once per script.
@@ -665,9 +665,9 @@ void VisualShaderEditor::_gather_script_node_data(Dictionary &io_found) {
 		if (!_is_node_available_in_context(probe)) {
 			continue;
 		}
-		Dictionary data = get_custom_node_data(probe);
-		data["type"] = String();
-		io_found[listing_key(data)] = data;
+		Dictionary node_data = get_custom_node_data(probe);
+		node_data["type"] = String();
+		io_found[listing_key(node_data)] = node_data;
 	}
 }
 
@@ -684,10 +684,10 @@ void VisualShaderEditor::_gather_native_node_data(Dictionary &io_found) {
 		if (!_is_node_available_in_context(probe)) {
 			continue;
 		}
-		Dictionary data = get_custom_node_data(probe);
-		data["type"] = native_class;
-		data["script"] = Ref<Script>();
-		io_found[listing_key(data)] = data;
+		Dictionary node_data = get_custom_node_data(probe);
+		node_data["type"] = native_class;
+		node_data["script"] = Ref<Script>();
+		io_found[listing_key(node_data)] = node_data;
 	}
 }
 
@@ -724,8 +724,8 @@ void VisualShaderEditor::_update_available_nodes() {
 	LocalVector<Variant> keys = found.get_key_list();
 	keys.sort_custom<StringLikeVariantOrder>();
 	for (const Variant &key : keys) {
-		const Dictionary &data = (Dictionary)found[key];
-		add_custom_type(data["name"], data["type"], data["script"], data["description"], data["return_icon_type"], data["category"], data["highend"]);
+		const Dictionary &node_data = (Dictionary)found[key];
+		add_custom_type(node_data["name"], node_data["type"], node_data["script"], node_data["description"], node_data["return_icon_type"], node_data["category"], node_data["highend"]);
 	}
 
 	_update_options_menu();

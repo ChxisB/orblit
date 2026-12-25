@@ -217,13 +217,13 @@ void Entity3DEditor::_init_manipulator_gizmos() {
 }
 
 void Entity3DEditor::_build_axis_handles(int in_axis, const Color &in_color, const Color &in_highlight) {
-	const Ref<StandardMaterial3D> material = make_handle_material(in_color, false);
-	const Ref<StandardMaterial3D> material_hl = make_highlight_material(material, in_highlight);
-	gizmo_color[in_axis] = material;
+	const Ref<StandardMaterial3D> handle_material = make_handle_material(in_color, false);
+	const Ref<StandardMaterial3D> material_hl = make_highlight_material(handle_material, in_highlight);
+	gizmo_color[in_axis] = handle_material;
 	gizmo_color_hl[in_axis] = material_hl;
 
-	move_gizmo[in_axis] = make_triangle_mesh(EntityGizmoShapes::move_arrow(), material);
-	scale_gizmo[in_axis] = make_triangle_mesh(EntityGizmoShapes::scale_arrow(), material);
+	move_gizmo[in_axis] = make_triangle_mesh(EntityGizmoShapes::move_arrow(), handle_material);
+	scale_gizmo[in_axis] = make_triangle_mesh(EntityGizmoShapes::scale_arrow(), handle_material);
 	axis_gizmo[in_axis] = make_locked_axis_mesh(in_axis, material_hl);
 
 	// The squares are seen from both sides. One material, so the opacity setting reaches both of them.
@@ -239,12 +239,12 @@ void Entity3DEditor::_build_rotation_ring(int in_axis, const Color &in_color, co
 	const String body = in_axis == VIEW_RING_INDEX ? VIEW_RING_SHADER_BODY : AXIS_RING_SHADER_BODY;
 	shader->set_code(String(RING_SHADER_HEAD) + RING_SHADER_BASIS_FUNCTION + body + RING_SHADER_FRAGMENT);
 
-	Ref<ShaderMaterial> material;
-	material.instantiate();
-	material->set_render_priority(Material::RENDER_PRIORITY_MAX);
-	material->set_shader(shader);
-	material->set_shader_parameter("albedo", in_color);
-	rotate_gizmo_color[in_axis] = material;
+	Ref<ShaderMaterial> ring_material;
+	ring_material.instantiate();
+	ring_material->set_render_priority(Material::RENDER_PRIORITY_MAX);
+	ring_material->set_shader(shader);
+	ring_material->set_shader_parameter("albedo", in_color);
+	rotate_gizmo_color[in_axis] = ring_material;
 
 	Ref<SurfaceTool> tool;
 	tool.instantiate();
@@ -252,9 +252,9 @@ void Entity3DEditor::_build_rotation_ring(int in_axis, const Color &in_color, co
 	fill_indexed_surface(tool, EntityGizmoShapes::rotation_ring());
 	rotate_gizmo[in_axis].instantiate();
 	rotate_gizmo[in_axis]->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, tool->commit_to_arrays());
-	rotate_gizmo[in_axis]->surface_set_material(0, material);
+	rotate_gizmo[in_axis]->surface_set_material(0, ring_material);
 
-	Ref<ShaderMaterial> material_hl = material->duplicate();
+	Ref<ShaderMaterial> material_hl = ring_material->duplicate();
 	material_hl->set_shader_parameter("albedo", in_highlight);
 	rotate_gizmo_color_hl[in_axis] = material_hl;
 }

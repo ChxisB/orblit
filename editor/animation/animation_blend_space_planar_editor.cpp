@@ -37,16 +37,16 @@ void AnimationNodeBlendSpace2DEditor::_blend_space_changed() {
 }
 
 void AnimationNodeBlendSpace2DEditor::edit(const Ref<AnimationNode> &p_node) {
-	const Callable redraw = member_callable(this, &AnimationNodeBlendSpace2DEditor::_blend_space_changed);
+	const Callable redraw_callback = member_callable(this, &AnimationNodeBlendSpace2DEditor::_blend_space_changed);
 	if (blend_space.is_valid()) {
-		blend_space->disconnect("triangles_updated", redraw);
+		blend_space->disconnect("triangles_updated", redraw_callback);
 	}
 	blend_space = p_node;
 	read_only = false;
 
 	if (blend_space.is_valid()) {
 		read_only = EditorNode::get_singleton()->is_resource_read_only(blend_space);
-		blend_space->connect("triangles_updated", redraw);
+		blend_space->connect("triangles_updated", redraw_callback);
 		_update_space();
 	}
 	_apply_read_only();

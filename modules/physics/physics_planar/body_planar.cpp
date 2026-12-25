@@ -52,9 +52,9 @@ void OrblitBody2D::_compute_inertia(real_t in_total_area) {
 			continue;
 		}
 		const real_t shape_mass = area * mass / in_total_area;
-		const Transform2D transform = get_shape_transform(i);
-		const Vector2 from_center = transform.get_origin() - center_of_mass_local;
-		inertia += get_shape(i)->get_moment_of_inertia(shape_mass, transform.get_scale()) + shape_mass * from_center.length_squared();
+		const Transform2D shape_transform = get_shape_transform(i);
+		const Vector2 from_center = shape_transform.get_origin() - center_of_mass_local;
+		inertia += get_shape(i)->get_moment_of_inertia(shape_mass, shape_transform.get_scale()) + shape_mass * from_center.length_squared();
 	}
 }
 

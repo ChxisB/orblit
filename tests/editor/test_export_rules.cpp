@@ -38,7 +38,7 @@ TEST_CASE("[Editor][Export] A filter matches with and without the res prefix") {
 
 TEST_CASE("[Editor][Export] The seed follows the element type") {
 	const uint8_t unsigned_byte[1] = { 0xFF };
-	const char signed_byte[1] = { -1 };
+	const char signed_byte[1] = { char(-1) };
 	CHECK(ExportRules::mix_seed(0, uint64_t(7)) == 7);
 	CHECK(ExportRules::mix_seed(1, uint64_t(0)) == 33);
 	CHECK(ExportRules::mix_seed(0, unsigned_byte, 1) == 0xFF);

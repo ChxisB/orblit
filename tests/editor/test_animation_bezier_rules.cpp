@@ -41,7 +41,7 @@ TEST_CASE("[Editor] The curve view maps keys to pixels and back") {
 }
 
 TEST_CASE("[Editor] Without a drag the selected keys stay where they are") {
-	const SelectionTransform none;
+	const SelectionTransform none{};
 	CHECK(none.map_time(1.5) == doctest::Approx(1.5));
 	CHECK(none.map_value(-3) == doctest::Approx(-3));
 }

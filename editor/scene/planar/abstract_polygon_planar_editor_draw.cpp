@@ -132,8 +132,8 @@ void AbstractPolygon2DEditor::_draw_point_handles(Control *in_overlay, int in_po
 	const Vertex active_point = get_active_point();
 	for (int i = 0; i < in_shown.size(); i++) {
 		const Vertex vertex(in_polygon, i);
-		const Color modulate = vertex == active_point ? Color(0.4, 1, 1) : Color(1, 1, 1);
-		in_overlay->draw_texture(in_style.point_icon, in_shown[i] - in_style.point_icon->get_size() * 0.5, modulate);
+		const Color tint = vertex == active_point ? Color(0.4, 1, 1) : Color(1, 1, 1);
+		in_overlay->draw_texture(in_style.point_icon, in_shown[i] - in_style.point_icon->get_size() * 0.5, tint);
 		if (vertex == hover_point) {
 			in_style.draw_label(in_overlay, in_shown[i], String::num_int64(i));
 		}

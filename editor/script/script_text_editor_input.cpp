@@ -406,8 +406,8 @@ void ScriptTextEditor::_make_ste_context_menu(const MenuState &in_state) {
 }
 
 Dictionary ScriptTextEditor::_get_context_data() const {
-	EditorContextMenuPlugin::OptionsData data;
-	data["code_edit"] = _edit();
-	data["file_path"] = get_edited_resource()->get_path();
-	return data;
+	EditorContextMenuPlugin::OptionsData options;
+	options["code_edit"] = _edit();
+	options["file_path"] = get_edited_resource()->get_path();
+	return options;
 }
