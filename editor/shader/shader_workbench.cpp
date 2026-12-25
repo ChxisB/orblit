@@ -17,6 +17,7 @@
 #include "editor/script/script_editor_plugin.h"
 #include "editor/shader/shader_preview_viewport.h"
 #include "editor/themes/editor_scale.h"
+#include "editor/widgets/code_editor.h"
 #include "editor/widgets/editor_board.h"
 #include "scene/resources/material.h"
 #include "scene/spatial/mesh_instance_spatial.h"
@@ -168,9 +169,14 @@ void ShaderWorkbench::_build_editing() {
 void ShaderWorkbench::_follow() {
 	ScriptEditorBase *tab = container->get_current_editor();
 	const Ref<Resource> current = tab ? tab->get_edited_resource() : Ref<Resource>();
-	if (current != shown) {
-		_show(current);
+	if (current == shown) {
+		return;
 	}
+	// The code shares the panel with the preview and the values, so it has a narrow column.
+	if (TextEditorBase *text_tab = Object::cast_to<TextEditorBase>(tab)) {
+		text_tab->get_code_editor()->fit_narrow_column();
+	}
+	_show(current);
 }
 
 void ShaderWorkbench::_show(const Ref<Resource> &in_resource) {

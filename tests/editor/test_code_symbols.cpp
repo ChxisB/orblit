@@ -7,9 +7,11 @@ TEST_FORCE_LINK(test_code_symbols)
 
 #ifdef TOOLS_ENABLED
 
+#include "editor/settings/editor_settings.h"
 #include "editor/widgets/code_editor.h"
 #include "editor/widgets/code_symbols.h"
 #include "scene/ui/button.h"
+#include "scene/ui/code_edit.h"
 
 namespace TestCodeSymbols {
 
@@ -120,6 +122,23 @@ TEST_CASE("[Editor][CodeSymbols] The editor shows the symbols around the caret a
 		}
 	}
 	CHECK(String(",").join(crumbs) == "A,f");
+	heap_delete(editor);
+}
+
+TEST_CASE("[Editor][CodeTextEditor] A narrow column wraps long lines and keeps the minimap off when settings apply") {
+	// The Script editor registers the shortcuts this widget reads, and a test has none.
+	MUTE_ERROR_PRINTING
+	CodeTextEditor *editor = heap_new(CodeTextEditor);
+	UNMUTE_ERROR_PRINTING
+	EditorSettings::get_singleton()->set_manually("text_editor/appearance/minimap/show_minimap", true);
+	editor->update_editor_settings();
+	REQUIRE(editor->get_text_editor()->is_drawing_minimap());
+
+	editor->fit_narrow_column();
+	editor->update_editor_settings();
+
+	CHECK_FALSE(editor->get_text_editor()->is_drawing_minimap());
+	CHECK(editor->get_text_editor()->get_line_wrapping_mode() == TextEdit::LINE_WRAPPING_BOUNDARY);
 	heap_delete(editor);
 }
 
