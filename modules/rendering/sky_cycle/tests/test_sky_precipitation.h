@@ -16,6 +16,7 @@
 #ifdef MODULE_PHYSICS_SPATIAL_ENABLED
 #include "scene/resources/spatial/box_shape_spatial.h"
 #include "scene/spatial/physics/collision_shape_spatial.h"
+#include "scene/spatial/physics/rigid_body_spatial.h"
 #include "scene/spatial/physics/static_body_spatial.h"
 #include "systems/physics_spatial/physics_system_spatial.h"
 #endif
@@ -125,6 +126,24 @@ TEST_CASE("[Sky][SkyCycle][Stage][Physics] The shelter finds a roof around the c
 	roof->add_child(shape);
 	roof->set_position(Vector3(0, 3, 0));
 	Stage::get_singleton()->get_root()->add_child(roof);
+	// A second roof far overhead, and a pile of loose bodies on the first one.
+	StaticBody3D *high = heap_new(StaticBody3D);
+	CollisionShape3D *high_shape = heap_new(CollisionShape3D);
+	high_shape->set_shape(box);
+	high->add_child(high_shape);
+	high->set_position(Vector3(10, 60, 10));
+	Stage::get_singleton()->get_root()->add_child(high);
+	Vector<RigidBody3D *> pile;
+	for (int i = 0; i < 5; i++) {
+		RigidBody3D *body = heap_new(RigidBody3D);
+		CollisionShape3D *body_shape = heap_new(CollisionShape3D);
+		body_shape->set_shape(box);
+		body->add_child(body_shape);
+		body->set_freeze_enabled(true);
+		body->set_position(Vector3(0, 4 + i, 0));
+		Stage::get_singleton()->get_root()->add_child(body);
+		pile.push_back(body);
+	}
 	Camera3D *camera = heap_new(Camera3D);
 	camera->set_position(Vector3(0, 1.6, 0));
 	Stage::get_singleton()->get_root()->add_child(camera);
@@ -142,10 +161,15 @@ TEST_CASE("[Sky][SkyCycle][Stage][Physics] The shelter finds a roof around the c
 	const SkyPrecipitation *precipitation = get_precipitation(sky);
 	REQUIRE(precipitation);
 	CHECK(precipitation->get_shelter().get_height(Vector2(0.5, 0.5)) == doctest::Approx(3.1));
-	CHECK(precipitation->get_shelter().get_height(Vector2(9.5, 9.5)) == SkyShelter::OPEN);
+	CHECK(precipitation->get_shelter().get_height(Vector2(9.5, 9.5)) == doctest::Approx(60.1));
+	CHECK(precipitation->get_shelter().get_height(Vector2(-9.5, -9.5)) == SkyShelter::OPEN);
 
 	leave_stage(sky);
+	for (RigidBody3D *body : pile) {
+		heap_delete(body);
+	}
 	heap_delete(camera);
+	heap_delete(high);
 	heap_delete(roof);
 }
 

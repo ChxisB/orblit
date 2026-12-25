@@ -651,6 +651,8 @@ void SkyCycle::apply_weather(const SkyWeatherValues &in_values) {
 
 void SkyCycle::change_weather(const Ref<SkyWeather> &in_weather, double in_seconds) {
 	RETURN_IF(in_weather.is_null() || !Math::is_finite(in_seconds));
+	// Time already waiting belongs to the sky before this change.
+	apply_pending_time();
 	weather_change.from = get_weather_values();
 	weather_change.to = in_weather->get_values();
 	weather_change.done = 0.0;
@@ -674,9 +676,12 @@ void SkyCycle::advance_clock(double in_seconds) {
 		return;
 	}
 	pending_seconds += in_seconds;
-	if (Math::abs(pending_seconds) < (weather_change.is_running() ? WEATHER_STEP : WRITE_STEP)) {
-		return;
+	if (Math::abs(pending_seconds) >= (weather_change.is_running() ? WEATHER_STEP : WRITE_STEP)) {
+		apply_pending_time();
 	}
+}
+
+void SkyCycle::apply_pending_time() {
 	const double seconds = pending_seconds;
 	pending_seconds = 0.0;
 

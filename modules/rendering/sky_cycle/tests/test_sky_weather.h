@@ -108,6 +108,27 @@ TEST_CASE("[Sky][SkyCycle][Stage] A change of weather moves in finer steps than 
 	leave_stage(sky);
 }
 
+TEST_CASE("[Sky][SkyCycle][Stage] Time already waiting does not count toward a new change") {
+	SkyCycle *sky = make_equinox_sky(12.0);
+	sky->set_overcast(0.0);
+	enter_stage(sky);
+	sky->advance_clock(0.45);
+	sky->change_weather(make_weather(SkyWeather::PRESET_STORM), 1.0);
+	sky->advance_clock(0.1);
+	CHECK(sky->get_overcast() == doctest::Approx(0.1));
+	leave_stage(sky);
+}
+
+#ifdef TOOLS_ENABLED
+
+TEST_CASE("[Sky][SkyWeather] The editor undoes a preset with the values it fills") {
+	List<StringName> linked;
+	ClassRegistry::get_linked_properties_info("SkyWeather", "preset", &linked);
+	CHECK(linked.size() == 9);
+}
+
+#endif // TOOLS_ENABLED
+
 TEST_CASE("[Sky][SkyCycle][Stage] Overcast dims the sun and reaches the shader") {
 	SkyCycle *sky = make_equinox_sky(12.0);
 	enter_stage(sky);

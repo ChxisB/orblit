@@ -287,10 +287,11 @@ vec3 sky_color(vec3 dir) {
 
 // Cloud over the whole sky takes its color and some of its light. With the sun
 // hidden, no part of it is brighter than the air at the horizon.
-vec3 gray_by_overcast(vec3 color) {
+vec3 gray_by_overcast(vec3 color, float height) {
 	const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 	float gray = min(dot(color, LUMA), dot(horizon_color, LUMA)) * 0.65;
-	return mix(color, vec3(gray), overcast);
+	// The ground below keeps its own color.
+	return mix(color, vec3(gray), overcast * smoothstep(-0.08, 0.0, height));
 }
 
 void sky() {
@@ -308,10 +309,10 @@ void sky() {
 		vec4 clouds = AT_CUBEMAP_PASS ? cloud_veil(EYEDIR) : cloud_layers(EYEDIR);
 #endif
 		// The clouds hide what is behind them, the discs and the stars too.
-		COLOR = linear_to_output(gray_by_overcast(sky_color(EYEDIR) * (1.0 - clouds.a) + clouds.rgb));
+		COLOR = linear_to_output(gray_by_overcast(sky_color(EYEDIR) * (1.0 - clouds.a) + clouds.rgb, EYEDIR.y));
 	}
 #else
-	COLOR = linear_to_output(gray_by_overcast(sky_color(EYEDIR)));
+	COLOR = linear_to_output(gray_by_overcast(sky_color(EYEDIR), EYEDIR.y));
 #endif
 }
 )GLSL";

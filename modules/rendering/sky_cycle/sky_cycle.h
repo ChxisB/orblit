@@ -117,6 +117,7 @@ class SkyCycle final : public WorldEnvironment {
 	SkyWeatherValues get_weather_values() const;
 	void apply_weather(const SkyWeatherValues &in_values);
 	void advance_weather(double in_seconds);
+	void apply_pending_time();
 
 protected:
 	void _notification(int in_what);

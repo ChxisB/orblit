@@ -224,6 +224,13 @@ void SkyWeather::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "rain", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_rain", "get_rain");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "snow", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_snow", "get_snow");
 
+	// The editor undoes a preset with the values it filled, and a value with the
+	// preset it cleared.
+	for (const char *value : { "cloud_coverage", "cloud_density", "cirrus_coverage", "cloud_wind", "haze", "fog_density", "overcast", "rain", "snow" }) {
+		ADD_LINKED_PROPERTY("preset", value);
+		ADD_LINKED_PROPERTY(value, "preset");
+	}
+
 	BIND_ENUM_VALUE(PRESET_CUSTOM);
 	BIND_ENUM_VALUE(PRESET_CLEAR);
 	BIND_ENUM_VALUE(PRESET_FAIR);

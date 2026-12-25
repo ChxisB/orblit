@@ -21,6 +21,7 @@ private:
 	Vector2i held[CELLS * CELLS];
 	Ref<Image> heights = Image::create_empty(CELLS, CELLS, false, Image::FORMAT_RF);
 	Ref<ImageTexture> texture;
+	Vector2 low;
 	int next = 0;
 	bool changed = false;
 
@@ -44,6 +45,7 @@ public:
 	template <typename F>
 	void update(const Vector2 &in_around, int in_budget, F &&in_height_at) {
 		const Vector2i first = cell_of(in_around) - Vector2i(CELLS / 2, CELLS / 2);
+		low = Vector2(first) * CELL_SIZE;
 		for (int i = 0; i < CELLS * CELLS; i++) {
 			const Vector2i cell = first + Vector2i(i % CELLS, i / CELLS);
 			const Vector2i texel = texel_of(cell);
@@ -67,13 +69,17 @@ public:
 		return held[texel.y * CELLS + texel.x] == cell ? heights->get_pixelv(texel).r : OPEN;
 	}
 
-	// Made on the first call, so a grid with no renderer can still be used.
-	const Ref<ImageTexture> &get_texture() {
+	// The corner the grid covers from. Past it the texels hold other places.
+	Vector2 get_low() const { return low; }
+
+	// Apart from the constructor, so a grid with no renderer can still be used.
+	void make_texture() {
 		if (texture.is_null()) {
 			texture = ImageTexture::create_from_image(heights);
 		}
-		return texture;
 	}
+
+	const Ref<ImageTexture> &get_texture() const { return texture; }
 
 	SkyShelter() {
 		heights->fill(Color(OPEN, 0, 0));

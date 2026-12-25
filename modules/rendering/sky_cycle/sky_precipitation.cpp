@@ -36,6 +36,7 @@ uniform vec3 fall;
 uniform vec3 offset;
 uniform vec3 box;
 uniform float shelter_span;
+uniform vec2 shelter_low;
 
 varying float fade;
 
@@ -62,7 +63,9 @@ void vertex() {
 	vec3 side = normalize(cross(along, to_camera) + vec3(0.0001, 0.0, 0.0));
 	VERTEX = center + side * corner.x * 0.015 + along * corner.y * 0.45;
 #endif
-	if (center.y < textureLod(shelter, center.xz / shelter_span, 0.0).r) {
+	// Past the grid the texels hold other places, so it counts as open there.
+	vec2 from_middle = abs(center.xz - shelter_low - shelter_span * 0.5);
+	if (max(from_middle.x, from_middle.y) < shelter_span * 0.5 && center.y < textureLod(shelter, center.xz / shelter_span, 0.0).r) {
 		VERTEX = center;
 	}
 }
@@ -90,16 +93,19 @@ Vector<float> make_identity_buffer(int in_count) {
 
 #ifndef PHYSICS_SPATIAL_DISABLED
 
-// Rays start and end this far above and below the camera.
-constexpr real_t SEARCH_HEIGHT = 40.0;
-constexpr int MAX_SKIPS = 3;
+// Rays start high enough to find the roof of a hangar or a cave, and end well
+// below the lowest drop.
+constexpr real_t SEARCH_UP = 500.0;
+constexpr real_t SEARCH_DOWN = 40.0;
+// Bodies piled over a place are passed one ray each.
+constexpr int MAX_SKIPS = 16;
 
 // The top of the highest still collider over a point. A character or a loose
 // body is not a roof, so the ray goes past it.
 float find_roof(PhysicsDirectSpaceState3D *in_space, const Vector2 &in_at, real_t in_height) {
 	PS3DT::RayParameters ray;
-	ray.from = Vector3(in_at.x, in_height + SEARCH_HEIGHT, in_at.y);
-	ray.to = Vector3(in_at.x, in_height - SEARCH_HEIGHT, in_at.y);
+	ray.from = Vector3(in_at.x, in_height + SEARCH_UP, in_at.y);
+	ray.to = Vector3(in_at.x, in_height - SEARCH_DOWN, in_at.y);
 	for (int skips = 0; skips <= MAX_SKIPS; skips++) {
 		PS3DT::RayResult hit;
 		if (!in_space->intersect_ray(ray, hit)) {
@@ -126,6 +132,7 @@ void SkyPrecipitation::make(Kind &r_kind) {
 	r_kind.material->set_shader(shader);
 	// Drawn after other see-through things, or water behind a drop would paint over it.
 	r_kind.material->set_render_priority(1);
+	shelter.make_texture();
 	r_kind.material->set_shader_parameter("shelter", shelter.get_texture());
 	r_kind.material->set_shader_parameter("shelter_span", SkyShelter::CELLS * SkyShelter::CELL_SIZE);
 	r_kind.material->set_shader_parameter("box", BOX);
@@ -198,6 +205,11 @@ void SkyPrecipitation::cast_shelter() {
 	}
 	const Vector3 eye = camera->get_global_position();
 	shelter.update(Vector2(eye.x, eye.z), RAYS_PER_STEP, [space, eye](const Vector2 &in_at) { return find_roof(space, in_at, eye.y); });
+	for (const Kind *kind : { &rain, &snow }) {
+		if (kind->material.is_valid()) {
+			kind->material->set_shader_parameter("shelter_low", shelter.get_low());
+		}
+	}
 #endif // PHYSICS_SPATIAL_DISABLED
 }
 

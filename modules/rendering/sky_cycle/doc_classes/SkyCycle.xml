@@ -20,7 +20,7 @@
 			<return type="void" />
 			<param index="0" name="seconds" type="float" />
 			<description>
-				Moves the clouds on by [param seconds] of real time with [member cloud_wind]. Moves the clock on too, so a day passes in [member day_length] seconds. A negative value moves both back. The clock does nothing while [member day_length] is [code]0[/code]. Nothing moves if [param seconds] is not finite. The sky moves on at most twice a second, because each move makes the engine draw its reflections again. Calls that add up to less than half a second wait, and take effect together with the call that crosses it.
+				Moves the clouds on by [param seconds] of real time with [member cloud_wind]. Moves the clock on too, so a day passes in [member day_length] seconds. A negative value moves both back. The clock does nothing while [member day_length] is [code]0[/code]. Nothing moves if [param seconds] is not finite. The sky moves on at most twice a second, because each move makes the engine draw its reflections again. Calls that add up to less than half a second wait, and take effect together with the call that crosses it. While a change from [method change_weather] runs, the sky moves on up to ten times a second.
 			</description>
 		</method>
 		<method name="change_weather">
@@ -124,7 +124,7 @@
 			How much the cloud covers the whole sky, from [code]0[/code] to [code]1[/code]. It grays the sky and the fog, hides the sun, the moon and the stars, and dims their light. At [code]1[/code] it leaves 15% of the direct light. Values outside the range are clamped.
 		</member>
 		<member name="rain" type="float" setter="set_rain" getter="get_rain" default="0.0">
-			How hard it rains, from [code]0[/code] to [code]1[/code]. The drops fall in a box around the camera and lean with [member cloud_wind]. A collider over a place keeps rain out of it, except a [CharacterBody3D] or a [RigidBody3D]. In the editor the drops stand still and nothing keeps them out. At [code]0[/code] nothing is made or drawn. Values outside the range are clamped.
+			How hard it rains, from [code]0[/code] to [code]1[/code]. The drops fall in a box around the camera and lean with [member cloud_wind]. A collider up to 500 m above keeps rain out of a place, except a [CharacterBody3D] or a [RigidBody3D]. Colliders are looked for within 16 m of the camera of the sky's viewport. In the editor the drops stand still and nothing keeps them out. At [code]0[/code] nothing is made or drawn. Values outside the range are clamped.
 		</member>
 		<member name="snow" type="float" setter="set_snow" getter="get_snow" default="0.0">
 			How hard it snows, from [code]0[/code] to [code]1[/code]. Flakes drift with [member cloud_wind] and are kept out by the same colliders as [member rain]. At [code]0[/code] nothing is made or drawn. Values outside the range are clamped.
