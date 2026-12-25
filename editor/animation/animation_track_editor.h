@@ -21,8 +21,10 @@ class AnimationTrackEditor;
 class AnimationTrackEdit;
 class CheckBox;
 class ColorPickerButton;
+class EditorAnimationGuide;
 class EditorSpinSlider;
 class HSlider;
+class Label;
 class OptionButton;
 class PanelContainer;
 class StageDialog;
@@ -491,6 +493,9 @@ protected:
 	virtual void gui_input(const Ref<InputEvent> &in_event) override;
 
 public:
+	// What a track's row calls the setting it moves, such as "Tint · A".
+	static String get_property_label(const StringName &in_class, const String &in_subnames);
+
 	virtual Variant get_drag_data(const Point2 &in_point) override;
 	virtual bool can_drop_data(const Point2 &in_point, const Variant &in_data_arg) const override;
 	virtual void drop_data(const Point2 &in_point, const Variant &in_data_arg) override;
@@ -602,10 +607,13 @@ class AnimationTrackEditor : public VBoxContainer {
 	MarginContainer *timeline_mc = nullptr;
 	void _update_timeline_margins();
 
-	VBoxContainer *info_message_vbox = nullptr;
-	Label *info_message = nullptr;
-	Button *add_animation_player = nullptr;
+	EditorAnimationGuide *guide = nullptr;
+	Label *pose_hint = nullptr;
+	bool player_missing = true;
+	bool scene_missing = false;
 	void _add_animation_player();
+	void _guide_pressed();
+	void _update_guide();
 
 	AnimationTimelineEdit *timeline = nullptr;
 	AnimationMarkerEdit *marker_edit = nullptr;
@@ -955,7 +963,7 @@ public:
 	void make_insert_queue();
 	void commit_insert_queue();
 
-	void show_select_node_warning(bool in_show);
+	void set_player_missing(bool in_missing);
 	void show_dummy_player_warning(bool in_show);
 	void show_inactive_player_warning(bool in_show);
 

@@ -68,6 +68,7 @@ class AnimationPlayerEditor : public EditorDock {
 	Button *play_bw = nullptr;
 	Button *play_bw_from = nullptr;
 	Button *autoplay = nullptr;
+	Button *new_animation = nullptr;
 
 	MenuButton *tool_anim = nullptr;
 	Button *onion_toggle = nullptr;
@@ -159,7 +160,6 @@ class AnimationPlayerEditor : public EditorDock {
 	void _autoplay_pressed();
 	void _stop_pressed();
 	void _animation_selected(int in_which);
-	void _animation_new();
 	void _animation_rename();
 	void _animation_name_edited();
 
@@ -232,6 +232,9 @@ public:
 	Entity *get_cached_root_node() const;
 
 	static AnimationPlayerEditor *get_singleton() { return singleton; }
+
+	// Asks for a name, then adds the animation to the player being edited.
+	void create_animation();
 
 	bool is_pinned() const { return pin->is_pressed(); }
 	void unpin() {
