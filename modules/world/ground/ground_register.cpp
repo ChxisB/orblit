@@ -6,6 +6,7 @@
 #include "ground_register.h"
 
 #include "ground_brush.h"
+#include "ground_grass_surface.h"
 #include "ground_palette.h"
 #include "ground_prop.h"
 #include "ground_slot.h"
@@ -25,6 +26,8 @@ void initialize_ground_module(ModuleInitializationLevel in_level) {
 	ORBLIT_REGISTER_CLASS(GroundSlot);
 	ORBLIT_REGISTER_CLASS(GroundPalette);
 	ORBLIT_REGISTER_CLASS(GroundProp);
+	ORBLIT_REGISTER_CLASS(GroundGrass);
+	ORBLIT_REGISTER_INTERNAL_CLASS(GroundGrassSurface);
 	ORBLIT_REGISTER_CLASS(Ground3D);
 #ifndef NAVIGATION_SPATIAL_DISABLED
 	Ground3D::navmesh_parse_init();

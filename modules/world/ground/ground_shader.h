@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "core/string/ustring.h"
+
 // The vertex shader places every vertex of the ground mesh. A vertex is stored
 // as (cell x, level, cell z). The shader snaps each level to the camera, so
 // the mesh never changes and the CPU does nothing per frame. The fragment
@@ -10,29 +12,20 @@
 // The bit positions of a cover word match CoverTexel.
 namespace GroundShader {
 
-constexpr const char *CODE = R"GLSL(
-shader_type spatial;
-
-uniform sampler2DArray heights : filter_nearest;
+// The textures of a ground and how to read them. The grass shader reads the
+// same ones, so both agree on where the ground is and what paints it.
+constexpr const char *LOOKUP = R"GLSL(uniform sampler2DArray heights : filter_nearest;
 uniform sampler2DArray covers : filter_nearest;
 uniform sampler2DArray colors : source_color, filter_nearest;
 uniform sampler2D regions : filter_nearest;
-uniform sampler2DArray albedo_array : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2DArray normal_array : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform int tile_size = 256;
 uniform float vertex_spacing = 1.0;
 uniform int ring_cells = 64;
 uniform int region_half = 64;
 uniform int slot_count = 0;
-uniform float repeat_length[32];
 uniform int auto_base = 0;
 uniform int auto_overlay = 1;
 uniform float auto_slope = 35.0;
-uniform float blend_depth = 0.2;
-
-varying float valid;
-varying float upness;
-varying vec2 ground_xz;
 
 // The array layer holding a texel, or -1 where no tile covers it. `inside`
 // is the texel inside that tile.
@@ -62,6 +55,35 @@ float texel_height(ivec2 texel, out bool present) {
 float height_at(vec2 position, out bool present) {
 	return texel_height(ivec2(round(position / vertex_spacing)), present);
 }
+
+// A cover word names a base slot, an overlay slot and how far the overlay
+// shows. The auto flag swaps in the palette rule, which follows the slope.
+void pick_slots(uint bits, float slope_blend, out int base, out int overlay, out float blend) {
+	base = int(bits >> 27u);
+	overlay = int((bits >> 22u) & 31u);
+	blend = float((bits >> 14u) & 255u) / 255.0;
+	if ((bits & 1u) != 0u) {
+		base = auto_base;
+		overlay = auto_overlay;
+		blend = slope_blend;
+	}
+	base = min(base, slot_count - 1);
+	overlay = min(overlay, slot_count - 1);
+}
+)GLSL";
+
+constexpr const char *CODE = R"GLSL(
+shader_type spatial;
+
+// ground lookup
+uniform sampler2DArray albedo_array : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray normal_array : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float repeat_length[32];
+uniform float blend_depth = 0.2;
+
+varying float valid;
+varying float upness;
+varying vec2 ground_xz;
 
 float neighbour_height(vec2 position, float fallback) {
 	bool present;
@@ -129,21 +151,6 @@ void vertex() {
 	NORMAL = normal;
 	TANGENT = normalize(cross(normal, vec3(0.0, 0.0, 1.0)));
 	BINORMAL = cross(normal, TANGENT);
-}
-
-// A cover word names a base slot, an overlay slot and how far the overlay
-// shows. The auto flag swaps in the palette rule, which follows the slope.
-void pick_slots(uint bits, float slope_blend, out int base, out int overlay, out float blend) {
-	base = int(bits >> 27u);
-	overlay = int((bits >> 22u) & 31u);
-	blend = float((bits >> 14u) & 255u) / 255.0;
-	if ((bits & 1u) != 0u) {
-		base = auto_base;
-		overlay = auto_overlay;
-		blend = slope_blend;
-	}
-	base = min(base, slot_count - 1);
-	overlay = min(overlay, slot_count - 1);
 }
 
 // The overlay wins where its height plus the blend is above the base height
@@ -274,5 +281,9 @@ void fragment() {
 	}
 }
 )GLSL";
+
+inline String get_code() {
+	return String(CODE).replace("// ground lookup", LOOKUP);
+}
 
 } // namespace GroundShader
