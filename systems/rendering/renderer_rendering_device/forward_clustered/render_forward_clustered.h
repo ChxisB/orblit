@@ -8,6 +8,7 @@
 #include "systems/rendering/renderer_rendering_device/cluster_builder_rendering_device.h"
 #include "systems/rendering/renderer_rendering_device/effects/fsr2.h"
 #include "systems/rendering/renderer_rendering_device/effects/motion_vectors_store.h"
+#include "systems/rendering/renderer_rendering_device/effects/multimesh_cull.h"
 #include "systems/rendering/renderer_rendering_device/effects/ss_effects.h"
 #include "systems/rendering/renderer_rendering_device/effects/taa.h"
 #include "systems/rendering/renderer_rendering_device/forward_clustered/scene_shader_forward_clustered.h"
@@ -212,6 +213,9 @@ private:
 		bool use_directional_soft_shadow = false;
 		SceneShaderForwardClustered::ShaderSpecialization base_specialization = {};
 		bool use_material_feedback = false;
+		// The culled views the draws may use. A run of 0 draws every instance.
+		uint32_t cull_slot = 0;
+		uint64_t cull_run = 0;
 
 		RenderListParameters(GeometryInstanceSurfaceDataCache **in_elements, RenderElementInfo *in_element_info, int in_element_count, bool in_reverse_cull, PassMode in_pass_mode, uint32_t in_color_pass_flags, bool in_no_gi, bool in_use_directional_soft_shadows, RID in_render_pass_uniform_set, bool in_force_wireframe = false, const Vector2 &in_uv_offset = Vector2(), float in_lod_distance_multiplier = 0.0, float in_screen_mesh_lod_threshold = 0.0, uint32_t in_view_count = 1, uint32_t in_element_offset = 0, SceneShaderForwardClustered::ShaderSpecialization in_base_specialization = {}, bool in_use_material_feedback = false) {
 			elements = in_elements;
@@ -425,6 +429,7 @@ private:
 			bool flip_cull;
 
 			uint32_t uniform_buffer_index;
+			uint32_t cull_slot = 0;
 		};
 
 		LocalVector<ShadowPass> shadow_passes;
@@ -564,6 +569,8 @@ private:
 		bool can_sdfgi = false;
 		bool using_projectors = false;
 		bool using_softshadows = false;
+		// Allocated the first time the GPU culls this multimesh.
+		RendererRD::MultiMeshCull::Views *cull_views = nullptr;
 
 		//used during setup
 		uint64_t prev_transform_change_frame = 0xFFFFFFFF;
@@ -595,6 +602,27 @@ private:
 
 		virtual void set_softshadow_projector_pairing(bool in_softshadow, bool in_projector) override;
 	};
+
+	/* GPU culling of multimesh instances */
+
+	// The sides of the camera or shadow split that a list draws for.
+	struct CullView {
+		uint32_t slot = 0;
+		const Plane *planes = nullptr;
+		uint32_t plane_count = 0;
+	};
+
+	// Null when the GPU does not cull multimeshes.
+	RendererRD::MultiMeshCull *multimesh_cull = nullptr;
+
+	[[nodiscard]] static bool _is_gpu_culled(const GeometryInstanceForwardClustered *p_instance);
+	[[nodiscard]] bool _can_cull_with(const SceneShaderForwardClustered::ShaderData *p_shader, float p_cull_margin) const;
+	[[nodiscard]] RendererRD::MultiMeshCull::Request _build_cull_request(const GeometryInstanceForwardClustered *p_instance, const CullView &p_view) const;
+	void _queue_multimesh_culling(RenderListType p_render_list, uint32_t p_from, uint32_t p_count, const CullView &p_view);
+	// These two queue work and return what its draws need to read it, or 0.
+	[[nodiscard]] uint64_t _cull_camera_multimeshes(const RenderSceneDataRD &p_scene_data);
+	[[nodiscard]] uint32_t _queue_shadow_culling(uint32_t p_from, uint32_t p_count, const Vector<Plane> &p_planes);
+	[[nodiscard]] const RendererRD::MultiMeshCull::View *_find_culled_view(const GeometryInstanceForwardClustered *p_instance, const SceneShaderForwardClustered::ShaderData *p_shader, const RenderListParameters &p_params, uint32_t p_command) const;
 
 	// These are not used in the Forward+ path, it has different light clustering tech.
 	virtual uint32_t get_max_lights_total() override { return 0; }

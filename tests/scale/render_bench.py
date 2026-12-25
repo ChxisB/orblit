@@ -172,7 +172,8 @@ def run(engine, folder, frames):
     done = subprocess.run(command, capture_output=True, text=True, timeout=900)
     reports = parse(done.stdout)
     if done.returncode != 0 or not reports:
-        sys.exit(f"{folder.name}: no timings. Exit {done.returncode}.\n{done.stdout[-2000:]}{done.stderr[-2000:]}")
+        why = f"no timings. Exit {done.returncode}. A report needs two seconds, so --frames may be too low."
+        sys.exit(f"{folder.name}: {why}\n{done.stdout[-2000:]}{done.stderr[-2000:]}")
     return average(reports)
 
 
@@ -190,7 +191,7 @@ def main():
     parser.add_argument("engine")
     parser.add_argument("--scene", choices=SCENES, action="append")
     parser.add_argument("--count", type=int, help="things in each scene")
-    parser.add_argument("--frames", type=int, default=600)
+    parser.add_argument("--frames", type=int, default=1800)
     parser.add_argument("--repeat", type=int, default=3)
     parser.add_argument("--out", type=pathlib.Path)
     parser.add_argument("--baseline", type=pathlib.Path)

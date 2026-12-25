@@ -3677,6 +3677,7 @@ void RenderingSystem::init() {
 	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::INT, "rendering/textures/light_projectors/filter", PROPERTY_HINT_ENUM, "Nearest (Fast),Linear (Fast),Nearest Mipmap (Fast),Linear Mipmap (Fast),Nearest Mipmap Anisotropic (Average),Linear Mipmap Anisotropic (Average)"), RenderingSystemEnums::LIGHT_PROJECTOR_FILTER_LINEAR_MIPMAPS);
 
 	DEFINE_PROJECT_SETTING_RESTART(PropertyInfo(Variant::INT, "rendering/occlusion_culling/occlusion_rays_per_thread", PROPERTY_HINT_RANGE, "1,2048,1,or_greater"), 512);
+	DEFINE_PROJECT_SETTING_RESTART("rendering/culling/gpu_multimesh_culling", true);
 
 	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::INT, "rendering/environment/glow/upscale_mode", PROPERTY_HINT_ENUM, "Linear (Fast),Bicubic (Slow)"), 1);
 	DEFINE_PROJECT_SETTING("rendering/environment/glow/upscale_mode.mobile", 0);

@@ -54,6 +54,7 @@ void SceneShaderForwardClustered::ShaderData::set_code(const String &in_code_arg
 	uses_time = false;
 	writes_modelview_or_projection = false;
 	uses_world_coordinates = false;
+	skips_vertex_transform = false;
 	uses_particle_trails = false;
 	uses_z_clip_scale = false;
 
@@ -94,6 +95,7 @@ void SceneShaderForwardClustered::ShaderData::set_code(const String &in_code_arg
 	actions.render_mode_flags["wireframe"] = &wireframe;
 	actions.render_mode_flags["particle_trails"] = &uses_particle_trails;
 	actions.render_mode_flags["world_vertex_coords"] = &uses_world_coordinates;
+	actions.render_mode_flags["skip_vertex_transform"] = &skips_vertex_transform;
 
 	actions.usage_flag_pointers["ALPHA"] = &uses_alpha;
 	actions.usage_flag_pointers["ALPHA_SCISSOR_THRESHOLD"] = &uses_alpha_clip;
@@ -699,7 +701,7 @@ void SceneShaderForwardClustered::init(const String in_defines) {
 		actions.renames["UV2"] = "uv2_interp";
 		actions.renames["COLOR"] = "color_interp";
 		actions.renames["POINT_SIZE"] = "point_size";
-		actions.renames["INSTANCE_ID"] = "INSTANCE_INDEX";
+		actions.renames["INSTANCE_ID"] = "draw_instance_id";
 		actions.renames["VERTEX_ID"] = "VERTEX_INDEX";
 		actions.renames["Z_CLIP_SCALE"] = "z_clip_scale";
 
@@ -987,6 +989,8 @@ void fragment() {
 		u.uniform_type = RenderingDevice::UNIFORM_TYPE_STORAGE_BUFFER;
 		u.append_id(default_vec4_xform_buffer);
 		u.binding = 0;
+		uniforms.push_back(u);
+		u.binding = 1; // The visible list, which only culled draws read.
 		uniforms.push_back(u);
 
 		default_vec4_xform_uniform_set = RenderingDevice::get_singleton()->uniform_set_create(uniforms, default_shader_rd, RenderForwardClustered::TRANSFORMS_UNIFORM_SET);

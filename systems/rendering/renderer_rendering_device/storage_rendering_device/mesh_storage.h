@@ -441,6 +441,12 @@ public:
 		return s->index_count ? s->index_count : s->vertex_count;
 	}
 
+	// The index or vertex count of one draw of a surface at a LOD.
+	_FORCE_INLINE_ uint32_t mesh_surface_get_draw_count(void *in_surface, uint32_t in_lod) const {
+		Mesh::Surface *s = reinterpret_cast<Mesh::Surface *>(in_surface);
+		return in_lod == 0 ? mesh_surface_get_vertices_drawn_count(in_surface) : s->lods[in_lod - 1].index_count;
+	}
+
 	_FORCE_INLINE_ AABB mesh_surface_get_aabb(void *in_surface) {
 		Mesh::Surface *s = reinterpret_cast<Mesh::Surface *>(in_surface);
 		return s->aabb;
@@ -721,6 +727,10 @@ public:
 			u.binding = 0;
 			u.append_id(multimesh->buffer);
 			uniforms.push_back(u);
+			// The visible list. Only culled draws read it, from their own sets.
+			u.binding = 1;
+			u.set_id(0, default_rd_storage_buffer);
+			uniforms.push_back(u);
 			multimesh->uniform_set_3d = RenderingDevice::get_singleton()->uniform_set_create(uniforms, in_shader, in_set_arg);
 		}
 
@@ -789,6 +799,9 @@ public:
 			u.uniform_type = RenderingDevice::UNIFORM_TYPE_STORAGE_BUFFER;
 			u.binding = 0;
 			u.append_id(skeleton->buffer);
+			uniforms.push_back(u);
+			u.binding = 1;
+			u.set_id(0, default_rd_storage_buffer);
 			uniforms.push_back(u);
 			skeleton->uniform_set_3d = RenderingDevice::get_singleton()->uniform_set_create(uniforms, in_shader, in_set_arg);
 		}
