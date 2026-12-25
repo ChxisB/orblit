@@ -65,14 +65,14 @@ Vector<float> make_buffer(const LocalVector<Vector3i> &in_cells) {
 
 void GroundGrassSurface::_build_tufts(const GroundGrass &in_grass) {
 	const LocalVector<Vector3i> cells = in_grass.make_cells();
-	Ref<MultiMesh> multimesh;
-	multimesh.instantiate();
-	multimesh->set_transform_format(MultiMesh::TRANSFORM_3D);
-	multimesh->set_use_custom_data(true);
-	multimesh->set_mesh(make_tuft());
-	multimesh->set_instance_count(cells.size());
-	multimesh->set_buffer(make_buffer(cells));
-	set_multimesh(multimesh);
+	Ref<MultiMesh> tufts;
+	tufts.instantiate();
+	tufts->set_transform_format(MultiMesh::TRANSFORM_3D);
+	tufts->set_use_custom_data(true);
+	tufts->set_mesh(make_tuft());
+	tufts->set_instance_count(cells.size());
+	tufts->set_buffer(make_buffer(cells));
+	set_multimesh(tufts);
 }
 
 void GroundGrassSurface::show_grass(const GroundGrass &in_grass) {
