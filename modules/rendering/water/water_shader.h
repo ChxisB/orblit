@@ -402,7 +402,11 @@ vec3 sea_offset(vec2 rest, vec2 camera, inout vec3 slope) {
 void vertex() {
 	ivec2 index = ivec2(round(VERTEX.xz));
 	int level = int(VERTEX.y + 0.5);
-	vec2 camera = (inverse(MODEL_MATRIX) * vec4(MAIN_CAM_INV_VIEW_MATRIX[3].xyz, 1.0)).xz;
+	// The sea only moves, turns and scales, so this undoes it without a full inverse per vertex.
+	mat3 basis = mat3(MODEL_MATRIX);
+	vec2 camera = ((MAIN_CAM_INV_VIEW_MATRIX[3].xyz - MODEL_MATRIX[3].xyz) * basis /
+			vec3(dot(basis[0], basis[0]), dot(basis[1], basis[1]), dot(basis[2], basis[2])))
+			.xz;
 	rest_point = clipmap_place(index, level, camera, vertex_spacing, ring_cells);
 	ivec2 seam = clipmap_seam(index, ring_cells);
 	vec3 slope = vec3(0.0, 1.0, 0.0);
