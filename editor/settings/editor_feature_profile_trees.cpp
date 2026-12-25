@@ -3,12 +3,11 @@
 
 // The two trees of the profile dialog: what the edited profile turns off.
 
-#include "editor/settings/editor_feature_profile.h"
-
 #include "core/object/class_registry.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/inspector/editor_property_name_processor.h"
+#include "editor/settings/editor_feature_profile.h"
 #include "editor/settings/feature_profile_rules.h"
 
 static TreeItem *add_profile_check_item(Tree *in_tree, TreeItem *in_parent, int in_index = -1) {

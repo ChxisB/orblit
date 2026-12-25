@@ -3,13 +3,12 @@
 
 // The dialog: its widgets, the list of profiles and what can be done with one.
 
-#include "editor/settings/editor_feature_profile.h"
-
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/object/callable_mp.h"
 #include "editor/editor_node.h"
 #include "editor/file_system/editor_paths.h"
+#include "editor/settings/editor_feature_profile.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/settings/feature_profile_rules.h"
 #include "editor/themes/editor_scale.h"
