@@ -100,6 +100,7 @@ class SkyCycle final : public WorldEnvironment {
 	bool needs_frame() const;
 	void update_frame_processing();
 	DirectionalLight3D *add_light(const StringName &in_name_arg);
+	String get_shader_code() const;
 	void build_sky();
 	void attach_environment();
 	void update_sky();

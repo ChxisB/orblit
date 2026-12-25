@@ -644,6 +644,14 @@ TEST_CASE("[Sky][SkyCycle] The cloud properties round trip and clamp") {
 	heap_delete(copy);
 }
 
+TEST_CASE("[Sky][SkyShader] A renderer with no half resolution pass is not asked for one") {
+	const String code = SkyShader::get_code(true, false);
+	CHECK(code.contains("#define CLOUDS"));
+	CHECK_FALSE(code.contains("use_half_res_pass"));
+	CHECK_FALSE(code.contains("#define HALF_RES_CLOUDS"));
+	CHECK(SkyShader::get_code(true, true).contains("use_half_res_pass"));
+}
+
 TEST_CASE("[Sky][SkyCycle][Stage] Clouds on give the shader its cloud code and the material its uniforms") {
 	SkyCycle *sky = make_equinox_sky(12.0);
 	sky->set_cloud_coverage(0.8);

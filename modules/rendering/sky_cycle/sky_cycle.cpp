@@ -10,6 +10,7 @@
 
 #include "core/config/engine.h"
 #include "core/object/class_registry.h"
+#include "core/os/os.h"
 #include "scene/resources/environment.h"
 #include "scene/resources/image_texture.h"
 #include "scene/resources/shader.h"
@@ -91,12 +92,17 @@ DirectionalLight3D *SkyCycle::add_light(const StringName &in_name_arg) {
 	return light;
 }
 
+String SkyCycle::get_shader_code() const {
+	const bool half_res = OS::get_singleton()->get_current_rendering_method() != "gl_compatibility";
+	return SkyShader::get_code(clouds_enabled, half_res);
+}
+
 void SkyCycle::build_sky() {
 	sun_light = add_light(CACHED_NAME("SunLight"));
 	moon_light = add_light(CACHED_NAME("MoonLight"));
 
 	sky_shader.instantiate();
-	sky_shader->set_code(SkyShader::get_code(clouds_enabled));
+	sky_shader->set_code(get_shader_code());
 	sky_material.instantiate();
 	sky_material->set_shader(sky_shader);
 
@@ -508,7 +514,7 @@ void SkyCycle::set_clouds_enabled(bool in_enabled) {
 	clouds_enabled = in_enabled;
 	// The shader without clouds has no half resolution pass, so the code is swapped, not only switched.
 	if (sky_shader.is_valid()) {
-		sky_shader->set_code(SkyShader::get_code(clouds_enabled));
+		sky_shader->set_code(get_shader_code());
 	}
 	update_frame_processing();
 	update_sky();

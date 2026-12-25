@@ -107,9 +107,9 @@ vec3 moon_face(vec3 dir, float moon_cos) {
 }
 )GLSL";
 
-// Thin high cloud and lit cumulus. They are drawn in the half resolution pass, so
-// they cost a quarter of the pixels, and the full pass lays them over the sky.
-// The radiance map gets one flat tint instead of the march.
+// Thin high cloud and lit cumulus. Where the renderer has a half resolution pass
+// they are drawn there, so they cost a quarter of the pixels. The radiance map
+// gets one flat tint instead of the march.
 constexpr const char *CLOUDS = R"GLSL(
 uniform sampler2D cloud_noise : repeat_enable, filter_linear_mipmap, hint_default_white;
 uniform float cloud_coverage = 0.5;
@@ -275,13 +275,20 @@ vec3 gray_by_overcast(vec3 color) {
 
 void sky() {
 #ifdef CLOUDS
+#ifdef HALF_RES_CLOUDS
 	if (AT_HALF_RES_PASS) {
-		vec4 clouds = AT_CUBEMAP_PASS ? cloud_veil(EYEDIR) : cloud_layers(EYEDIR);
-		COLOR = clouds.rgb;
-		ALPHA = clouds.a;
+		// The radiance map takes its veil in the full pass.
+		vec4 drawn = AT_CUBEMAP_PASS ? vec4(0.0) : cloud_layers(EYEDIR);
+		COLOR = drawn.rgb;
+		ALPHA = drawn.a;
 	} else {
+		vec4 clouds = AT_CUBEMAP_PASS ? cloud_veil(EYEDIR) : HALF_RES_COLOR;
+#else
+	{
+		vec4 clouds = AT_CUBEMAP_PASS ? cloud_veil(EYEDIR) : cloud_layers(EYEDIR);
+#endif
 		// The clouds hide what is behind them, the discs and the stars too.
-		COLOR = gray_by_overcast(sky_color(EYEDIR) * (1.0 - HALF_RES_COLOR.a) + HALF_RES_COLOR.rgb);
+		COLOR = gray_by_overcast(sky_color(EYEDIR) * (1.0 - clouds.a) + clouds.rgb);
 	}
 #else
 	COLOR = gray_by_overcast(sky_color(EYEDIR));
@@ -291,11 +298,15 @@ void sky() {
 
 // The constants the shader shares with SkyScatter are written into its head,
 // so the two cannot drift apart. The half resolution pass is a cost of its own,
-// so only a shader with clouds asks for it.
-inline String get_code(bool in_clouds) {
+// so only a shader with clouds asks for it. The OpenGL renderer has no such pass
+// and would hand back a blank one.
+inline String get_code(bool in_clouds, bool in_half_res) {
 	String code = "shader_type sky;\n";
 	if (in_clouds) {
-		code += vformat("render_mode use_half_res_pass;\n#define CLOUDS\nconst float CLOUD_TILE = %s;\n", rtos(CLOUD_TILE));
+		if (in_half_res) {
+			code += "render_mode use_half_res_pass;\n#define HALF_RES_CLOUDS\n";
+		}
+		code += vformat("#define CLOUDS\nconst float CLOUD_TILE = %s;\n", rtos(CLOUD_TILE));
 	}
 	code += vformat("\nconst float MIE_G = %s;\nconst float MIE_EXTINCTION = %s;\nconst float AIR_MASS_OFFSET = %s;\nconst float SUN_DISK_GAIN = %s;\n",
 			rtos(SkyScatter::MIE_G), rtos(SkyScatter::MIE_EXTINCTION), rtos(SkyScatter::AIR_MASS_OFFSET), rtos(SkyScatter::SUN_DISK_GAIN));
