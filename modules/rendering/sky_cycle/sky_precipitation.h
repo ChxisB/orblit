@@ -38,9 +38,9 @@ private:
 	struct Kind {
 		const Look &look;
 		MultiMeshInstance3D *instance = nullptr;
-		Ref<ShaderMaterial> material{};
-		Vector3 velocity{};
-		Vector3 offset{};
+		Ref<ShaderMaterial> material = nullptr;
+		Vector3 velocity = Vector3(0, 0, 0);
+		Vector3 offset = Vector3(0, 0, 0);
 	};
 
 	static const Look RAIN_LOOK;

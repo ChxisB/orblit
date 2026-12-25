@@ -4,8 +4,7 @@
 #pragma once
 
 #include "../sky_precipitation.h"
-#include "test_sky_cycle.h"
-#include "test_sky_weather.h"
+#include "test_sky_helpers.h"
 
 #include "scene/resources/multimesh.h"
 #include "scene/spatial/camera_spatial.h"

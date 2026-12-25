@@ -4,21 +4,15 @@
 #pragma once
 
 #include "../sky_weather.h"
-#include "test_sky_cycle.h"
+#include "test_sky_helpers.h"
 
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
+#include "core/object/class_registry.h"
 #include "scene/resources/world_weather.h"
 #include "tests/test_utils.h"
 
 namespace TestSkyCycle {
-
-static Ref<SkyWeather> make_weather(SkyWeather::Preset in_preset) {
-	Ref<SkyWeather> weather;
-	weather.instantiate();
-	weather->set_preset(in_preset);
-	return weather;
-}
 
 TEST_CASE("[Sky][SkyWeather] A preset fills the values and a change by hand makes it custom") {
 	const Ref<SkyWeather> weather = make_weather(SkyWeather::PRESET_STORM);

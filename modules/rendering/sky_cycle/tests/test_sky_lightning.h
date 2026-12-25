@@ -5,8 +5,9 @@
 #pragma once
 
 #include "../sky_lightning.h"
-#include "test_sky_cycle.h"
+#include "test_sky_helpers.h"
 
+#include "core/object/callable_mp.h"
 #include "scene/spatial/camera_spatial.h"
 #include "tests/signal_watcher.h"
 

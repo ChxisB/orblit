@@ -5,6 +5,7 @@
 
 #include "../sky_cycle.h"
 #include "../sky_shader.h"
+#include "test_sky_helpers.h"
 
 #include "core/config/engine.h"
 #include "core/io/image.h"
@@ -17,50 +18,9 @@
 #include "scene/resources/sky.h"
 #include "scene/spatial/light_spatial.h"
 #include "scene/stage/stage.h"
-#include "scene/stage/window.h"
 #include "tests/test_macros.h"
 
 namespace TestSkyCycle {
-
-// A sky at the equator on the March equinox, with its clock and its clouds stopped.
-static SkyCycle *make_equinox_sky(double in_hours) {
-	SkyCycle *sky = heap_new(SkyCycle);
-	sky->set_day_length(0.0);
-	sky->set_cloud_wind(Vector2());
-	sky->set_year(2000);
-	sky->set_month(3);
-	sky->set_day(20);
-	sky->set_time_of_day(in_hours);
-	sky->set_latitude(0.0);
-	sky->set_longitude(0.0);
-	return sky;
-}
-
-static void enter_stage(SkyCycle *in_sky) {
-	Stage::get_singleton()->get_root()->add_child(in_sky);
-}
-
-static void leave_stage(SkyCycle *in_sky) {
-	Stage::get_singleton()->get_root()->remove_child(in_sky);
-	heap_delete(in_sky);
-}
-
-static Ref<ShaderMaterial> get_sky_material(const SkyCycle *in_sky) {
-	Ref<Environment> environment = in_sky->get_environment();
-	REQUIRE(environment.is_valid());
-	REQUIRE(environment->get_sky().is_valid());
-	return environment->get_sky()->get_material();
-}
-
-static DirectionalLight3D *get_light(const SkyCycle *in_sky, const char *in_name_arg) {
-	for (int i = 0; i < in_sky->get_child_count(true); i++) {
-		Entity *child = in_sky->get_child(i, true);
-		if (child->get_name() == StringName(in_name_arg)) {
-			return Object::cast_to<DirectionalLight3D>(child);
-		}
-	}
-	return nullptr;
-}
 
 TEST_CASE("[Sky][SkyCycle] Properties round trip and clamp") {
 	SkyCycle *sky = heap_new(SkyCycle);
