@@ -13,7 +13,7 @@
 		profile.apply(get_viewport())
 		[/gdscript]
 		[/codeblocks]
-		The upscaler has an effect only when [member render_scale] is below [code]1.0[/code]. The Compatibility renderer ignores the settings it cannot draw.
+		The upscaler has an effect only when the 3D image is drawn below full size. [member target_fps] lets the size change while the game runs. The Compatibility renderer ignores the settings it cannot draw.
 	</description>
 	<tutorials>
 	</tutorials>
@@ -79,6 +79,9 @@
 		<member name="mesh_lod_pixels" type="float" setter="set_value" getter="get_value" default="1.0">
 			How many pixels of error a lower mesh detail level may show. Higher draws fewer triangles. See [member Viewport.mesh_lod_threshold].
 		</member>
+		<member name="min_render_scale" type="float" setter="set_value" getter="get_value" default="0.6">
+			The smallest 3D render scale dynamic resolution may use. See [member Viewport.scaling_3d_min_scale].
+		</member>
 		<member name="msaa_3d" type="int" setter="set_value" getter="get_value" default="0">
 			Multisample anti-aliasing for 3D. See [member Viewport.msaa_3d].
 		</member>
@@ -112,6 +115,9 @@
 		<member name="sun_shadow_size" type="int" setter="set_value" getter="get_value" default="4096">
 			The shadow map size of directional lights.
 		</member>
+		<member name="target_fps" type="int" setter="set_value" getter="get_value" default="60">
+			The frame rate dynamic resolution aims for. [code]0[/code] keeps the render size fixed. See [member Viewport.scaling_3d_target_fps].
+		</member>
 		<member name="upscaler" type="int" setter="set_value" getter="get_value" default="1">
 			How a smaller 3D image is brought to full size. See [member Viewport.scaling_3d_mode].
 		</member>
@@ -144,64 +150,70 @@
 		<constant name="UPSCALER" value="1" enum="Setting">
 			See [member upscaler].
 		</constant>
-		<constant name="MSAA_3D" value="2" enum="Setting">
+		<constant name="TARGET_FPS" value="2" enum="Setting">
+			See [member target_fps].
+		</constant>
+		<constant name="MIN_RENDER_SCALE" value="3" enum="Setting">
+			See [member min_render_scale].
+		</constant>
+		<constant name="MSAA_3D" value="4" enum="Setting">
 			See [member msaa_3d].
 		</constant>
-		<constant name="SCREEN_SPACE_AA" value="3" enum="Setting">
+		<constant name="SCREEN_SPACE_AA" value="5" enum="Setting">
 			See [member screen_space_aa].
 		</constant>
-		<constant name="MESH_LOD_PIXELS" value="4" enum="Setting">
+		<constant name="MESH_LOD_PIXELS" value="6" enum="Setting">
 			See [member mesh_lod_pixels].
 		</constant>
-		<constant name="ANISOTROPY" value="5" enum="Setting">
+		<constant name="ANISOTROPY" value="7" enum="Setting">
 			See [member anisotropic_filtering].
 		</constant>
-		<constant name="SHADOW_ATLAS_SIZE" value="6" enum="Setting">
+		<constant name="SHADOW_ATLAS_SIZE" value="8" enum="Setting">
 			See [member shadow_atlas_size].
 		</constant>
-		<constant name="SUN_SHADOW_SIZE" value="7" enum="Setting">
+		<constant name="SUN_SHADOW_SIZE" value="9" enum="Setting">
 			See [member sun_shadow_size].
 		</constant>
-		<constant name="SHADOW_FILTER" value="8" enum="Setting">
+		<constant name="SHADOW_FILTER" value="10" enum="Setting">
 			See [member shadow_filter].
 		</constant>
-		<constant name="SSAO_QUALITY" value="9" enum="Setting">
+		<constant name="SSAO_QUALITY" value="11" enum="Setting">
 			See [member ssao_quality].
 		</constant>
-		<constant name="SSIL_QUALITY" value="10" enum="Setting">
+		<constant name="SSIL_QUALITY" value="12" enum="Setting">
 			See [member ssil_quality].
 		</constant>
-		<constant name="SSR_HALF_SIZE" value="11" enum="Setting">
+		<constant name="SSR_HALF_SIZE" value="13" enum="Setting">
 			See [member ssr_half_size].
 		</constant>
-		<constant name="SDFGI_RAYS" value="12" enum="Setting">
+		<constant name="SDFGI_RAYS" value="14" enum="Setting">
 			See [member sdfgi_rays].
 		</constant>
-		<constant name="VOXEL_GI_QUALITY" value="13" enum="Setting">
+		<constant name="VOXEL_GI_QUALITY" value="15" enum="Setting">
 			See [member voxel_gi_quality].
 		</constant>
-		<constant name="FOG_VOLUME_SIZE" value="14" enum="Setting">
+		<constant name="FOG_VOLUME_SIZE" value="16" enum="Setting">
 			See [member fog_volume_size].
 		</constant>
-		<constant name="FOG_VOLUME_DEPTH" value="15" enum="Setting">
+		<constant name="FOG_VOLUME_DEPTH" value="17" enum="Setting">
 			See [member fog_volume_depth].
 		</constant>
-		<constant name="FOG_FILTER" value="16" enum="Setting">
+		<constant name="FOG_FILTER" value="18" enum="Setting">
 			See [member fog_filter].
 		</constant>
-		<constant name="SSS_QUALITY" value="17" enum="Setting">
+		<constant name="SSS_QUALITY" value="19" enum="Setting">
 			See [member sss_quality].
 		</constant>
-		<constant name="DOF_QUALITY" value="18" enum="Setting">
+		<constant name="DOF_QUALITY" value="20" enum="Setting">
 			See [member dof_quality].
 		</constant>
-		<constant name="GLOW_BICUBIC" value="19" enum="Setting">
+		<constant name="GLOW_BICUBIC" value="21" enum="Setting">
 			See [member glow_bicubic].
 		</constant>
-		<constant name="LIGHTMAP_BICUBIC" value="20" enum="Setting">
+		<constant name="LIGHTMAP_BICUBIC" value="22" enum="Setting">
 			See [member lightmap_bicubic].
 		</constant>
-		<constant name="SETTING_MAX" value="21" enum="Setting">
+		<constant name="SETTING_MAX" value="23" enum="Setting">
 			The number of settings.
 		</constant>
 	</constants>

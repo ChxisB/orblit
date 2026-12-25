@@ -25,6 +25,8 @@ struct SettingInfo {
 const SettingInfo SETTINGS[] = {
 	{ "render_scale", Variant::FLOAT, PROPERTY_HINT_RANGE, "0.25,2,0.01", { 0.67, 0.75, 1, 1, 1 } },
 	{ "upscaler", Variant::INT, PROPERTY_HINT_ENUM, "Bilinear,FSR 1,FSR 2,MetalFX Spatial,MetalFX Temporal,Nearest", { 0, 0, 1, 1, 1 } },
+	{ "target_fps", Variant::INT, PROPERTY_HINT_RANGE, "0,240,1,or_greater", { 30, 60, 60, 60, 60 } },
+	{ "min_render_scale", Variant::FLOAT, PROPERTY_HINT_RANGE, "0.1,1,0.01", { 0.4, 0.5, 0.6, 0.7, 0.75 } },
 	{ "msaa_3d", Variant::INT, PROPERTY_HINT_ENUM, "Disabled,2x,4x,8x", { 0, 0, 0, 1, 2 } },
 	{ "screen_space_aa", Variant::INT, PROPERTY_HINT_ENUM, "Disabled,FXAA,SMAA", { 0, 1, 2, 2, 2 } },
 	{ "mesh_lod_pixels", Variant::FLOAT, PROPERTY_HINT_RANGE, "0,16,0.1", { 4, 2, 1, 1, 0.5 } },
@@ -152,6 +154,8 @@ Variant QualityProfile::get_value(Setting in_setting) const {
 void QualityProfile::_apply_to_viewport(Viewport *out_viewport) const {
 	out_viewport->set_scaling_3d_mode(Viewport::Scaling3DMode(int(values[UPSCALER])));
 	out_viewport->set_scaling_3d_scale(values[RENDER_SCALE]);
+	out_viewport->set_scaling_3d_min_scale(values[MIN_RENDER_SCALE]);
+	out_viewport->set_scaling_3d_target_fps(values[TARGET_FPS]);
 	out_viewport->set_msaa_3d(Viewport::MSAA(int(values[MSAA_3D])));
 	out_viewport->set_screen_space_aa(Viewport::ScreenSpaceAA(int(values[SCREEN_SPACE_AA])));
 	out_viewport->set_mesh_lod_threshold(values[MESH_LOD_PIXELS]);
@@ -206,6 +210,8 @@ void QualityProfile::register_members() {
 
 	BIND_ENUM_VALUE(RENDER_SCALE);
 	BIND_ENUM_VALUE(UPSCALER);
+	BIND_ENUM_VALUE(TARGET_FPS);
+	BIND_ENUM_VALUE(MIN_RENDER_SCALE);
 	BIND_ENUM_VALUE(MSAA_3D);
 	BIND_ENUM_VALUE(SCREEN_SPACE_AA);
 	BIND_ENUM_VALUE(MESH_LOD_PIXELS);

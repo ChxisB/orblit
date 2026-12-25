@@ -2777,6 +2777,7 @@ void RenderingSystem::register_members() {
 
 	ClassRegistry::bind_method(D_METHOD("viewport_set_scaling_3d_mode", "viewport", "scaling_3d_mode"), &RenderingSystem::viewport_set_scaling_3d_mode);
 	ClassRegistry::bind_method(D_METHOD("viewport_set_scaling_3d_scale", "viewport", "scale"), &RenderingSystem::viewport_set_scaling_3d_scale);
+	ClassRegistry::bind_method(D_METHOD("viewport_set_dynamic_resolution", "viewport", "target_fps", "min_scale"), &RenderingSystem::viewport_set_dynamic_resolution);
 	ClassRegistry::bind_method(D_METHOD("viewport_set_fsr_sharpness", "viewport", "sharpness"), &RenderingSystem::viewport_set_fsr_sharpness);
 	ClassRegistry::bind_method(D_METHOD("viewport_set_texture_mipmap_bias", "viewport", "mipmap_bias"), &RenderingSystem::viewport_set_texture_mipmap_bias);
 	ClassRegistry::bind_method(D_METHOD("viewport_set_anisotropic_filtering_level", "viewport", "anisotropic_filtering_level"), &RenderingSystem::viewport_set_anisotropic_filtering_level);

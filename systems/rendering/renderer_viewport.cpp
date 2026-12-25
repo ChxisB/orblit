@@ -112,7 +112,7 @@ void RendererViewport::_configure_3d_render_buffers(Viewport *in_viewport) {
 			in_viewport->render_buffers.unref();
 		} else {
 			const float EPSILON = 0.0001;
-			float scaling_3d_scale = in_viewport->scaling_3d_scale;
+			float scaling_3d_scale = in_viewport->dynamic_budget_ms > 0.0 ? in_viewport->dynamic_resolution.get_scale() : in_viewport->scaling_3d_scale;
 			RenderingSystemEnums::ViewportScaling3DMode scaling_3d_mode = in_viewport->scaling_3d_mode;
 			bool upscaler_available = in_viewport->fsr_enabled;
 			RenderingSystemEnums::ViewportScaling3DType scaling_type = RenderingSystemEnums::scaling_3d_mode_type(scaling_3d_mode);
@@ -312,7 +312,7 @@ void RendererViewport::_draw_3d(Viewport *in_viewport) {
 }
 
 void RendererViewport::_draw_viewport(Viewport *in_viewport) {
-	if (in_viewport->measure_render_time) {
+	if (in_viewport->measure_render_time || in_viewport->dynamic_budget_ms > 0.0) {
 		String rt_id = "vp_begin_" + itos(in_viewport->self.get_id());
 		RSG::utilities->capture_timestamp(rt_id);
 		timestamp_vp_map[rt_id] = in_viewport->self;
@@ -743,7 +743,7 @@ void RendererViewport::_draw_viewport(Viewport *in_viewport) {
 		RSG::texture_storage->render_target_do_msaa_resolve(in_viewport->render_target);
 	}
 
-	if (in_viewport->measure_render_time) {
+	if (in_viewport->measure_render_time || in_viewport->dynamic_budget_ms > 0.0) {
 		String rt_id = "vp_end_" + itos(in_viewport->self.get_id());
 		RSG::utilities->capture_timestamp(rt_id);
 		timestamp_vp_map[rt_id] = in_viewport->self;
@@ -1095,7 +1095,53 @@ void RendererViewport::viewport_set_scaling_3d_scale(RID in_viewport, float in_s
 	}
 
 	viewport->scaling_3d_scale = CLAMP(in_scaling_3d_scale, 0.1, 2.0);
+	viewport->dynamic_resolution.reset(viewport->scaling_3d_scale);
 	_configure_3d_render_buffers(viewport);
+}
+
+// The shortest gap the display and the frame cap leave between frames.
+static double frame_gap_floor_ms() {
+	double fps = DisplaySystem::get_singleton()->screen_get_refresh_rate();
+	const int cap = Engine::get_singleton()->get_max_fps();
+	if (cap > 0 && (fps <= 0.0 || cap < fps)) {
+		fps = cap;
+	}
+	return fps > 0.0 ? 1000.0 / fps : 0.0;
+}
+
+void RendererViewport::viewport_set_dynamic_resolution(RID in_viewport, int in_target_fps, float in_min_scale) {
+	Viewport *viewport = viewport_owner.get_or_null(in_viewport);
+	RETURN_IF_NULL(viewport);
+
+	viewport->dynamic_budget_ms = in_target_fps > 0 ? 1000.0 / in_target_fps : 0.0;
+	viewport->dynamic_min_scale = CLAMP(in_min_scale, 0.1f, 2.0f);
+	viewport->dynamic_gap_floor_ms = frame_gap_floor_ms();
+	viewport->dynamic_resolution.reset(viewport->scaling_3d_scale);
+	_configure_3d_render_buffers(viewport);
+}
+
+// Feeds the GPU time of a frame, or the gap between frames on backends whose
+// GPU timers give nothing.
+void RendererViewport::_adjust_dynamic_resolution(Viewport *out_viewport) {
+	if (out_viewport->dynamic_budget_ms <= 0.0) {
+		return;
+	}
+	DynamicResolution::Limits limits;
+	limits.budget_ms = out_viewport->dynamic_budget_ms;
+	limits.max_scale = out_viewport->scaling_3d_scale;
+	limits.min_scale = MIN(out_viewport->dynamic_min_scale, limits.max_scale);
+	double ms = double(out_viewport->time_gpu_end - out_viewport->time_gpu_begin) / 1000000.0;
+	limits.gpu_time = ms > 0.0 && ms < 1000.0;
+	if (!limits.gpu_time) {
+		if (out_viewport->previous_begin_cpu == 0) {
+			return;
+		}
+		ms = double(out_viewport->time_cpu_begin - out_viewport->previous_begin_cpu) / 1000.0;
+		limits.budget_ms = MAX(limits.budget_ms, out_viewport->dynamic_gap_floor_ms);
+	}
+	if (out_viewport->dynamic_resolution.add_frame(ms, limits)) {
+		_configure_3d_render_buffers(out_viewport);
+	}
 }
 
 void RendererViewport::viewport_set_size(RID in_viewport, int in_width_arg, int in_height_arg, int in_view_count) {
@@ -1708,6 +1754,7 @@ void RendererViewport::handle_timestamp(String in_timestamp, uint64_t in_cpu_tim
 	}
 
 	if (in_timestamp.begins_with("vp_begin")) {
+		viewport->previous_begin_cpu = viewport->time_cpu_begin;
 		viewport->time_cpu_begin = in_cpu_time;
 		viewport->time_gpu_begin = in_gpu_time;
 	}
@@ -1715,6 +1762,7 @@ void RendererViewport::handle_timestamp(String in_timestamp, uint64_t in_cpu_tim
 	if (in_timestamp.begins_with("vp_end")) {
 		viewport->time_cpu_end = in_cpu_time;
 		viewport->time_gpu_end = in_gpu_time;
+		_adjust_dynamic_resolution(viewport);
 	}
 }
 

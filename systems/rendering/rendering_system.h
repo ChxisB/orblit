@@ -520,6 +520,7 @@ public:
 
 	virtual void viewport_set_scaling_3d_mode(RID in_viewport, RenderingSystemEnums::ViewportScaling3DMode in_scaling_3d_mode) = 0;
 	virtual void viewport_set_scaling_3d_scale(RID in_viewport, float in_scaling_3d_scale) = 0;
+	virtual void viewport_set_dynamic_resolution(RID in_viewport, int in_target_fps, float in_min_scale) = 0;
 	virtual void viewport_set_fsr_sharpness(RID in_viewport, float in_fsr_sharpness) = 0;
 	virtual void viewport_set_texture_mipmap_bias(RID in_viewport, float in_texture_mipmap_bias) = 0;
 	virtual void viewport_set_anisotropic_filtering_level(RID in_viewport, RenderingSystemEnums::ViewportAnisotropicFiltering in_anisotropic_filtering_level) = 0;
