@@ -69,6 +69,8 @@ jobs:
           build="$RUNNER_TEMP/build"
           mkdir -p "$build/linux" "$build/windows"
           export_to Linux "$build/linux/$TITLE.x86_64"
+          "$build/linux/$TITLE.x86_64" --headless --quit-after 300 2>&1 | tee log.txt
+          if grep -E '^(SCRIPT )?ERROR:' log.txt | grep -vE "$EXIT_NOISE"; then exit 1; fi
           export_to Windows "$build/windows/$TITLE.exe"
           for os in linux windows; do
             cp README.md LICENSE.md "$build/$os/"
@@ -79,6 +81,14 @@ jobs:
 
       - name: List the files
         run: ls -l out
+
+      - name: Keep the Mac build of a pull request to try
+        if: github.event_name == 'pull_request' && hashFiles('export_presets.cfg') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-build
+          path: out/*-macos.zip
+          retention-days: 3
 
       - name: Publish the release
         if: github.ref_type == 'tag'
