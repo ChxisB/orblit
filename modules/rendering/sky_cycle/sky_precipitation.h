@@ -39,7 +39,6 @@ private:
 		const Look &look;
 		MultiMeshInstance3D *instance = nullptr;
 		Ref<ShaderMaterial> material = nullptr;
-		Vector3 velocity = Vector3(0, 0, 0);
 		Vector3 offset = Vector3(0, 0, 0);
 	};
 
@@ -51,12 +50,15 @@ private:
 	Kind snow{ SNOW_LOOK };
 	Kind splashes{ SPLASH_LOOK };
 	SkyShelter shelter;
+	// The weather's own wind.
+	Vector2 wind;
 	// Wetness and snow cover.
 	Vector2 surface;
 
 	void make(Kind &r_kind);
-	void set_kind(Kind &r_kind, real_t in_amount, const Vector2 &in_wind, const Color &in_light);
-	static void fall(Kind &r_kind, double in_seconds);
+	Vector3 get_velocity(const Look &in_look) const;
+	void set_kind(Kind &r_kind, real_t in_amount, const Color &in_light);
+	void fall(Kind &r_kind, double in_seconds) const;
 	void write_world();
 	void cast_shelter();
 

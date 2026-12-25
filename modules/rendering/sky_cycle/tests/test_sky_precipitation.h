@@ -7,6 +7,8 @@
 #include "test_sky_helpers.h"
 
 #include "scene/resources/multimesh.h"
+#include "scene/resources/spatial/primitive_meshes.h"
+#include "scene/resources/world_wind.h"
 #include "scene/spatial/camera_spatial.h"
 #include "scene/spatial/multimesh_instance_spatial.h"
 
@@ -41,6 +43,19 @@ static int get_drawn(const SkyPrecipitation *in_precipitation, const char *in_na
 		}
 	}
 	return -1;
+}
+
+// The way one kind of drop falls, as its shader reads it.
+static Vector3 get_fall(const SkyPrecipitation *in_precipitation, const char *in_name_arg) {
+	for (int i = 0; i < in_precipitation->get_child_count(true); i++) {
+		const MultiMeshInstance3D *kind = Object::cast_to<MultiMeshInstance3D>(in_precipitation->get_child(i, true));
+		if (kind && kind->get_name() == StringName(in_name_arg)) {
+			const Ref<PrimitiveMesh> quad = kind->get_multimesh()->get_mesh();
+			const Ref<ShaderMaterial> material = quad->get_material();
+			return material->get_shader_parameter("fall");
+		}
+	}
+	return Vector3();
 }
 
 // A flat roof 3 m up, over x from 2 to 4 and z from 1 to 3.
@@ -112,6 +127,27 @@ TEST_CASE("[Sky][SkyCycle][Stage] Rain and snow are made only when there is some
 	CHECK(get_drawn(precipitation, "Splashes") == 0);
 	CHECK(get_drawn(precipitation, "Snow") == 0);
 	CHECK_FALSE(precipitation->is_internal_frame_enabled());
+	leave_stage(sky);
+}
+
+TEST_CASE("[Sky][SkyCycle][Stage] The world's wind tilts the rain while it blows") {
+	SkyCycle *sky = make_equinox_sky(12.0);
+	sky->set_cloud_wind(Vector2(6, 2));
+	sky->set_rain(1.0);
+	enter_stage(sky);
+	const SkyPrecipitation *precipitation = get_precipitation(sky);
+	REQUIRE(precipitation);
+	CHECK(get_fall(precipitation, "Rain").is_equal_approx(Vector3(2.1, -9, 0.7)));
+
+	WorldWind::State blowing;
+	blowing.velocity = Vector3(-10, 0, 4);
+	WorldWind::set_state(blowing);
+	Stage::get_singleton()->process(0.1);
+	CHECK(get_fall(precipitation, "Rain").is_equal_approx(Vector3(-3.5, -9, 1.4)));
+
+	WorldWind::set_state(WorldWind::State());
+	Stage::get_singleton()->process(0.1);
+	CHECK(get_fall(precipitation, "Rain").is_equal_approx(Vector3(2.1, -9, 0.7)));
 	leave_stage(sky);
 }
 

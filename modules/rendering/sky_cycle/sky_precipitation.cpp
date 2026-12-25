@@ -8,6 +8,7 @@
 #include "scene/resources/shader.h"
 #include "scene/resources/spatial/primitive_meshes.h"
 #include "scene/resources/world_weather.h"
+#include "scene/resources/world_wind.h"
 #include "scene/spatial/camera_spatial.h"
 #include "scene/spatial/multimesh_instance_spatial.h"
 #include "scene/stage/viewport.h"
@@ -196,8 +197,16 @@ void SkyPrecipitation::make(Kind &r_kind) {
 	add_child(r_kind.instance, false, INTERNAL_MODE_FRONT);
 }
 
+// A Wind3D blows the rain and snow too. The weather's own wind applies while none does.
+Vector3 SkyPrecipitation::get_velocity(const Look &in_look) const {
+	const Vector3 world = WorldWind::get_state().velocity;
+	const Vector2 blowing(world.x, world.z);
+	const Vector2 carried = (blowing.is_zero_approx() ? wind : blowing) * in_look.wind_share;
+	return Vector3(carried.x, -in_look.fall_speed, carried.y);
+}
+
 // A kind is made when it first has something to draw.
-void SkyPrecipitation::set_kind(Kind &r_kind, real_t in_amount, const Vector2 &in_wind, const Color &in_light) {
+void SkyPrecipitation::set_kind(Kind &r_kind, real_t in_amount, const Color &in_light) {
 	const int drawn = Math::round(in_amount * r_kind.look.count);
 	if (drawn > 0 && !r_kind.instance) {
 		make(r_kind);
@@ -207,16 +216,16 @@ void SkyPrecipitation::set_kind(Kind &r_kind, real_t in_amount, const Vector2 &i
 	}
 	r_kind.instance->set_visible(drawn > 0);
 	r_kind.instance->get_multimesh()->set_visible_instance_count(drawn);
-	r_kind.velocity = Vector3(in_wind.x * r_kind.look.wind_share, -r_kind.look.fall_speed, in_wind.y * r_kind.look.wind_share);
 	const Color lit = (in_light * float(r_kind.look.brightness)).linear_to_srgb().clamp();
 	r_kind.material->set_shader_parameter("tint", Color(lit.r, lit.g, lit.b));
-	r_kind.material->set_shader_parameter("fall", r_kind.velocity);
+	r_kind.material->set_shader_parameter("fall", get_velocity(r_kind.look));
 }
 
 void SkyPrecipitation::set_weather(const SkyWeatherValues &in_values, const Color &in_light) {
-	set_kind(rain, in_values.rain, in_values.cloud_wind, in_light);
-	set_kind(snow, in_values.snow, in_values.cloud_wind, in_light);
-	set_kind(splashes, in_values.rain, in_values.cloud_wind, in_light);
+	wind = in_values.cloud_wind;
+	set_kind(rain, in_values.rain, in_light);
+	set_kind(snow, in_values.snow, in_light);
+	set_kind(splashes, in_values.rain, in_light);
 	surface = Vector2(in_values.wetness, in_values.snow_cover);
 	const bool in_game = !Engine::get_singleton()->is_editor_hint();
 	const bool falling = in_game && (in_values.rain > 0.0 || in_values.snow > 0.0);
@@ -227,12 +236,14 @@ void SkyPrecipitation::set_weather(const SkyWeatherValues &in_values, const Colo
 
 // The distance fallen is added up here, so a change of wind turns the drops
 // without moving them all at once.
-void SkyPrecipitation::fall(Kind &r_kind, double in_seconds) {
+void SkyPrecipitation::fall(Kind &r_kind, double in_seconds) const {
 	if (!r_kind.instance || !r_kind.instance->is_visible()) {
 		return;
 	}
-	r_kind.offset = (r_kind.offset + r_kind.velocity * real_t(in_seconds)).posmodv(BOX);
+	const Vector3 velocity = get_velocity(r_kind.look);
+	r_kind.offset = (r_kind.offset + velocity * real_t(in_seconds)).posmodv(BOX);
 	r_kind.material->set_shader_parameter("offset", r_kind.offset);
+	r_kind.material->set_shader_parameter("fall", velocity);
 }
 
 // Takes over the world when the sky that was writing it has left, so a wet world
