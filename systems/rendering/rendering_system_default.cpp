@@ -150,13 +150,9 @@ void RenderingSystemDefault::_draw(bool in_swap_buffers, double frame_step) {
 				continue;
 			}
 
-			double time = frame_profile[i + 1].gpu_msec - frame_profile[i].gpu_msec;
-
-			if (print_gpu_profile_task_time.has(name)) {
-				print_gpu_profile_task_time[name] += time;
-			} else {
-				print_gpu_profile_task_time[name] = time;
-			}
+			PassCost &pass = print_gpu_profile_task_time[name];
+			pass.gpu_msec += frame_profile[i + 1].gpu_msec - frame_profile[i].gpu_msec;
+			pass.cpu_msec += frame_profile[i + 1].cpu_msec - frame_profile[i].cpu_msec;
 		}
 
 		if (frame_profile.size()) {
@@ -169,10 +165,11 @@ void RenderingSystemDefault::_draw(bool in_swap_buffers, double frame_step) {
 			print_line("GPU PROFILE (total " + rtos(total_time) + "ms): ");
 
 			float print_threshold = 0.01;
-			for (const KeyValue<String, float> &E : print_gpu_profile_task_time) {
-				double time = E.value / double(print_frame_profile_frame_count);
-				if (time > print_threshold) {
-					print_line("\t-" + E.key + ": " + rtos(time) + "ms");
+			for (const KeyValue<String, PassCost> &E : print_gpu_profile_task_time) {
+				double gpu = E.value.gpu_msec / double(print_frame_profile_frame_count);
+				double cpu = E.value.cpu_msec / double(print_frame_profile_frame_count);
+				if (gpu > print_threshold || cpu > print_threshold) {
+					print_line("\t-" + E.key + ": " + rtos(gpu) + "ms, cpu " + rtos(cpu) + "ms");
 				}
 			}
 			print_gpu_profile_task_time.clear();
