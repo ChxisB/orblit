@@ -37,7 +37,7 @@ Linux, Windows and macOS.
 ## At a glance
 
 These are the questions teams ask before they choose an engine. The answers
-describe Orblit 2.4.0.
+describe Orblit 2.4.1.
 
 | Question | Answer |
 | --- | --- |
