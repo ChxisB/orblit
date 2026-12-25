@@ -35,6 +35,9 @@
 		</method>
 	</methods>
 	<members>
+		<member name="caustics" type="float" setter="set_caustics" getter="get_caustics" default="1.0">
+			How strongly a moving web of light plays on a shallow bed seen through the water. It fades out with depth past [member clarity]. [code]0[/code] draws none, and the low poly style draws none.
+		</member>
 		<member name="clarity" type="float" setter="set_clarity" getter="get_clarity" default="2.5">
 			The depth in meters at which the water is [member deep_color]. It cannot go below [code]0.1[/code].
 		</member>

@@ -116,6 +116,7 @@ void Water3D::write_look() {
 	material->set_shader_parameter("foam_depth", foam_depth);
 	material->set_shader_parameter("poly_steps", style == STYLE_LOW_POLY ? float(color_steps) : 0.0f);
 	material->set_shader_parameter("reflections", reflections);
+	material->set_shader_parameter("caustics", caustics);
 }
 
 void Water3D::update_frame_processing() {
@@ -237,6 +238,11 @@ void Water3D::set_reflections(bool in_reflections) {
 	write_look();
 }
 
+void Water3D::set_caustics(float in_strength) {
+	caustics = MAX(in_strength, 0.0f);
+	write_look();
+}
+
 void Water3D::set_crest_light(float in_strength) {
 	crest_light = MAX(in_strength, 0.0f);
 	write_crests();
@@ -314,6 +320,8 @@ void Water3D::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_foam_depth"), &Water3D::get_foam_depth);
 	ClassRegistry::bind_method(D_METHOD("set_reflections", "enabled"), &Water3D::set_reflections);
 	ClassRegistry::bind_method(D_METHOD("has_reflections"), &Water3D::has_reflections);
+	ClassRegistry::bind_method(D_METHOD("set_caustics", "strength"), &Water3D::set_caustics);
+	ClassRegistry::bind_method(D_METHOD("get_caustics"), &Water3D::get_caustics);
 	ClassRegistry::bind_method(D_METHOD("set_crest_light", "strength"), &Water3D::set_crest_light);
 	ClassRegistry::bind_method(D_METHOD("get_crest_light"), &Water3D::get_crest_light);
 	ClassRegistry::bind_method(D_METHOD("set_crest_foam", "amount"), &Water3D::set_crest_foam);
@@ -349,6 +357,7 @@ void Water3D::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "refraction", PROPERTY_HINT_RANGE, "0,0.5,0.001"), "set_refraction", "get_refraction");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "foam_depth", PROPERTY_HINT_RANGE, "0.01,5,0.01,suffix:m"), "set_foam_depth", "get_foam_depth");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "reflections"), "set_reflections", "has_reflections");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "caustics", PROPERTY_HINT_RANGE, "0,2,0.01,or_greater"), "set_caustics", "get_caustics");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "crest_light", PROPERTY_HINT_RANGE, "0,4,0.01,or_greater"), "set_crest_light", "get_crest_light");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "crest_foam", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_crest_foam", "get_crest_foam");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "style", PROPERTY_HINT_ENUM, "Smooth,Low Poly"), "set_style", "get_style");

@@ -31,6 +31,7 @@ void River3D::write_look() {
 	material->set_shader_parameter("flow_speed", flow_speed);
 	material->set_shader_parameter("poly_steps", style == STYLE_LOW_POLY ? float(color_steps) : 0.0f);
 	material->set_shader_parameter("reflections", reflections);
+	material->set_shader_parameter("caustics", caustics);
 }
 
 void River3D::update_frame_processing() {
@@ -135,6 +136,11 @@ void River3D::set_reflections(bool in_reflections) {
 	write_look();
 }
 
+void River3D::set_caustics(float in_strength) {
+	caustics = MAX(in_strength, 0.0f);
+	write_look();
+}
+
 void River3D::set_style(Style in_style) {
 	RETURN_IF_BAD_INDEX(int(in_style), int(STYLE_LOW_POLY) + 1);
 	style = in_style;
@@ -215,6 +221,8 @@ void River3D::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_clarity"), &River3D::get_clarity);
 	ClassRegistry::bind_method(D_METHOD("set_reflections", "enabled"), &River3D::set_reflections);
 	ClassRegistry::bind_method(D_METHOD("has_reflections"), &River3D::has_reflections);
+	ClassRegistry::bind_method(D_METHOD("set_caustics", "strength"), &River3D::set_caustics);
+	ClassRegistry::bind_method(D_METHOD("get_caustics"), &River3D::get_caustics);
 	ClassRegistry::bind_method(D_METHOD("set_style", "style"), &River3D::set_style);
 	ClassRegistry::bind_method(D_METHOD("get_style"), &River3D::get_style);
 	ClassRegistry::bind_method(D_METHOD("set_color_steps", "steps"), &River3D::set_color_steps);
@@ -233,6 +241,7 @@ void River3D::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::COLOR, "deep_color"), "set_deep_color", "get_deep_color");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "clarity", PROPERTY_HINT_RANGE, "0.1,50,0.1,or_greater,suffix:m"), "set_clarity", "get_clarity");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "reflections"), "set_reflections", "has_reflections");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "caustics", PROPERTY_HINT_RANGE, "0,2,0.01,or_greater"), "set_caustics", "get_caustics");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "style", PROPERTY_HINT_ENUM, "Smooth,Low Poly"), "set_style", "get_style");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "color_steps", PROPERTY_HINT_RANGE, "2,12,1,or_greater"), "set_color_steps", "get_color_steps");
 

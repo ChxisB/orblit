@@ -34,6 +34,7 @@ private:
 	Color deep_color = Color(0.02f, 0.12f, 0.25f);
 	float clarity = 2.5f;
 	bool reflections = true;
+	float caustics = 1.0f;
 	Style style = STYLE_SMOOTH;
 	int color_steps = 4;
 
@@ -72,6 +73,9 @@ public:
 	// draws none.
 	void set_reflections(bool in_reflections);
 	bool has_reflections() const { return reflections; }
+	// The web of light on a shallow bed seen through the water. Zero draws none.
+	void set_caustics(float in_strength);
+	float get_caustics() const { return caustics; }
 
 	// Low poly draws every face of the strip flat, bands the depth color and gives the foam a hard
 	// edge. A larger `sample_step` gives larger faces. The lookup is the same in both styles.

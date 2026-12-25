@@ -45,6 +45,9 @@
 		</method>
 	</methods>
 	<members>
+		<member name="caustics" type="float" setter="set_caustics" getter="get_caustics" default="1.0">
+			How strongly a moving web of light plays on a shallow bed seen through the water. It fades out with depth past [member clarity]. [code]0[/code] draws none, and the low poly style draws none.
+		</member>
 		<member name="cell_size" type="float" setter="set_cell_size" getter="get_cell_size" default="1.0">
 			The width of one grid cell in meters. A smaller cell shows shorter waves and costs more vertices. It cannot go below [code]0.1[/code].
 		</member>

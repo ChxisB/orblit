@@ -40,6 +40,7 @@ private:
 	float refraction = 0.05f;
 	float foam_depth = 0.35f;
 	bool reflections = true;
+	float caustics = 1.0f;
 	bool pixel_waves = true;
 	float crest_light = 1.0f;
 	float crest_foam = 0.5f;
@@ -102,6 +103,9 @@ public:
 	// renderer draws none.
 	void set_reflections(bool in_reflections);
 	bool has_reflections() const { return reflections; }
+	// The web of light on a shallow bed seen through the water. Zero draws none.
+	void set_caustics(float in_strength);
+	float get_caustics() const { return caustics; }
 	// How strongly light shows through thin crests. It needs waves to be steep.
 	void set_crest_light(float in_strength);
 	float get_crest_light() const { return crest_light; }

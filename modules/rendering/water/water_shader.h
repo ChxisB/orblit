@@ -49,6 +49,29 @@ float water_depth(vec2 screen_uv, float surface_z, mat4 inv_projection) {
 	return max(surface_z - scene_z(screen_uv, inv_projection), 0.0);
 }
 
+uniform float caustics = 1.0;
+
+// A web of light. It gathers where each of two wandering ripple sums crosses zero.
+float caustic_web(vec2 p) {
+	vec2 a = p + vec2(sin(p.y * 1.3 + time), cos(p.x * 1.1 - time)) * 0.6;
+	float first = sin(a.x * 1.9 + time * 0.7) + sin(a.y * 2.3 - time * 0.9) + sin((a.x + a.y) * 1.4 + time * 1.1);
+	vec2 b = a.yx * 1.37 + 2.0;
+	float second = sin(b.x * 1.7 - time * 1.2) + sin(b.y * 2.1 + time * 0.8) + sin((b.x - b.y) * 1.3 - time);
+	vec2 lines = max(1.0 - abs(vec2(first, second)), 0.0);
+	return dot(lines * lines, lines);
+}
+
+// The light on the bed seen through shallow water, as a factor on its colour. The bed lies on
+// the same view ray as the surface. A factor keeps a dark night dark.
+float bed_light(vec3 surface, float depth, mat4 inv_view) {
+	vec2 at = (inv_view * vec4(surface * (1.0 - depth / surface.z), 1.0)).xz * 4.0;
+	// Far off the web is finer than a pixel and would shimmer, so it fades out.
+	float spread = length(fwidth(at));
+	float fade = caustics * smoothstep(0.0, 0.2, depth) * (1.0 - smoothstep(0.3, 1.0, depth / clarity));
+	fade *= (1.0 - smoothstep(0.5, 1.5, spread)) * (1.0 - min(poly_steps, 1.0));
+	return fade > 0.0 ? 1.0 + fade * (caustic_web(at) * 1.2 - 0.25) : 1.0;
+}
+
 // Rough water smears what it reflects into the sky, so the search fades out and then stops.
 float mirror_share(float roughness) {
 	return 1.0 - smoothstep(0.25, 0.4, roughness);
@@ -229,7 +252,7 @@ void fragment() {
 	shade(SCREEN_UV, depth, NORMAL, foam, albedo, emitted, rough);
 	ALBEDO = albedo;
 	BACKLIGHT = crest_glow(vertex_fold, albedo, foam);
-	EMISSION = emitted;
+	EMISSION = emitted * bed_light(VERTEX, depth, INV_VIEW_MATRIX);
 	ROUGHNESS = rough;
 	NORMAL = above_horizon(normalize(NORMAL), VIEW, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
 	float mirror = mirror_share(rough);
@@ -339,7 +362,7 @@ void fragment() {
 	shade(SCREEN_UV, depth, normal, foam, albedo, emitted, rough);
 	ALBEDO = albedo;
 	BACKLIGHT = crest_glow(fold, albedo, foam);
-	EMISSION = emitted;
+	EMISSION = emitted * bed_light(VERTEX, depth, INV_VIEW_MATRIX);
 	// Unseen slopes blur the highlight instead of glittering.
 	ROUGHNESS = pow(clamp(pow(rough, 4.0) + 2.0 * unseen, 0.0, 1.0), 0.25);
 	NORMAL = above_horizon(normal, VIEW, up);
@@ -382,7 +405,7 @@ void fragment() {
 	float rough;
 	shade(SCREEN_UV, depth, normal, flow.b * (0.6 + 0.4 * wobble), albedo, emitted, rough);
 	ALBEDO = albedo;
-	EMISSION = emitted;
+	EMISSION = emitted * bed_light(VERTEX, depth, INV_VIEW_MATRIX);
 	ROUGHNESS = rough;
 	NORMAL = above_horizon(normal, VIEW, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
 	float mirror = mirror_share(rough);

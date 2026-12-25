@@ -188,6 +188,22 @@ TEST_CASE("[Stage][Water3D] Crest light and foam follow the waves and the settin
 	heap_delete(water);
 }
 
+TEST_CASE("[Stage][Water3D] Caustics reach the water and river shaders") {
+	Water3D *water = heap_new(Water3D);
+	River3D *river = heap_new(River3D);
+	for (GeometryInstance3D *body : { static_cast<GeometryInstance3D *>(water), static_cast<GeometryInstance3D *>(river) }) {
+		const Ref<ShaderMaterial> material = body->get_material_override();
+		CHECK_EQ(float(material->get_shader_parameter("caustics")), 1.0f);
+	}
+	water->set_caustics(-1.0f);
+	river->set_caustics(2.0f);
+	CHECK_EQ(water->get_caustics(), 0.0f);
+	CHECK_EQ(float(Ref<ShaderMaterial>(water->get_material_override())->get_shader_parameter("caustics")), 0.0f);
+	CHECK_EQ(float(Ref<ShaderMaterial>(river->get_material_override())->get_shader_parameter("caustics")), 2.0f);
+	heap_delete(river);
+	heap_delete(water);
+}
+
 TEST_CASE("[WaterShader] The sea shader compiles for every renderer") {
 	for (const int count : { 8, 16, 32 }) {
 		const String code = WaterShader::sea_code(count, 16);
