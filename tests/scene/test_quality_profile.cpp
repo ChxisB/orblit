@@ -42,6 +42,14 @@ TEST_CASE("[QualityProfile] A new profile is the medium tier, and values can cha
 
 	profile->set_value(QualityProfile::MSAA_3D, Viewport::MSAA_8X);
 	CHECK(int(profile->get_value(QualityProfile::MSAA_3D)) == Viewport::MSAA_8X);
+
+	MUTE_ERROR_PRINTING
+	profile->set_value(QualityProfile::MSAA_3D, 99);
+	profile->set_value(QualityProfile::MSAA_3D, "high");
+	profile->set_value(QualityProfile::RENDER_SCALE, 9.0);
+	UNMUTE_ERROR_PRINTING
+	CHECK(int(profile->get_value(QualityProfile::MSAA_3D)) == Viewport::MSAA_8X);
+	CHECK(double(profile->get_value(QualityProfile::RENDER_SCALE)) == doctest::Approx(1.0));
 }
 
 struct MachineCase {

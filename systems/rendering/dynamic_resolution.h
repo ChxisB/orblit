@@ -5,7 +5,7 @@
 #pragma once
 
 // Finds the 3D render scale that holds a frame time budget.
-class DynamicResolution {
+class DynamicResolution final {
 public:
 	struct Limits {
 		double budget_ms = 16.6;
@@ -23,15 +23,16 @@ private:
 	int good_windows = 0;
 	// Good windows needed before the next raise. A failed raise doubles it.
 	int patience = 1;
-	bool raised = false;
+	// Windows left in which a slow one counts against the last raise.
+	int proving = 0;
 
-	bool _judge(double in_average_ms, const Limits &in_limits);
-	bool _change_to(float in_scale, const Limits &in_limits);
+	void _judge(double in_average_ms, const Limits &in_limits);
+	void _change_to(float in_scale, const Limits &in_limits);
 
 public:
 	void reset(float in_scale);
-	float get_scale() const { return scale; }
+	[[nodiscard]] float get_scale() const { return scale; }
 
-	// Records one frame. Returns true when the scale changes.
-	bool add_frame(double in_ms, const Limits &in_limits);
+	// Records one frame. The scale moves once a window of frames says so.
+	void add_frame(double in_ms, const Limits &in_limits);
 };

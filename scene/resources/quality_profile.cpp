@@ -61,6 +61,22 @@ Variant as_type(Variant::Type in_type, double in_value) {
 	}
 }
 
+// The hint is "min,max,step" for a range and the list of names for an enum.
+bool fits(const SettingInfo &in_info, const Variant &in_value) {
+	if (!Variant::can_convert_strict(in_value.get_type(), in_info.type)) {
+		return false;
+	}
+	if (in_info.hint == PROPERTY_HINT_NONE) {
+		return true;
+	}
+	const double value = in_value;
+	const Vector<String> parts = String(in_info.hint_string).split(",");
+	if (in_info.hint == PROPERTY_HINT_ENUM) {
+		return value >= 0 && value < parts.size();
+	}
+	return value >= parts[0].to_float() && (parts.has("or_greater") || value <= parts[1].to_float());
+}
+
 bool is_software_renderer(const String &in_adapter) {
 	return in_adapter.containsn("llvmpipe") || in_adapter.containsn("swiftshader") || in_adapter.containsn("basic render");
 }
@@ -142,7 +158,9 @@ Ref<QualityProfile> QualityProfile::from_project_setting(int in_value) {
 
 void QualityProfile::set_value(Setting in_setting, const Variant &in_value) {
 	RETURN_IF_BAD_INDEX(in_setting, SETTING_MAX);
-	values[in_setting] = in_value;
+	const SettingInfo &info = SETTINGS[in_setting];
+	RETURN_IF_MSG(!fits(info, in_value), vformat("%s cannot be %s.", info.name, in_value));
+	values[in_setting] = as_type(info.type, in_value);
 	emit_changed();
 }
 

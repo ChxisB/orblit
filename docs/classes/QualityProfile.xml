@@ -59,10 +59,10 @@
 			The texture filtering level at steep angles. See [member Viewport.anisotropic_filtering_level].
 		</member>
 		<member name="dof_quality" type="int" setter="set_value" getter="get_value" default="1">
-			The depth of field blur quality. See [method RenderingServer.camera_attributes_set_dof_blur_quality].
+			The depth of field blur quality. See [method RenderingSystem.camera_attributes_set_dof_blur_quality].
 		</member>
 		<member name="fog_filter" type="bool" setter="set_value" getter="get_value" default="true">
-			Whether volumetric fog is smoothed. See [method RenderingServer.environment_set_volumetric_fog_filter_active].
+			Whether volumetric fog is smoothed. See [method RenderingSystem.environment_set_volumetric_fog_filter_active].
 		</member>
 		<member name="fog_volume_depth" type="int" setter="set_value" getter="get_value" default="64">
 			The number of volumetric fog slices into the screen.

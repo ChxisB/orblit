@@ -10,7 +10,7 @@
 class Viewport;
 
 // Every rendering cost a game can turn down for a weaker machine.
-class QualityProfile : public Resource {
+class QualityProfile final : public Resource {
 	ORBLIT_CLASS(QualityProfile, Resource);
 
 public:
@@ -69,14 +69,14 @@ protected:
 	static void register_members();
 
 public:
-	static Tier pick_tier(const Machine &in_machine);
-	static Tier detect_tier();
-	static Ref<QualityProfile> for_tier(Tier in_tier);
+	[[nodiscard]] static Tier pick_tier(const Machine &in_machine);
+	[[nodiscard]] static Tier detect_tier();
+	[[nodiscard]] static Ref<QualityProfile> for_tier(Tier in_tier);
 	// The "rendering/quality/tier" value: off, automatic, then each tier.
-	static Ref<QualityProfile> from_project_setting(int in_value);
+	[[nodiscard]] static Ref<QualityProfile> from_project_setting(int in_value);
 
 	void set_value(Setting in_setting, const Variant &in_value);
-	Variant get_value(Setting in_setting) const;
+	[[nodiscard]] Variant get_value(Setting in_setting) const;
 
 	// Sets the 3D settings of the viewport and the renderer-wide ones.
 	void apply(Viewport *out_viewport) const;
