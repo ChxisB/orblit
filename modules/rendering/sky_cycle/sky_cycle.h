@@ -114,6 +114,7 @@ class SkyCycle final : public WorldEnvironment {
 	void write_stars(const SkyScatterState &in_state_arg, real_t in_moon_glow);
 	void write_lighting(const SkyScatterState &in_state_arg);
 	void write_clouds();
+	void write_surface();
 	void write_precipitation(const Color &in_light);
 	void drift_clouds(double in_seconds);
 	SkyWeatherValues get_weather_values() const;

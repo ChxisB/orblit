@@ -217,6 +217,7 @@ void SkyPrecipitation::set_weather(const SkyWeatherValues &in_values, const Colo
 	set_kind(rain, in_values.rain, in_values.cloud_wind, in_light);
 	set_kind(snow, in_values.snow, in_values.cloud_wind, in_light);
 	set_kind(splashes, in_values.rain, in_values.cloud_wind, in_light);
+	surface = Vector2(in_values.wetness, in_values.snow_cover);
 	const bool in_game = !Engine::get_singleton()->is_editor_hint();
 	const bool falling = in_game && (in_values.rain > 0.0 || in_values.snow > 0.0);
 	set_internal_frame_enabled(falling);
@@ -234,6 +235,17 @@ void SkyPrecipitation::fall(Kind &r_kind, double in_seconds) {
 	r_kind.material->set_shader_parameter("offset", r_kind.offset);
 }
 
+// Takes over the world when the sky that was writing it has left, so a wet world
+// stays wet when a level is swapped.
+void SkyPrecipitation::write_world() {
+	const ObjectID sky = get_parent()->get_instance_id();
+	WorldWeather::claim(sky);
+	if (WorldWeather::is_writer(sky)) {
+		WorldWeather::set_surface(surface.x, surface.y);
+		WorldWeather::set_shelter(shelter.get_texture()->get_rid());
+	}
+}
+
 void SkyPrecipitation::cast_shelter() {
 #ifndef PHYSICS_SPATIAL_DISABLED
 	const Camera3D *camera = get_viewport()->get_camera_3d();
@@ -246,7 +258,9 @@ void SkyPrecipitation::cast_shelter() {
 	}
 	const Vector3 eye = camera->get_global_position();
 	shelter.update(Vector2(eye.x, eye.z), RAYS_PER_STEP, [space, eye](const Vector2 &in_at) { return find_roof(space, in_at, eye.y); });
-	WorldWeather::set_shelter_corner(shelter.get_low());
+	if (WorldWeather::is_writer(get_parent()->get_instance_id())) {
+		WorldWeather::set_shelter_corner(shelter.get_low());
+	}
 	for (const Kind *kind : { &rain, &snow, &splashes }) {
 		if (kind->material.is_valid()) {
 			kind->material->set_shader_parameter("shelter_low", shelter.get_low());
@@ -259,11 +273,6 @@ void SkyPrecipitation::_notification(int in_what) {
 	switch (in_what) {
 		case NOTIFICATION_ENTER_STAGE: {
 			shelter.make_texture();
-			WorldWeather::set_shelter(shelter.get_texture()->get_rid());
-		} break;
-
-		case NOTIFICATION_EXIT_STAGE: {
-			WorldWeather::set_shelter(RID());
 		} break;
 
 		case NOTIFICATION_INTERNAL_FRAME: {
@@ -272,6 +281,7 @@ void SkyPrecipitation::_notification(int in_what) {
 		} break;
 
 		case NOTIFICATION_INTERNAL_STEP: {
+			write_world();
 			cast_shelter();
 		} break;
 	}

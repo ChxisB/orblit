@@ -116,6 +116,24 @@ TEST_CASE("[Sky][SkyCycle][Stage] Rain wets the world over the change and a leav
 	CHECK(WorldWeather::get_values().y == 0.0);
 }
 
+TEST_CASE("[Sky][SkyCycle][Stage] One sky writes the world, and the next takes over when it leaves") {
+	SkyCycle *first = make_equinox_sky(12.0);
+	SkyCycle *second = make_equinox_sky(12.0);
+	first->set_wetness(1.0);
+	enter_stage(first);
+	enter_stage(second);
+	second->set_wetness(0.5);
+	CHECK(WorldWeather::get_values().x == doctest::Approx(1.0));
+
+	leave_stage(first);
+	CHECK(WorldWeather::get_values().x == 0.0);
+	Stage::get_singleton()->physics_process(0.016);
+	CHECK(WorldWeather::get_values().x == doctest::Approx(0.5));
+
+	leave_stage(second);
+	CHECK(WorldWeather::get_values().x == 0.0);
+}
+
 TEST_CASE("[Sky][SkyCycle][Stage] A change of weather moves in finer steps than the clock") {
 	SkyCycle *sky = make_equinox_sky(12.0);
 	enter_stage(sky);

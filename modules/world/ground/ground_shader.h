@@ -282,7 +282,7 @@ void fragment() {
 
 // Terrain is outdoors, so it always gets wet and takes snow.
 inline String get_code() {
-	return String(CODE).replace("// weather functions", WorldWeather::SHADER_FUNCTIONS).replace("// weather surface", WorldWeather::SHADER_SURFACE);
+	return String(CODE).replace("// weather functions", WorldWeather::SHADER_FUNCTIONS).replace("// weather surface", String(WorldWeather::SHADER_SURFACE) + WorldWeather::SHADER_FLATTEN_NORMALS);
 }
 
 } // namespace GroundShader

@@ -51,10 +51,13 @@ private:
 	Kind snow{ SNOW_LOOK };
 	Kind splashes{ SPLASH_LOOK };
 	SkyShelter shelter;
+	// Wetness and snow cover.
+	Vector2 surface;
 
 	void make(Kind &r_kind);
 	void set_kind(Kind &r_kind, real_t in_amount, const Vector2 &in_wind, const Color &in_light);
 	static void fall(Kind &r_kind, double in_seconds);
+	void write_world();
 	void cast_shelter();
 
 protected:

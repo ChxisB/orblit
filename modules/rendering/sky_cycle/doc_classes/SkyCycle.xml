@@ -160,7 +160,7 @@
 			The hours that local time is ahead of UTC. It is clamped from [code]-14[/code] to [code]14[/code].
 		</member>
 		<member name="wetness" type="float" setter="set_wetness" getter="get_wetness" default="0.0">
-			How wet the world is, from [code]0[/code] to [code]1[/code]. It shows on [Ground3D] and on materials with [member BaseMaterial3D.weather_enabled]. It does not build up from [member rain] on its own. Set it, or change to a weather that has it. Values outside the range are clamped.
+			How wet the world is, from [code]0[/code] to [code]1[/code]. It shows on [Ground3D] and on materials with [member BaseMaterial3D.weather_enabled]. It does not build up from [member rain] on its own. Set it, or change to a weather that has it. Undersides stay dry. With more than one [SkyCycle] in the tree, the first one to enter writes this and [member snow_cover] until it leaves. Values outside the range are clamped.
 		</member>
 		<member name="year" type="int" setter="set_year" getter="get_year" default="2024">
 			The year, from [code]1[/code] to [code]9999[/code].

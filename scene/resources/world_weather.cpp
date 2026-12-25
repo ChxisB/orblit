@@ -15,6 +15,7 @@ static constexpr real_t NO_SHELTER = 1.0e9;
 
 static Vector4 values(0, 0, NO_SHELTER, NO_SHELTER);
 static RID shelter;
+static ObjectID writer;
 
 static void write_values(const Vector4 &in_values) {
 	if (in_values != values) {
@@ -29,6 +30,30 @@ void register_shader_values() {
 	rendering->global_shader_parameter_add(SHELTER_VALUE, RenderingSystemEnums::GLOBAL_VAR_TYPE_SAMPLER2D, RID());
 	values = Vector4(0, 0, NO_SHELTER, NO_SHELTER);
 	shelter = RID();
+	writer = ObjectID();
+}
+
+void claim(ObjectID in_sky) {
+	if (writer.is_null()) {
+		writer = in_sky;
+	}
+}
+
+bool is_writer(ObjectID in_sky) {
+	return writer == in_sky;
+}
+
+void release(ObjectID in_sky) {
+	if (writer != in_sky) {
+		return;
+	}
+	writer = ObjectID();
+	set_surface(0.0, 0.0);
+	set_shelter(RID());
+}
+
+bool is_engine_value(const StringName &in_name) {
+	return in_name == SURFACE_VALUE || in_name == SHELTER_VALUE;
 }
 
 void set_surface(real_t in_wetness, real_t in_snow_cover) {

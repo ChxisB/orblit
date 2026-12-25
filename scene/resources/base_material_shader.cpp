@@ -888,6 +888,8 @@ void BaseMaterialShaderWriter::_write_fragment() {
 	}
 	_write_detail();
 	_add_if(material.is_weather_enabled(), WorldWeather::SHADER_SURFACE);
+	const bool writes_normals = _has_feature(BaseMaterial3D::FEATURE_NORMAL_MAPPING) || _has_feature(BaseMaterial3D::FEATURE_DETAIL);
+	_add_if(material.is_weather_enabled() && writes_normals, WorldWeather::SHADER_FLATTEN_NORMALS);
 	_write_streaming_feedback();
 	code += "}\n";
 }

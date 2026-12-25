@@ -212,9 +212,21 @@ void SkyCycle::write_lighting(const SkyScatterState &in_state_arg) {
 	write_precipitation(lighting.fog_color);
 }
 
+// Only a sky in the stage writes the world, and only one of them at a time.
+void SkyCycle::write_surface() {
+	if (!is_inside_stage()) {
+		return;
+	}
+	const ObjectID sky = get_instance_id();
+	WorldWeather::claim(sky);
+	if (WorldWeather::is_writer(sky)) {
+		WorldWeather::set_surface(wetness, snow_cover);
+	}
+}
+
 // Most skies never rain, so the drops are made when there is first something to show.
 void SkyCycle::write_precipitation(const Color &in_light) {
-	WorldWeather::set_surface(wetness, snow_cover);
+	write_surface();
 	if (!precipitation) {
 		// Wet or snowy ground needs the roof grid as much as falling rain does.
 		if (rain <= 0.0 && snow <= 0.0 && wetness <= 0.0 && snow_cover <= 0.0) {
@@ -265,11 +277,11 @@ void SkyCycle::_notification(int in_what) {
 	switch (in_what) {
 		case NOTIFICATION_ENTER_STAGE: {
 			update_frame_processing();
-			WorldWeather::set_surface(wetness, snow_cover);
+			write_surface();
 		} break;
 
 		case NOTIFICATION_EXIT_STAGE: {
-			WorldWeather::set_surface(0.0, 0.0);
+			WorldWeather::release(get_instance_id());
 		} break;
 
 		case NOTIFICATION_START: {
