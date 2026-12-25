@@ -16,6 +16,8 @@ struct PresetRow {
 	real_t haze;
 	real_t fog_density;
 	real_t overcast;
+	real_t rain = 0.0;
+	real_t snow = 0.0;
 };
 
 // In the order of `SkyWeather::Preset`, from the one after custom.
@@ -29,13 +31,13 @@ constexpr PresetRow PRESET_ROWS[] = {
 	{ 0.5, 1.0, 0.2, 1, 0.5, 4.0, 0.008, 0.35 }, // Mist.
 	{ 0.6, 1.0, 0.0, 0.5, 0.2, 6.0, 0.04, 0.6 }, // Fog.
 	{ 0.45, 1.0, 0.5, 18, 7, 1.0, 0.0003, 0.0 }, // Windy.
-	{ 0.85, 1.2, 0.3, 5, 2, 2.5, 0.002, 0.7 }, // Drizzle.
-	{ 0.95, 1.6, 0.3, 9, 3, 2.5, 0.003, 0.8 }, // Rain.
-	{ 1.0, 2.2, 0.3, 12, 5, 3.0, 0.006, 0.9 }, // Heavy rain.
-	{ 1.0, 3.0, 0.5, 22, 9, 3.0, 0.006, 1.0 }, // Storm.
-	{ 0.8, 1.2, 0.3, 3, 1, 2.0, 0.002, 0.55 }, // Light snow.
-	{ 0.95, 1.4, 0.3, 4, 1.5, 2.5, 0.004, 0.7 }, // Snow.
-	{ 1.0, 2.0, 0.3, 25, 8, 4.0, 0.03, 0.85 }, // Blizzard.
+	{ 0.85, 1.2, 0.3, 5, 2, 2.5, 0.002, 0.7, 0.15, 0.0 }, // Drizzle.
+	{ 0.95, 1.6, 0.3, 9, 3, 2.5, 0.003, 0.8, 0.5, 0.0 }, // Rain.
+	{ 1.0, 2.2, 0.3, 12, 5, 3.0, 0.006, 0.9, 0.85, 0.0 }, // Heavy rain.
+	{ 1.0, 3.0, 0.5, 22, 9, 3.0, 0.006, 1.0, 1.0, 0.0 }, // Storm.
+	{ 0.8, 1.2, 0.3, 3, 1, 2.0, 0.002, 0.55, 0.0, 0.2 }, // Light snow.
+	{ 0.95, 1.4, 0.3, 4, 1.5, 2.5, 0.004, 0.7, 0.0, 0.5 }, // Snow.
+	{ 1.0, 2.0, 0.3, 25, 8, 4.0, 0.03, 0.85, 0.0, 1.0 }, // Blizzard.
 };
 static_assert(sizeof(PRESET_ROWS) / sizeof(PRESET_ROWS[0]) == SkyWeather::PRESET_MAX - 1);
 
@@ -48,6 +50,8 @@ SkyWeatherValues values_of(const PresetRow &in_row) {
 	values.haze = in_row.haze;
 	values.fog_density = in_row.fog_density;
 	values.overcast = in_row.overcast;
+	values.rain = in_row.rain;
+	values.snow = in_row.snow;
 	return values;
 }
 
@@ -62,12 +66,15 @@ SkyWeatherValues SkyWeatherValues::lerp(const SkyWeatherValues &in_to, real_t in
 	mixed.haze = Math::lerp(haze, in_to.haze, in_amount);
 	mixed.fog_density = Math::lerp(fog_density, in_to.fog_density, in_amount);
 	mixed.overcast = Math::lerp(overcast, in_to.overcast, in_amount);
+	mixed.rain = Math::lerp(rain, in_to.rain, in_amount);
+	mixed.snow = Math::lerp(snow, in_to.snow, in_amount);
 	return mixed;
 }
 
 bool SkyWeatherValues::operator==(const SkyWeatherValues &in_other) const {
 	return cloud_coverage == in_other.cloud_coverage && cloud_density == in_other.cloud_density && cirrus_coverage == in_other.cirrus_coverage &&
-			cloud_wind == in_other.cloud_wind && haze == in_other.haze && fog_density == in_other.fog_density && overcast == in_other.overcast;
+			cloud_wind == in_other.cloud_wind && haze == in_other.haze && fog_density == in_other.fog_density && overcast == in_other.overcast &&
+			rain == in_other.rain && snow == in_other.snow;
 }
 
 // A value equal to the one held keeps the preset, so a load after `preset` does too.
@@ -161,6 +168,24 @@ real_t SkyWeather::get_overcast() const {
 	return values.overcast;
 }
 
+void SkyWeather::set_rain(real_t in_rain) {
+	RETURN_IF(!Math::is_finite(in_rain));
+	set_value(values.rain, CLAMP(in_rain, real_t(0), real_t(1)));
+}
+
+real_t SkyWeather::get_rain() const {
+	return values.rain;
+}
+
+void SkyWeather::set_snow(real_t in_snow) {
+	RETURN_IF(!Math::is_finite(in_snow));
+	set_value(values.snow, CLAMP(in_snow, real_t(0), real_t(1)));
+}
+
+real_t SkyWeather::get_snow() const {
+	return values.snow;
+}
+
 const SkyWeatherValues &SkyWeather::get_values() const {
 	return values;
 }
@@ -182,6 +207,10 @@ void SkyWeather::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_fog_density"), &SkyWeather::get_fog_density);
 	ClassRegistry::bind_method(D_METHOD("set_overcast", "overcast"), &SkyWeather::set_overcast);
 	ClassRegistry::bind_method(D_METHOD("get_overcast"), &SkyWeather::get_overcast);
+	ClassRegistry::bind_method(D_METHOD("set_rain", "rain"), &SkyWeather::set_rain);
+	ClassRegistry::bind_method(D_METHOD("get_rain"), &SkyWeather::get_rain);
+	ClassRegistry::bind_method(D_METHOD("set_snow", "snow"), &SkyWeather::set_snow);
+	ClassRegistry::bind_method(D_METHOD("get_snow"), &SkyWeather::get_snow);
 
 	// The preset comes first, so a loaded value is set after the preset that would fill it.
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "preset", PROPERTY_HINT_ENUM, "Custom,Clear,Fair,Partly Cloudy,Cloudy,Overcast,Hazy,Mist,Fog,Windy,Drizzle,Rain,Heavy Rain,Storm,Light Snow,Snow,Blizzard"), "set_preset", "get_preset");
@@ -192,6 +221,8 @@ void SkyWeather::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "haze", PROPERTY_HINT_RANGE, "0,10,0.01,or_greater"), "set_haze", "get_haze");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "fog_density", PROPERTY_HINT_RANGE, "0,1,0.0001,or_greater"), "set_fog_density", "get_fog_density");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "overcast", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_overcast", "get_overcast");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "rain", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_rain", "get_rain");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "snow", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_snow", "get_snow");
 
 	BIND_ENUM_VALUE(PRESET_CUSTOM);
 	BIND_ENUM_VALUE(PRESET_CLEAR);

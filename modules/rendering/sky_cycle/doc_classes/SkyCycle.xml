@@ -28,7 +28,7 @@
 			<param index="0" name="weather" type="SkyWeather" />
 			<param index="1" name="seconds" type="float" />
 			<description>
-				Blends the cloud, haze, fog and overcast values of the sky to [param weather] over [param seconds]. The blend moves ten times a second, and overwrites values set by hand until it ends. With [param seconds] at [code]0[/code], and in the editor, the weather applies at once. Calling it again starts from the weather the sky has then.
+				Blends the cloud, haze, fog, overcast, rain and snow values of the sky to [param weather] over [param seconds]. The blend moves ten times a second, and overwrites values set by hand until it ends. With [param seconds] at [code]0[/code], and in the editor, the weather applies at once. Calling it again starts from the weather the sky has then.
 			</description>
 		</method>
 		<method name="get_moon_direction" qualifiers="const">
@@ -122,6 +122,12 @@
 		</member>
 		<member name="overcast" type="float" setter="set_overcast" getter="get_overcast" default="0.0">
 			How much the cloud covers the whole sky, from [code]0[/code] to [code]1[/code]. It grays the sky and the fog, hides the sun, the moon and the stars, and dims their light. At [code]1[/code] it leaves 15% of the direct light. Values outside the range are clamped.
+		</member>
+		<member name="rain" type="float" setter="set_rain" getter="get_rain" default="0.0">
+			How hard it rains, from [code]0[/code] to [code]1[/code]. The drops fall in a box around the camera and lean with [member cloud_wind]. A collider over a place keeps rain out of it, except a [CharacterBody3D] or a [RigidBody3D]. In the editor the drops stand still and nothing keeps them out. At [code]0[/code] nothing is made or drawn. Values outside the range are clamped.
+		</member>
+		<member name="snow" type="float" setter="set_snow" getter="get_snow" default="0.0">
+			How hard it snows, from [code]0[/code] to [code]1[/code]. Flakes drift with [member cloud_wind] and are kept out by the same colliders as [member rain]. At [code]0[/code] nothing is made or drawn. Values outside the range are clamped.
 		</member>
 		<member name="star_brightness" type="float" setter="set_star_brightness" getter="get_star_brightness" default="1.0">
 			How bright the stars are. A negative value becomes [code]0[/code].

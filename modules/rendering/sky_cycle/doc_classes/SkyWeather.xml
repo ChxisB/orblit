@@ -4,7 +4,7 @@
 		A weather that a [SkyCycle] can change to.
 	</brief_description>
 	<description>
-		A [SkyWeather] holds how much cloud, wind, haze and fog a sky has. Give it to [method SkyCycle.change_weather] to blend the sky to it over time.
+		A [SkyWeather] holds how much cloud, wind, haze, fog, rain and snow a sky has. Give it to [method SkyCycle.change_weather] to blend the sky to it over time.
 		[member preset] fills every value. Changing a value by hand makes the preset [constant PRESET_CUSTOM].
 	</description>
 	<tutorials>
@@ -33,6 +33,12 @@
 		</member>
 		<member name="preset" type="int" setter="set_preset" getter="get_preset" enum="SkyWeather.Preset" default="0">
 			The preset that fills the values. [constant PRESET_CUSTOM] keeps the values as they are.
+		</member>
+		<member name="rain" type="float" setter="set_rain" getter="get_rain" default="0.0">
+			How hard it rains, from [code]0[/code] to [code]1[/code]. See [member SkyCycle.rain].
+		</member>
+		<member name="snow" type="float" setter="set_snow" getter="get_snow" default="0.0">
+			How hard it snows, from [code]0[/code] to [code]1[/code]. See [member SkyCycle.snow].
 		</member>
 	</members>
 	<constants>

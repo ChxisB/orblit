@@ -15,6 +15,8 @@ struct SkyWeatherValues {
 	real_t haze = 1.0;
 	real_t fog_density = 0.0003;
 	real_t overcast = 0.0;
+	real_t rain = 0.0;
+	real_t snow = 0.0;
 
 	[[nodiscard]] SkyWeatherValues lerp(const SkyWeatherValues &in_to, real_t in_amount) const;
 	bool operator==(const SkyWeatherValues &in_other) const;
@@ -87,6 +89,10 @@ public:
 	real_t get_fog_density() const;
 	void set_overcast(real_t in_overcast);
 	real_t get_overcast() const;
+	void set_rain(real_t in_rain);
+	real_t get_rain() const;
+	void set_snow(real_t in_snow);
+	real_t get_snow() const;
 
 	const SkyWeatherValues &get_values() const;
 };

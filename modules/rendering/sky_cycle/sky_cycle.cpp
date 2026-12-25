@@ -5,6 +5,7 @@
 
 #include "sky_lighting.h"
 #include "sky_noise.h"
+#include "sky_precipitation.h"
 #include "sky_scatter.h"
 #include "sky_shader.h"
 
@@ -207,6 +208,20 @@ void SkyCycle::write_lighting(const SkyScatterState &in_state_arg) {
 	active_environment->set_fog_sun_scatter(lighting.fog_sun_scatter);
 	active_environment->set_fog_aerial_perspective(lighting.fog_aerial_perspective);
 	active_environment->set_fog_sky_affect(0.0);
+	write_precipitation(lighting.fog_color);
+}
+
+// Most skies never rain, so the drops are made when there is first something to show.
+void SkyCycle::write_precipitation(const Color &in_light) {
+	if (!precipitation) {
+		if (rain <= 0.0 && snow <= 0.0) {
+			return;
+		}
+		precipitation = heap_new(SkyPrecipitation);
+		precipitation->set_name(CACHED_NAME("Precipitation"));
+		add_child(precipitation, false, INTERNAL_MODE_FRONT);
+	}
+	precipitation->set_weather(get_weather_values(), in_light);
 }
 
 void SkyCycle::write_clouds() {
@@ -584,6 +599,26 @@ real_t SkyCycle::get_overcast() const {
 	return overcast;
 }
 
+void SkyCycle::set_rain(real_t in_rain) {
+	RETURN_IF(!Math::is_finite(in_rain));
+	rain = CLAMP(in_rain, real_t(0), real_t(1));
+	update_sky();
+}
+
+real_t SkyCycle::get_rain() const {
+	return rain;
+}
+
+void SkyCycle::set_snow(real_t in_snow) {
+	RETURN_IF(!Math::is_finite(in_snow));
+	snow = CLAMP(in_snow, real_t(0), real_t(1));
+	update_sky();
+}
+
+real_t SkyCycle::get_snow() const {
+	return snow;
+}
+
 SkyWeatherValues SkyCycle::get_weather_values() const {
 	SkyWeatherValues values;
 	values.cloud_coverage = cloud_coverage;
@@ -593,6 +628,8 @@ SkyWeatherValues SkyCycle::get_weather_values() const {
 	values.haze = haze;
 	values.fog_density = fog_density;
 	values.overcast = overcast;
+	values.rain = rain;
+	values.snow = snow;
 	return values;
 }
 
@@ -606,6 +643,8 @@ void SkyCycle::apply_weather(const SkyWeatherValues &in_values) {
 	haze = in_values.haze;
 	fog_density = in_values.fog_density;
 	overcast = in_values.overcast;
+	rain = in_values.rain;
+	snow = in_values.snow;
 	update_frame_processing();
 	update_sky();
 }
@@ -748,6 +787,10 @@ void SkyCycle::register_members() {
 
 	ClassRegistry::bind_method(D_METHOD("set_overcast", "overcast"), &SkyCycle::set_overcast);
 	ClassRegistry::bind_method(D_METHOD("get_overcast"), &SkyCycle::get_overcast);
+	ClassRegistry::bind_method(D_METHOD("set_rain", "rain"), &SkyCycle::set_rain);
+	ClassRegistry::bind_method(D_METHOD("get_rain"), &SkyCycle::get_rain);
+	ClassRegistry::bind_method(D_METHOD("set_snow", "snow"), &SkyCycle::set_snow);
+	ClassRegistry::bind_method(D_METHOD("get_snow"), &SkyCycle::get_snow);
 	ClassRegistry::bind_method(D_METHOD("change_weather", "weather", "seconds"), &SkyCycle::change_weather);
 
 	ClassRegistry::bind_method(D_METHOD("advance_clock", "seconds"), &SkyCycle::advance_clock);
@@ -796,6 +839,8 @@ void SkyCycle::register_members() {
 
 	ADD_GROUP("Weather", "");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "overcast", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_overcast", "get_overcast");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "rain", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_rain", "get_rain");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "snow", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_snow", "get_snow");
 
 	ADD_GROUP("Lighting", "");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sun_energy", PROPERTY_HINT_RANGE, "0,16,0.01,or_greater"), "set_sun_energy", "get_sun_energy");

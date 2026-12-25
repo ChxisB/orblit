@@ -12,6 +12,7 @@
 #include "scene/spatial/world_environment.h"
 
 class DirectionalLight3D;
+class SkyPrecipitation;
 struct SkyScatterState;
 
 // A clock, a place on Earth and the sun and moon that follow from them.
@@ -85,6 +86,9 @@ class SkyCycle final : public WorldEnvironment {
 	Ref<Texture2D> cloud_noise;
 
 	real_t overcast = 0.0;
+	real_t rain = 0.0;
+	real_t snow = 0.0;
+	SkyPrecipitation *precipitation = nullptr;
 	SkyWeatherChange weather_change;
 
 	DirectionalLight3D *sun_light = nullptr;
@@ -108,6 +112,7 @@ class SkyCycle final : public WorldEnvironment {
 	void write_stars(const SkyScatterState &in_state_arg, real_t in_moon_glow);
 	void write_lighting(const SkyScatterState &in_state_arg);
 	void write_clouds();
+	void write_precipitation(const Color &in_light);
 	void drift_clouds(double in_seconds);
 	SkyWeatherValues get_weather_values() const;
 	void apply_weather(const SkyWeatherValues &in_values);
@@ -192,6 +197,10 @@ public:
 	real_t get_cirrus_coverage() const;
 	void set_overcast(real_t in_overcast);
 	real_t get_overcast() const;
+	void set_rain(real_t in_rain);
+	real_t get_rain() const;
+	void set_snow(real_t in_snow);
+	real_t get_snow() const;
 
 	void change_weather(const Ref<SkyWeather> &in_weather, double in_seconds);
 
