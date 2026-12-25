@@ -131,13 +131,13 @@ struct Lift {
 	float shade = 0;
 };
 
-static constexpr Lift LIFT_CARD = { 24, 8, 0.45f };
-static constexpr Lift LIFT_PILL = { 8, 4, 0.35f };
+static constexpr Lift LIFT_CARD = { 12, 3, 0.16f };
+static constexpr Lift LIFT_PILL = { 6, 2, 0.14f };
 // A tooltip's arrow draws in its shadow margin, so the shadow is only as deep as the arrow is tall.
-static constexpr Lift LIFT_TIP = { 6, 0, 0.35f };
+static constexpr Lift LIFT_TIP = { 6, 0, 0.2f };
 
 // A floating surface has three layers of depth: a lit edge, a tight shadow where it meets what is under it
-// and a soft one further out.
+// and a soft one further out. Both stay faint, because cards also float over a bright sky.
 static Ref<StyleBoxDepth> _floating_box(const Color &in_fill, const Color &in_edge, int in_radius, const Lift &in_lift) {
 	Ref<StyleBoxDepth> box;
 	box.instantiate();
@@ -145,7 +145,7 @@ static Ref<StyleBoxDepth> _floating_box(const Color &in_fill, const Color &in_ed
 	box->set_border_color(in_edge);
 	box->set_border_width_all(1);
 	box->set_corner_radius_all(in_radius);
-	box->set_contact_shadow(Color(0, 0, 0, 0.5), EDSCALE_RND(2), Vector2(0, EDSCALE_RND(1)));
+	box->set_contact_shadow(Color(0, 0, 0, 0.16), EDSCALE_RND(2), Vector2(0, EDSCALE_RND(1)));
 	box->set_shadow_color(Color(0, 0, 0, in_lift.shade));
 	box->set_shadow_size(EDSCALE_RND(in_lift.blur));
 	box->set_shadow_offset(Vector2(0, EDSCALE_RND(in_lift.drop)));
