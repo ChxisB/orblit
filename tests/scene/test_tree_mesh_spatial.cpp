@@ -210,11 +210,11 @@ TEST_CASE("[TreeMesh3D] Far trees draw fewer triangles of the same vertices") {
 		const Array errors = lods.keys();
 		CHECK(float(errors[0]) > 0.0f);
 		CHECK(float(errors[1]) > float(errors[0]));
-		const PackedInt32Array near = lods[errors[0]];
-		const PackedInt32Array far = lods[errors[1]];
-		CHECK(near.size() < full.size());
-		CHECK(far.size() < near.size());
-		for (const int32_t index : far) {
+		const PackedInt32Array finer = lods[errors[0]];
+		const PackedInt32Array coarser = lods[errors[1]];
+		CHECK(finer.size() < full.size());
+		CHECK(coarser.size() < finer.size());
+		for (const int32_t index : coarser) {
 			REQUIRE(index >= 0);
 			REQUIRE(index < vertex_count(mesh, surface));
 		}
