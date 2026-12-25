@@ -93,6 +93,25 @@ TEST_CASE("[WaterRipples] A push makes rings that spread and die away") {
 	CHECK_EQ(ripples.height_at(Vector2()), 0.0f);
 }
 
+TEST_CASE("[WaterRipples] Gentle pushes build up and a far one leaves the grid alone") {
+	WaterRipples ripples;
+	// A slow hull pushes under two millimeters a step, and a frame may step twice between pushes.
+	ripples.push(Vector2(), 1.0f, 0.001f);
+	run_ripples(ripples, 2.5 * WaterRipples::STEP);
+	CHECK(ripples.is_awake());
+	run_ripples(ripples, 60.0);
+	CHECK_FALSE(ripples.is_awake());
+
+	// Once the grid knows what is looked at, a push out of sight does not claim it.
+	ripples.follow(Vector2());
+	ripples.push(Vector2(100, 0), 1.0f, 0.2f);
+	CHECK_FALSE(ripples.is_awake());
+	ripples.push(Vector2(10, 0), 1.0f, 0.2f);
+	REQUIRE(ripples.is_awake());
+	CHECK_EQ(ripples.get_origin(), Vector2(-16, -16));
+	CHECK_LT(ripples.height_at(Vector2(10, 0)), -0.1f);
+}
+
 TEST_CASE("[WaterRipples] The grid follows the focus and keeps the water where it was") {
 	WaterRipples ripples;
 	ripples.push(Vector2(2, 1), 1.0f, 0.2f);

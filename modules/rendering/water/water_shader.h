@@ -166,18 +166,28 @@ uniform float fold_scale = 0.0;
 uniform float foam_from = 2.0;
 uniform float foam_gain = 0.0;
 
-// Broken water where the waves squeeze hardest, in ragged patches. Patches finer than the
-// pixel would shimmer, so they smooth out with distance.
+// Noise that tears foam into patches. Patches finer than the pixel would shimmer, so they
+// smooth out with distance.
+float ragged_foam(vec2 at, float footprint) {
+	float ragged = sin(at.x * 1.7 + sin(at.y * 1.3 + time)) * sin(at.y * 2.3 + sin(at.x * 1.9 - time * 0.7));
+	ragged *= 1.0 - smoothstep(0.7, 2.0, footprint);
+	ragged += 0.5 * sin(at.x * 5.1 + at.y * 3.7) * sin(at.y * 6.3 - at.x * 2.9) * (1.0 - smoothstep(0.2, 0.6, footprint));
+	return 1.0 + ragged;
+}
+
+// Broken water where the waves squeeze hardest.
 float crest_foam(float fold, vec2 at, float footprint) {
 	float over = fold * fold_scale - foam_from;
 	// Most of the sea has no foam, so it skips the noise.
 	if (over <= 0.0 || foam_gain <= 0.0) {
 		return 0.0;
 	}
-	float ragged = sin(at.x * 1.7 + sin(at.y * 1.3 + time)) * sin(at.y * 2.3 + sin(at.x * 1.9 - time * 0.7));
-	ragged *= 1.0 - smoothstep(0.7, 2.0, footprint);
-	ragged += 0.5 * sin(at.x * 5.1 + at.y * 3.7) * sin(at.y * 6.3 - at.x * 2.9) * (1.0 - smoothstep(0.2, 0.6, footprint));
-	return clamp(over * 1.5 * (1.0 + ragged), 0.0, 1.0) * foam_gain;
+	return clamp(over * 1.5 * ragged_foam(at, footprint), 0.0, 1.0) * foam_gain;
+}
+
+// The foam a push left, torn so that it does not show the cells of the ripple grid.
+float churned_foam(float churn, vec2 at, float footprint) {
+	return churn <= 0.0 ? 0.0 : clamp(churn * ragged_foam(at, footprint), 0.0, 1.0);
 }
 
 // Light through the thin top of a wave, and through foam, which stays white against a low sun.
@@ -329,7 +339,8 @@ void fragment() {
 	vec3 albedo;
 	vec3 emitted;
 	float rough;
-	float foam = min(crest_foam(vertex_fold, rest_point, length(fwidth(rest_point))) + ripple.a, 1.0);
+	float footprint = length(fwidth(rest_point));
+	float foam = min(crest_foam(vertex_fold, rest_point, footprint) + churned_foam(ripple.a, ripple_point, footprint), 1.0);
 	vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	shade(behind_uv(SCREEN_UV, normal - up, depth, VERTEX.z, INV_PROJECTION_MATRIX), depth, foam, albedo, emitted, rough);
 	ALBEDO = albedo;
@@ -448,7 +459,7 @@ void fragment() {
 	vec3 albedo;
 	vec3 emitted;
 	float rough;
-	float foam = min(crest_foam(fold, rest_point, footprint) + ripple.a, 1.0);
+	float foam = min(crest_foam(fold, rest_point, footprint) + churned_foam(ripple.a, ripple_point, footprint), 1.0);
 	shade(behind_uv(SCREEN_UV, normal - up, depth, VERTEX.z, INV_PROJECTION_MATRIX), depth, foam, albedo, emitted, rough);
 	ALBEDO = albedo;
 	BACKLIGHT = crest_glow(fold, albedo, foam);

@@ -14,7 +14,7 @@ constexpr float MAX_PULL = 0.45f;
 constexpr float MIN_AREA = 4.0f;
 // The share of its speed that open water keeps a step, and the pull back to its level, which
 // stops a lasting push from leaving the water raised.
-constexpr float DRAG = 0.996f;
+constexpr float DRAG = 0.992f;
 constexpr float REST = 0.001f;
 // The soaking edge of the grid, in cells, and the least speed a cell at the edge keeps.
 constexpr int SOAK_CELLS = 12;
@@ -26,9 +26,13 @@ constexpr int MAX_STEPS = 4;
 constexpr float FOAM_FADE = 0.99f;
 // Foam for each meter of push.
 constexpr float FOAM_PER_METER = 8.0f;
-// Below these the water is calm.
+// The least radius of a push in cells. A smaller patch of foam shows as a square.
+constexpr float MIN_PUSH_CELLS = 2.5f;
+// Below these the water is calm. It sleeps after half a second of that, because pushes too
+// small to count on their own build up.
 constexpr float CALM_HEIGHT = 0.002f;
 constexpr float CALM_FOAM = 0.02f;
+constexpr int CALM_STEPS = 30;
 
 void zero(LocalVector<float> &out_values, int in_count) {
 	out_values.clear();
@@ -42,13 +46,14 @@ WaterRipples::WaterRipples() {
 
 void WaterRipples::reset(float in_area, const Rect2 &in_water) {
 	sleep();
+	focused = false;
 	water = in_water;
 	cell = MAX(in_area, MIN_AREA) / CELLS;
 	const float courant = float(SPEED * STEP) / cell;
 	pull = MIN(courant * courant, MAX_PULL);
 	for (int i = 0; i < CELLS; i++) {
 		const float from_edge = MIN(1.0f, float(MIN(i, CELLS - 1 - i)) / SOAK_CELLS);
-		keep[i] = DRAG * Math::lerp(SOAK_KEEP, 1.0f, from_edge * from_edge);
+		keep[i] = Math::lerp(SOAK_KEEP, 1.0f, from_edge * from_edge);
 	}
 }
 
@@ -88,9 +93,16 @@ void WaterRipples::push(const Vector2 &in_point, float in_radius, float in_depth
 		return;
 	}
 	if (!awake) {
-		wake(in_point);
+		// Round what is looked at, so a push out of sight does not take the grid from one in sight.
+		const Vector2 middle = focused ? focus : in_point;
+		const Vector2 off = (in_point - middle).abs();
+		if (MAX(off.x, off.y) > get_span() * 0.5f) {
+			return;
+		}
+		wake(middle);
 	}
-	const float radius = CLAMP(in_radius, cell * 1.5f, get_span());
+	calm_steps = 0;
+	const float radius = CLAMP(in_radius, cell * MIN_PUSH_CELLS, get_span());
 	const WetCells span = wet();
 	const Vector2i middle = Vector2i((in_point / cell).floor()) - corner;
 	const int reach = int(Math::ceil(radius / cell)) + 1;
@@ -98,6 +110,7 @@ void WaterRipples::push(const Vector2 &in_point, float in_radius, float in_depth
 	const Vector2i to = (middle + Vector2i(reach + 1, reach + 1)).min(span.to);
 	const float foamed = MIN(Math::abs(in_depth) * FOAM_PER_METER, 1.0f);
 	float *heights = field[now].ptr();
+	float *before = field[now ^ 1].ptr();
 	for (int y = from.y; y < to.y; y++) {
 		for (int x = from.x; x < to.x; x++) {
 			const Vector2 at = (Vector2(corner + Vector2i(x, y)) + Vector2(0.5f, 0.5f)) * cell;
@@ -107,13 +120,18 @@ void WaterRipples::push(const Vector2 &in_point, float in_radius, float in_depth
 			}
 			const float bump = 0.5f + 0.5f * Math::cos(share * float(Math::PI));
 			const int index = index_of(x, y);
+			// Both times move, so the water starts from rest there. Moving one of them would throw
+			// it, and the dip would grow to several times the depth.
 			heights[index] -= in_depth * bump;
+			before[index] -= in_depth * bump;
 			foam[index] = MAX(foam[index], foamed * bump);
 		}
 	}
 }
 
 void WaterRipples::follow(const Vector2 &in_focus) {
+	focus = in_focus;
+	focused = true;
 	if (!awake) {
 		return;
 	}
@@ -171,7 +189,7 @@ void WaterRipples::step() {
 	float tallest = 0.0f;
 	float thickest = 0.0f;
 	for (int y = span.from.y; y < span.to.y; y++) {
-		const float keep_row = keep[y];
+		const float keep_row = DRAG * keep[y];
 		for (int x = span.from.x; x < span.to.x; x++) {
 			const int i = index_of(x, y);
 			const float here = heights[i];
@@ -184,7 +202,8 @@ void WaterRipples::step() {
 		}
 	}
 	now ^= 1;
-	if (tallest < CALM_HEIGHT && thickest < CALM_FOAM) {
+	calm_steps = tallest < CALM_HEIGHT && thickest < CALM_FOAM ? calm_steps + 1 : 0;
+	if (calm_steps >= CALM_STEPS) {
 		sleep();
 	}
 }

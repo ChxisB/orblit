@@ -77,6 +77,7 @@ private:
 	void update_frame_processing();
 	void reset_ripples();
 	void step_ripples();
+	void follow_camera();
 	void upload_ripples();
 	Vector2 ripple_focus(const Camera3D &in_camera) const;
 	void follow_layer_mask();

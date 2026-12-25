@@ -40,7 +40,11 @@ private:
 	float cell = 0.25f;
 	// The share of the pull of the neighbors that a step applies, which sets the wave speed.
 	float pull = 0.0f;
+	// What is looked at, once something has said.
+	Vector2 focus;
+	bool focused = false;
 	double spare = 0.0;
+	int calm_steps = 0;
 	bool awake = false;
 
 	static int index_of(int in_x, int in_y) { return (in_y + 1) * STRIDE + in_x + 1; }
@@ -57,7 +61,7 @@ public:
 
 	// Pushes the surface down by `in_depth` meters in a round patch, which leaves foam.
 	void push(const Vector2 &in_point, float in_radius, float in_depth);
-	// Moves the grid so that `in_focus` stays near its middle.
+	// Moves the grid so that `in_focus` stays near its middle, and wakes it there from sleep.
 	void follow(const Vector2 &in_focus);
 	// Runs the steps that fit in the time. Returns whether the heights changed.
 	bool advance(double in_seconds);

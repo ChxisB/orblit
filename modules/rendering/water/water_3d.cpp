@@ -166,9 +166,7 @@ void Water3D::step_ripples() {
 		return;
 	}
 	const Vector2 origin = ripples.get_origin();
-	if (const Camera3D *camera = get_viewport()->get_camera_3d()) {
-		ripples.follow(ripple_focus(*camera));
-	}
+	follow_camera();
 	const bool stepped = ripples.advance(get_frame_delta());
 	if (!ripples.is_awake()) {
 		write("ripple_span", 0.0f);
@@ -189,6 +187,15 @@ void Water3D::upload_ripples() {
 	write("ripple_origin", ripples.get_origin());
 	write("ripple_span", ripples.get_span());
 	ripples_pushed = false;
+}
+
+void Water3D::follow_camera() {
+	if (!is_inside_stage()) {
+		return;
+	}
+	if (const Camera3D *camera = get_viewport()->get_camera_3d()) {
+		ripples.follow(ripple_focus(*camera));
+	}
 }
 
 // Where the camera's view meets the water, no farther from the camera than half the grid. A view
@@ -397,6 +404,10 @@ void Water3D::add_ripple(const Vector3 &in_world_point, float in_radius, float i
 	const Transform3D to_world = get_global_transform();
 	const Vector3 local = to_world.affine_inverse().xform(in_world_point);
 	const Vector3 scale = to_world.basis.get_scale();
+	// A sleeping grid has not been following.
+	if (!ripples.is_awake()) {
+		follow_camera();
+	}
 	ripples.push(Vector2(local.x, local.z), in_radius / scale.x, in_depth / scale.y);
 	if (ripples.is_awake()) {
 		ripples_pushed = true;
