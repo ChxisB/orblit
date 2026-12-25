@@ -107,7 +107,8 @@ void GenericTilePolygonEditor::_draw_polygons() {
 
 		color.a = 0.7;
 		for (int j = 0; j < polygon.size(); j++) {
-			base_control->draw_line(polygon[j], polygon[(j + 1) % polygon.size()], color);
+			// The last point joins the first. No modulo here, because MSVC reads it as a mod by zero.
+			base_control->draw_line(polygon[j], polygon[j + 1 == polygon.size() ? 0 : j + 1], color);
 		}
 	}
 	for (int i = 0; i + 1 < in_creation_polygon.size(); i++) {
