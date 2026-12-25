@@ -43,7 +43,6 @@ constexpr int KIND_NAME_SIZE_STEP = 2;
 // for one level plus the icon, enough to keep the kind off a long name.
 constexpr int KIND_NAME_EDGE = 6;
 constexpr int KIND_NAME_GAP = 6;
-constexpr int KIND_NAME_INDENT = 32;
 constexpr int KIND_NAME_NAME_ROOM = 12;
 
 // A function, because a StringName built at load time runs before the name table exists.
@@ -777,8 +776,9 @@ void StageEditor::_draw_kind_names() {
 		const int buttons = item->get_button_count(0);
 		const float right = buttons > 0 ? tree->get_item_rect(item, 0, 0).position.x - EDSCALE_RND(KIND_NAME_GAP) : edge;
 		const float width = font->get_string_size(kind, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x;
-		const float name_end = EDSCALE_RND(KIND_NAME_INDENT) * _get_depth(item) + font->get_string_size(item->get_text(0), HORIZONTAL_ALIGNMENT_LEFT, -1, tree->get_theme_font_size(SCENE_NAME(font_size), CACHED_NAME("Tree"))).x;
-		if (right - width < name_end + name_room) {
+		// The tree measures the icon, name and buttons. The indent is one margin for each level.
+		const float used = (_get_depth(item) + 1) * tree->get_theme_constant(CACHED_NAME("item_margin")) + item->get_minimum_size(0).x;
+		if (used + width + name_room > edge) {
 			continue;
 		}
 		const float baseline = row_top + (row_step - font->get_height(font_size)) * 0.5 + font->get_ascent(font_size);
