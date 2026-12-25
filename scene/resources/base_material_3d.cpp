@@ -2,7 +2,6 @@
 /*  base_material_3d.cpp                                                  */
 
 #include "core/math/math_funcs_binary.h"
-#include "core/object/class_registry.h"
 #include "scene/resources/base_material_shader.h"
 #include "scene/resources/material.h"
 #include "scene/resources/texture.h"
