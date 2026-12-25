@@ -34,7 +34,7 @@ class Buoyancy3D final : public Entity3D {
 		// Points that touch the water, and the sum of its levels and of their speeds past it.
 		int touching = 0;
 		float levels = 0.0f;
-		Vector3 past_water = {};
+		Vector3 past_water = Vector3(0, 0, 0);
 		// Whether a point is under, and the fastest that one of those is falling.
 		bool under = false;
 		float fall = 0.0f;

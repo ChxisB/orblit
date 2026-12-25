@@ -234,9 +234,10 @@ float WaterRipples::height_at(const Vector2 &in_point) const {
 	}
 	const float *heights = field[now].ptr() + index_of(low.x, low.y);
 	const Vector2 part = at - Vector2(low);
-	const float near_row = Math::lerp(heights[0], heights[1], part.x);
-	const float far_row = Math::lerp(heights[STRIDE], heights[STRIDE + 1], part.x);
-	return Math::lerp(near_row, far_row, part.y);
+	const float across = float(part.x);
+	const float near_row = Math::lerp(heights[0], heights[1], across);
+	const float far_row = Math::lerp(heights[STRIDE], heights[STRIDE + 1], across);
+	return Math::lerp(near_row, far_row, float(part.y));
 }
 
 Vector<uint8_t> WaterRipples::texels() const {
