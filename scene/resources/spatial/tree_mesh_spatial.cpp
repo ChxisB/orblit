@@ -3,6 +3,7 @@
 
 #include "tree_mesh_spatial.h"
 
+#include "core/math/geometry_spatial.h"
 #include "core/math/random_pcg.h"
 #include "core/object/class_registry.h"
 
@@ -24,6 +25,7 @@ constexpr float FLAT_EPSILON = 1e-6f;
 struct TreeBranch {
 	Vector<Vector3> points;
 	Vector<float> radii;
+	int level = 0;
 };
 
 struct TreeLeaf {
@@ -36,6 +38,8 @@ struct TreeLeaf {
 struct GrownTree {
 	Vector<TreeBranch> branches;
 	Vector<TreeLeaf> leaves;
+	// The deepest branch level that grew. Those branches are the twigs.
+	int depth = 0;
 };
 
 // Where a fraction along a branch is, and which way the branch runs there.
@@ -116,6 +120,7 @@ class TreeGrower {
 		// Branches sag. The trunk stays upright.
 		const Vector3 sag(0.0f, in_spec.level == 0 ? 0.0f : -shape.droop, 0.0f);
 		TreeBranch branch;
+		branch.level = in_spec.level;
 		Vector3 point = in_spec.origin;
 		Vector3 direction = in_spec.direction;
 		for (int i = 0; i <= segments; i++) {
@@ -173,6 +178,7 @@ class TreeGrower {
 		RandomPCG rng(in_spec.seed);
 		const TreeBranch branch = trace(in_spec, scale, rng);
 		tree.branches.push_back(branch);
+		tree.depth = MAX(tree.depth, in_spec.level);
 		if (in_spec.level < levels) {
 			add_children(in_spec, branch, rng);
 		} else {
@@ -195,6 +201,17 @@ public:
 	}
 };
 
+// Writes triangles into an index array sized for them.
+struct Triangles {
+	int32_t *out = nullptr;
+
+	void add(int in_a_arg, int in_b_arg, int in_c) {
+		*out++ = in_a_arg;
+		*out++ = in_b_arg;
+		*out++ = in_c;
+	}
+};
+
 // Arrays for one surface. Sized once, then filled through write pointers.
 class MeshBuffers {
 	PackedVector3Array vertices;
@@ -204,11 +221,11 @@ class MeshBuffers {
 	Vector3 *vertex_out;
 	Vector3 *normal_out;
 	Vector2 *uv_out;
-	int32_t *index_out;
 	int vertex_count = 0;
-	int index_count = 0;
 
 public:
+	Triangles triangles;
+
 	MeshBuffers(int in_vertices, int in_indices_arg) {
 		vertices.resize(in_vertices);
 		normals.resize(in_vertices);
@@ -217,7 +234,7 @@ public:
 		vertex_out = vertices.ptrw();
 		normal_out = normals.ptrw();
 		uv_out = uvs.ptrw();
-		index_out = indices.ptrw();
+		triangles.out = indices.ptrw();
 	}
 
 	int get_vertex_count() const { return vertex_count; }
@@ -229,12 +246,6 @@ public:
 		vertex_count++;
 	}
 
-	void add_triangle(int in_a_arg, int in_b_arg, int in_c) {
-		index_out[index_count++] = in_a_arg;
-		index_out[index_count++] = in_b_arg;
-		index_out[index_count++] = in_c;
-	}
-
 	Array to_arrays() const {
 		Array arrays;
 		arrays.resize(Mesh::ARRAY_MAX);
@@ -244,6 +255,13 @@ public:
 		arrays[Mesh::ARRAY_INDEX] = indices;
 		return arrays;
 	}
+};
+
+// One surface of the mesh, with its levels of detail keyed by their error in meters. The renderer
+// draws a level once that error is smaller than a pixel.
+struct TreeSurface {
+	Array arrays;
+	Dictionary lods;
 };
 
 Vector3 ring_direction(const Vector<Vector3> &in_points_arg, int in_ring) {
@@ -278,53 +296,177 @@ void add_rings(MeshBuffers &out_buffers, const TreeBranch &in_branch, int in_rad
 	}
 }
 
-// Joins each ring to the next. The first ring of the branch starts at in_first.
-void join_rings(MeshBuffers &out_buffers, int in_first, int in_rings, int in_radial) {
-	const int stride = in_radial + 1;
-	for (int ring = 0; ring + 1 < in_rings; ring++) {
-		for (int i = 0; i < in_radial; i++) {
-			const int a = in_first + ring * stride + i;
-			const int c = a + stride;
-			out_buffers.add_triangle(a, c, a + 1);
-			out_buffers.add_triangle(a + 1, c, c + 1);
+// How much of the trunk surface a level of detail draws.
+struct TubeDetail {
+	int sides = 3;
+	// The most rings steps along a branch.
+	int segments = 1;
+	// Branches deeper than this are left out.
+	int depth = 0;
+};
+
+// Step k of a coarser run over a fine one. It starts and ends where the fine one does.
+int coarse_step(int in_k, int in_fine, int in_coarse) {
+	return (2 * in_k * in_fine + in_coarse) / (2 * in_coarse);
+}
+
+// Joins the rings of one branch, whose first vertex is in_first. Fewer sides or segments than the
+// branch has skip vertices, so every level of detail draws from the same ones.
+void join_rings(Triangles &out_triangles, int in_first, Vector2i in_fine, Vector2i in_coarse) {
+	const int stride = in_fine.x + 1;
+	for (int segment = 0; segment < in_coarse.y; segment++) {
+		const int low = in_first + coarse_step(segment, in_fine.y, in_coarse.y) * stride;
+		const int high = in_first + coarse_step(segment + 1, in_fine.y, in_coarse.y) * stride;
+		for (int side = 0; side < in_coarse.x; side++) {
+			const int from = coarse_step(side, in_fine.x, in_coarse.x);
+			const int to = coarse_step(side + 1, in_fine.x, in_coarse.x);
+			out_triangles.add(low + from, high + from, low + to);
+			out_triangles.add(low + to, high + from, high + to);
 		}
 	}
 }
 
-Array trunk_arrays(const GrownTree &in_tree_arg, int in_radial) {
+PackedInt32Array coarse_trunk(const GrownTree &in_tree_arg, int in_radial, const TubeDetail &in_detail) {
+	const int segments = MIN(in_detail.segments, in_tree_arg.branches[0].points.size() - 1);
+	int drawn = 0;
+	for (const TreeBranch &branch : in_tree_arg.branches) {
+		drawn += branch.level <= in_detail.depth ? 1 : 0;
+	}
+	PackedInt32Array indices;
+	indices.resize(drawn * segments * in_detail.sides * 6);
+	Triangles triangles{ indices.ptrw() };
+	int first = 0;
+	for (const TreeBranch &branch : in_tree_arg.branches) {
+		if (branch.level <= in_detail.depth) {
+			join_rings(triangles, first, Vector2i(in_radial, branch.points.size() - 1), Vector2i(in_detail.sides, segments));
+		}
+		first += branch.points.size() * (in_radial + 1);
+	}
+	return indices;
+}
+
+// How far the bark of a branch moves when a level of detail skips sides and rings.
+float branch_error(const TreeBranch &in_branch, const TubeDetail &in_detail, int in_radial) {
+	const int fine = in_branch.points.size() - 1;
+	const int coarse = MIN(in_detail.segments, fine);
+	// A polygon of fewer sides cuts further inside the round of the branch.
+	float error = in_branch.radii[0] * (Math::cos(float(Math::PI) / in_radial) - Math::cos(float(Math::PI) / in_detail.sides));
+	for (int segment = 0; segment < coarse; segment++) {
+		const int low = coarse_step(segment, fine, coarse);
+		const int high = coarse_step(segment + 1, fine, coarse);
+		for (int ring = low + 1; ring < high; ring++) {
+			const Vector3 point = in_branch.points[ring];
+			error = MAX(error, point.distance_to(Geometry3D::get_closest_point_to_segment(point, in_branch.points[low], in_branch.points[high])));
+		}
+	}
+	return error;
+}
+
+float trunk_error(const GrownTree &in_tree_arg, const TubeDetail &in_detail, int in_radial) {
+	// The renderer refuses a level that costs nothing, so the least one costs a millimeter.
+	float error = 0.001f;
+	for (const TreeBranch &branch : in_tree_arg.branches) {
+		// A branch that is left out costs its thickness.
+		error = MAX(error, branch.level <= in_detail.depth ? branch_error(branch, in_detail, in_radial) : 2.0f * branch.radii[0]);
+	}
+	return error;
+}
+
+TreeSurface trunk_surface(const GrownTree &in_tree_arg, int in_radial) {
 	int rings = 0;
 	for (const TreeBranch &branch : in_tree_arg.branches) {
 		rings += branch.points.size();
 	}
 	const int stride = in_radial + 1;
-	const int vertices = rings * stride;
-	const int quads = (rings - in_tree_arg.branches.size()) * in_radial;
-	MeshBuffers buffers(vertices, quads * 6);
+	const int segments = in_tree_arg.branches[0].points.size() - 1;
+	const int full = (rings - in_tree_arg.branches.size()) * in_radial * 6;
+	MeshBuffers buffers(rings * stride, full);
 	for (const TreeBranch &branch : in_tree_arg.branches) {
 		const int first = buffers.get_vertex_count();
 		add_rings(buffers, branch, in_radial);
-		join_rings(buffers, first, branch.points.size(), in_radial);
+		join_rings(buffers.triangles, first, Vector2i(in_radial, segments), Vector2i(in_radial, segments));
 	}
-	return buffers.to_arrays();
+
+	// Half the sides and rings, then a triangle tube of few rings without the twigs.
+	const TubeDetail thin{ MAX(3, in_radial / 2), (segments + 1) / 2, in_tree_arg.depth };
+	const TubeDetail bare{ 3, MAX(1, (segments + 2) / 3), MAX(0, in_tree_arg.depth - 1) };
+	const PackedInt32Array thin_indices = coarse_trunk(in_tree_arg, in_radial, thin);
+	const PackedInt32Array bare_indices = coarse_trunk(in_tree_arg, in_radial, bare);
+	const float thin_error = trunk_error(in_tree_arg, thin, in_radial);
+	TreeSurface surface{ buffers.to_arrays(), Dictionary() };
+	// A level that draws as much as the one before is no level. The renderer refuses one that draws
+	// as much as the full surface.
+	if (thin_indices.size() < full) {
+		surface.lods[thin_error] = thin_indices;
+	}
+	if (bare_indices.size() < thin_indices.size()) {
+		// The farther level must come in after the nearer one.
+		surface.lods[MAX(trunk_error(in_tree_arg, bare, in_radial), thin_error * 2.0f)] = bare_indices;
+	}
+	return surface;
 }
 
 // One quad a leaf, standing out from the branch to one side. A material draws both faces.
-Array leaf_arrays(const GrownTree &in_tree_arg) {
-	MeshBuffers buffers(in_tree_arg.leaves.size() * 4, in_tree_arg.leaves.size() * 6);
-	for (const TreeLeaf &leaf : in_tree_arg.leaves) {
-		const Vector3 right = leaf.right * (leaf.size * 0.5f);
-		const Vector3 forward = leaf.forward * (leaf.size * 0.5f);
-		const Vector3 center = leaf.position + right;
-		const Vector3 normal = leaf.right.cross(leaf.forward);
-		const int first = buffers.get_vertex_count();
-		buffers.add_vertex(center - right - forward, normal, Vector2(0, 0));
-		buffers.add_vertex(center + right - forward, normal, Vector2(1, 0));
-		buffers.add_vertex(center + right + forward, normal, Vector2(1, 1));
-		buffers.add_vertex(center - right + forward, normal, Vector2(0, 1));
-		buffers.add_triangle(first, first + 2, first + 1);
-		buffers.add_triangle(first, first + 3, first + 2);
+void add_leaf(MeshBuffers &out_buffers, const TreeLeaf &in_leaf, float in_scale) {
+	const Vector3 center = in_leaf.position + in_leaf.right * (in_leaf.size * 0.5f);
+	const Vector3 right = in_leaf.right * (in_leaf.size * 0.5f * in_scale);
+	const Vector3 forward = in_leaf.forward * (in_leaf.size * 0.5f * in_scale);
+	const Vector3 normal = in_leaf.right.cross(in_leaf.forward);
+	out_buffers.add_vertex(center - right - forward, normal, Vector2(0, 0));
+	out_buffers.add_vertex(center + right - forward, normal, Vector2(1, 0));
+	out_buffers.add_vertex(center + right + forward, normal, Vector2(1, 1));
+	out_buffers.add_vertex(center - right + forward, normal, Vector2(0, 1));
+}
+
+void join_leaf(Triangles &out_triangles, int in_first) {
+	out_triangles.add(in_first, in_first + 2, in_first + 1);
+	out_triangles.add(in_first, in_first + 3, in_first + 2);
+}
+
+// Every in_stride-th leaf, grown so they cover what all the leaves did. Their vertices go after the
+// full set, since the full leaves must not grow with them.
+// shortcut: the larger cards widen the mesh bounds by up to half a leaf. Set a custom AABB if a tool
+// needs tight bounds.
+PackedInt32Array coarse_leaves(MeshBuffers &out_buffers, const Vector<TreeLeaf> &in_leaves, int in_stride) {
+	const int kept = (in_leaves.size() + in_stride - 1) / in_stride;
+	const float scale = Math::sqrt(float(in_leaves.size()) / kept);
+	PackedInt32Array indices;
+	indices.resize(kept * 6);
+	Triangles triangles{ indices.ptrw() };
+	for (int i = 0; i < in_leaves.size(); i += in_stride) {
+		join_leaf(triangles, out_buffers.get_vertex_count());
+		add_leaf(out_buffers, in_leaves[i], scale);
 	}
-	return buffers.to_arrays();
+	return indices;
+}
+
+// Levels keep every second and every fourth leaf. A stride past the leaves of one twig would strip
+// some twigs bare, which shows from afar, so sparse trees get fewer levels.
+TreeSurface leaf_surface(const Vector<TreeLeaf> &in_leaves, int in_per_branch) {
+	const int count = in_leaves.size();
+	const int half = in_per_branch >= 2 ? (count + 1) / 2 : 0;
+	const int quarter = in_per_branch >= 4 ? (count + 3) / 4 : 0;
+	MeshBuffers buffers((count + half + quarter) * 4, count * 6);
+	for (const TreeLeaf &leaf : in_leaves) {
+		join_leaf(buffers.triangles, buffers.get_vertex_count());
+		add_leaf(buffers, leaf, 1.0f);
+	}
+	// Every leaf of one tree is the same size. A merged card sits a share of that size away from the
+	// leaves it stands for.
+	const float leaf_size = in_leaves[0].size;
+	Dictionary lods;
+	if (half > 0) {
+		lods[leaf_size * 0.25f] = coarse_leaves(buffers, in_leaves, 2);
+	}
+	if (quarter > 0) {
+		lods[leaf_size * 0.5f] = coarse_leaves(buffers, in_leaves, 4);
+	}
+	return TreeSurface{ buffers.to_arrays(), lods };
+}
+
+void add_surface(const Ref<ArrayMesh> &in_mesh, const TreeSurface &in_surface, const Ref<Material> &in_material) {
+	in_mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, in_surface.arrays, TypedArray<Array>(), in_surface.lods);
+	in_mesh->surface_set_material(in_mesh->get_surface_count() - 1, in_material);
 }
 
 } // namespace
@@ -398,12 +540,10 @@ Ref<ArrayMesh> TreeMesh3D::build_mesh() const {
 	Ref<ArrayMesh> mesh;
 	mesh.instantiate();
 	if (!tree.branches.is_empty()) {
-		mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, trunk_arrays(tree, shape.radial_segments));
-		mesh->surface_set_material(mesh->get_surface_count() - 1, trunk_material);
+		add_surface(mesh, trunk_surface(tree, shape.radial_segments), trunk_material);
 	}
 	if (!tree.leaves.is_empty()) {
-		mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, leaf_arrays(tree));
-		mesh->surface_set_material(mesh->get_surface_count() - 1, leaf_material);
+		add_surface(mesh, leaf_surface(tree.leaves, shape.leaves_per_branch), leaf_material);
 	}
 	return mesh;
 }
