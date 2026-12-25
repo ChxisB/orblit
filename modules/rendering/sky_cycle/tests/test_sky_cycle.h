@@ -262,7 +262,7 @@ TEST_CASE("[Sky][SkyCycle][Stage] A ready entity builds a sky, a shader material
 	// A shader that fails to compile lists no uniforms.
 	List<PropertyInfo> uniforms;
 	material->get_shader()->get_shader_uniform_list(&uniforms);
-	CHECK(uniforms.size() == 26);
+	CHECK(uniforms.size() == 27);
 	leave_stage(sky);
 }
 
@@ -652,7 +652,7 @@ TEST_CASE("[Sky][SkyCycle][Stage] Clouds on give the shader its cloud code and t
 	Ref<ShaderMaterial> material = get_sky_material(sky);
 
 	CHECK(material->get_shader()->get_code().contains("use_half_res_pass"));
-	CHECK(count_uniforms(material) == 26);
+	CHECK(count_uniforms(material) == 27);
 	CHECK(real_t(material->get_shader_parameter("cloud_coverage")) == doctest::Approx(0.8));
 	CHECK(real_t(material->get_shader_parameter("cloud_altitude")) == doctest::Approx(2000.0));
 	Ref<Texture2D> noise = material->get_shader_parameter("cloud_noise");
@@ -668,7 +668,7 @@ TEST_CASE("[Sky][SkyCycle][Stage] Clouds off leave no cloud code, no half resolu
 	Ref<ShaderMaterial> material = get_sky_material(sky);
 
 	CHECK_FALSE(material->get_shader()->get_code().contains("use_half_res_pass"));
-	CHECK(count_uniforms(material) == 20);
+	CHECK(count_uniforms(material) == 21);
 	CHECK(material->get_shader_parameter("cloud_noise").get_type() == Variant::NIL);
 	CHECK(material->get_shader_parameter("cloud_coverage").get_type() == Variant::NIL);
 	CHECK(material->get_shader_parameter("cloud_offset").get_type() == Variant::NIL);
@@ -680,11 +680,11 @@ TEST_CASE("[Sky][SkyCycle][Stage] Clouds switch on and off while the sky is runn
 	sky->set_clouds_enabled(false);
 	enter_stage(sky);
 	Ref<ShaderMaterial> material = get_sky_material(sky);
-	REQUIRE(count_uniforms(material) == 20);
+	REQUIRE(count_uniforms(material) == 21);
 
 	sky->set_clouds_enabled(true);
 	CHECK(material->get_shader()->get_code().contains("use_half_res_pass"));
-	CHECK(count_uniforms(material) == 26);
+	CHECK(count_uniforms(material) == 27);
 	CHECK(material->get_shader_parameter("cloud_noise").get_type() == Variant::OBJECT);
 
 	// The dummy renderer keeps the uniforms of an earlier compile, so only the code shows the swap.

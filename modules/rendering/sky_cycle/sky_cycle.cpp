@@ -155,6 +155,7 @@ void SkyCycle::write_uniforms(const SkyScatterState &in_state_arg) {
 	uniforms.set(CACHED_NAME("sun_disk_cos"), Math::cos(Math::deg_to_rad(sun_disk_size * 0.5)));
 	uniforms.set(CACHED_NAME("moon_disk_cos"), Math::cos(Math::deg_to_rad(moon_disk_size * 0.5)));
 	uniforms.set(CACHED_NAME("ground_color"), ground_color);
+	uniforms.set(CACHED_NAME("overcast"), overcast);
 	uniforms.set(CACHED_NAME("moon_texture"), moon_texture);
 	write_stars(in_state_arg, moon_glow);
 	write_clouds();
@@ -180,6 +181,7 @@ void SkyCycle::write_lighting(const SkyScatterState &in_state_arg) {
 	options.sun_energy = sun_energy;
 	options.moon_energy = moon_energy;
 	options.haze = haze;
+	options.overcast = overcast;
 	const SkyLightingState lighting = SkyLighting::solve(in_state_arg, solution, options);
 
 	apply_light(sun_light, solution.sun, lighting.sun_color, lighting.sun_energy);
@@ -228,7 +230,7 @@ void SkyCycle::drift_clouds(double in_seconds) {
 
 bool SkyCycle::needs_frame() const {
 	const bool drifting = clouds_enabled && cloud_wind != Vector2();
-	return (day_length > 0.0 || drifting) && !Engine::get_singleton()->is_editor_hint();
+	return (day_length > 0.0 || drifting || weather_change.is_running()) && !Engine::get_singleton()->is_editor_hint();
 }
 
 void SkyCycle::update_frame_processing() {
@@ -566,17 +568,74 @@ real_t SkyCycle::get_cirrus_coverage() const {
 	return cirrus_coverage;
 }
 
+void SkyCycle::set_overcast(real_t in_overcast) {
+	RETURN_IF(!Math::is_finite(in_overcast));
+	overcast = CLAMP(in_overcast, real_t(0), real_t(1));
+	update_sky();
+}
+
+real_t SkyCycle::get_overcast() const {
+	return overcast;
+}
+
+SkyWeatherValues SkyCycle::get_weather_values() const {
+	SkyWeatherValues values;
+	values.cloud_coverage = cloud_coverage;
+	values.cloud_density = cloud_density;
+	values.cirrus_coverage = cirrus_coverage;
+	values.cloud_wind = cloud_wind;
+	values.haze = haze;
+	values.fog_density = fog_density;
+	values.overcast = overcast;
+	return values;
+}
+
+// The values come from a `SkyWeather`, so they are in range already. Writing them
+// together solves the sky once, not once for each.
+void SkyCycle::apply_weather(const SkyWeatherValues &in_values) {
+	cloud_coverage = in_values.cloud_coverage;
+	cloud_density = in_values.cloud_density;
+	cirrus_coverage = in_values.cirrus_coverage;
+	cloud_wind = in_values.cloud_wind;
+	haze = in_values.haze;
+	fog_density = in_values.fog_density;
+	overcast = in_values.overcast;
+	update_frame_processing();
+	update_sky();
+}
+
+void SkyCycle::change_weather(const Ref<SkyWeather> &in_weather, double in_seconds) {
+	RETURN_IF(in_weather.is_null() || !Math::is_finite(in_seconds));
+	weather_change.from = get_weather_values();
+	weather_change.to = in_weather->get_values();
+	weather_change.done = 0.0;
+	weather_change.length = Engine::get_singleton()->is_editor_hint() ? 0.0 : MAX(in_seconds, 0.0);
+	if (weather_change.is_running()) {
+		update_frame_processing();
+	} else {
+		apply_weather(weather_change.to);
+	}
+}
+
+void SkyCycle::advance_weather(double in_seconds) {
+	if (weather_change.is_running()) {
+		weather_change.advance(in_seconds);
+		apply_weather(weather_change.get_values());
+	}
+}
+
 void SkyCycle::advance_clock(double in_seconds) {
 	if (!Math::is_finite(in_seconds)) {
 		return;
 	}
 	pending_seconds += in_seconds;
-	if (Math::abs(pending_seconds) < WRITE_STEP) {
+	if (Math::abs(pending_seconds) < (weather_change.is_running() ? WEATHER_STEP : WRITE_STEP)) {
 		return;
 	}
 	const double seconds = pending_seconds;
 	pending_seconds = 0.0;
 
+	advance_weather(seconds);
 	drift_clouds(seconds);
 	if (day_length <= 0.0) {
 		return;
@@ -681,6 +740,10 @@ void SkyCycle::register_members() {
 	ClassRegistry::bind_method(D_METHOD("set_cirrus_coverage", "coverage"), &SkyCycle::set_cirrus_coverage);
 	ClassRegistry::bind_method(D_METHOD("get_cirrus_coverage"), &SkyCycle::get_cirrus_coverage);
 
+	ClassRegistry::bind_method(D_METHOD("set_overcast", "overcast"), &SkyCycle::set_overcast);
+	ClassRegistry::bind_method(D_METHOD("get_overcast"), &SkyCycle::get_overcast);
+	ClassRegistry::bind_method(D_METHOD("change_weather", "weather", "seconds"), &SkyCycle::change_weather);
+
 	ClassRegistry::bind_method(D_METHOD("advance_clock", "seconds"), &SkyCycle::advance_clock);
 	ClassRegistry::bind_method(D_METHOD("get_sun_direction"), &SkyCycle::get_sun_direction);
 	ClassRegistry::bind_method(D_METHOD("get_moon_direction"), &SkyCycle::get_moon_direction);
@@ -724,6 +787,9 @@ void SkyCycle::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cloud_altitude", PROPERTY_HINT_RANGE, "100,6000,1,suffix:m"), "set_cloud_altitude", "get_cloud_altitude");
 	ADD_PROPERTY(PropertyInfo(Variant::VECTOR2, "cloud_wind", PROPERTY_HINT_NONE, "suffix:m/s"), "set_cloud_wind", "get_cloud_wind");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cirrus_coverage", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_cirrus_coverage", "get_cirrus_coverage");
+
+	ADD_GROUP("Weather", "");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "overcast", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_overcast", "get_overcast");
 
 	ADD_GROUP("Lighting", "");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sun_energy", PROPERTY_HINT_RANGE, "0,16,0.01,or_greater"), "set_sun_energy", "get_sun_energy");

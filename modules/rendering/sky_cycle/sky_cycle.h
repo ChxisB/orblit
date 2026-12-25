@@ -6,6 +6,7 @@
 #include "sky_calendar.h"
 #include "sky_ephemeris.h"
 #include "sky_uniforms.h"
+#include "sky_weather.h"
 
 #include "scene/resources/texture.h"
 #include "scene/spatial/world_environment.h"
@@ -37,6 +38,9 @@ struct SkyScatterState;
 // The engine draws the sky into its reflection map again when a uniform or the
 // fog changes, and that takes GPU time on many frames. A moving sky therefore
 // moves on in steps of `WRITE_STEP`, not on every frame.
+// `change_weather` blends the cloud, haze, fog and overcast values to a
+// weather. While it runs it moves in steps of `WEATHER_STEP` and overwrites
+// values set by hand. The editor has no running time, so it applies at once.
 // Properties save in the order the date is checked, so a day is checked
 // against its own month.
 class SkyCycle final : public WorldEnvironment {
@@ -80,6 +84,9 @@ class SkyCycle final : public WorldEnvironment {
 	Vector2 cloud_offset;
 	Ref<Texture2D> cloud_noise;
 
+	real_t overcast = 0.0;
+	SkyWeatherChange weather_change;
+
 	DirectionalLight3D *sun_light = nullptr;
 	DirectionalLight3D *moon_light = nullptr;
 	Ref<Environment> own_environment;
@@ -101,6 +108,9 @@ class SkyCycle final : public WorldEnvironment {
 	void write_lighting(const SkyScatterState &in_state_arg);
 	void write_clouds();
 	void drift_clouds(double in_seconds);
+	SkyWeatherValues get_weather_values() const;
+	void apply_weather(const SkyWeatherValues &in_values);
+	void advance_weather(double in_seconds);
 
 protected:
 	void _notification(int in_what);
@@ -109,6 +119,7 @@ protected:
 
 public:
 	static constexpr double WRITE_STEP = 0.5;
+	static constexpr double WEATHER_STEP = 0.1;
 
 	void set_year(int in_year);
 	int get_year() const;
@@ -178,9 +189,14 @@ public:
 	Vector2 get_cloud_wind() const;
 	void set_cirrus_coverage(real_t in_coverage);
 	real_t get_cirrus_coverage() const;
+	void set_overcast(real_t in_overcast);
+	real_t get_overcast() const;
 
-	// Moves the clouds on by real seconds, and the clock too while `day_length` is above 0.
-	// Calls that add up to less than `WRITE_STEP` wait and take effect together.
+	void change_weather(const Ref<SkyWeather> &in_weather, double in_seconds);
+
+	// Moves the weather and the clouds on by real seconds, and the clock too while
+	// `day_length` is above 0. Calls that add up to less than one step wait and
+	// take effect together.
 	void advance_clock(double in_seconds);
 
 	Vector3 get_sun_direction() const;

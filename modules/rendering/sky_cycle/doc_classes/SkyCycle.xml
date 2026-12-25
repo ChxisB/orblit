@@ -23,6 +23,14 @@
 				Moves the clouds on by [param seconds] of real time with [member cloud_wind]. Moves the clock on too, so a day passes in [member day_length] seconds. A negative value moves both back. The clock does nothing while [member day_length] is [code]0[/code]. Nothing moves if [param seconds] is not finite. The sky moves on at most twice a second, because each move makes the engine draw its reflections again. Calls that add up to less than half a second wait, and take effect together with the call that crosses it.
 			</description>
 		</method>
+		<method name="change_weather">
+			<return type="void" />
+			<param index="0" name="weather" type="SkyWeather" />
+			<param index="1" name="seconds" type="float" />
+			<description>
+				Blends the cloud, haze, fog and overcast values of the sky to [param weather] over [param seconds]. The blend moves ten times a second, and overwrites values set by hand until it ends. With [param seconds] at [code]0[/code], and in the editor, the weather applies at once. Calling it again starts from the weather the sky has then.
+			</description>
+		</method>
 		<method name="get_moon_direction" qualifiers="const">
 			<return type="Vector3" />
 			<description>
@@ -111,6 +119,9 @@
 		</member>
 		<member name="north_offset" type="float" setter="set_north_offset" getter="get_north_offset" default="0.0">
 			The angle in degrees that turns the whole sky about the up axis. At [code]90[/code] the direction that was north lies along [code]-X[/code].
+		</member>
+		<member name="overcast" type="float" setter="set_overcast" getter="get_overcast" default="0.0">
+			How much the cloud covers the whole sky, from [code]0[/code] to [code]1[/code]. It grays the sky and the fog, hides the sun, the moon and the stars, and dims their light. At [code]1[/code] it leaves 15% of the direct light. Values outside the range are clamped.
 		</member>
 		<member name="star_brightness" type="float" setter="set_star_brightness" getter="get_star_brightness" default="1.0">
 			How bright the stars are. A negative value becomes [code]0[/code].

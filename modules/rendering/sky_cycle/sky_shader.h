@@ -41,6 +41,7 @@ uniform mat3 star_rotation = mat3(1.0);
 uniform float star_level = 0.0;
 uniform float star_twinkle = 0.0;
 uniform float star_map_level = 0.0;
+uniform float overcast = 0.0;
 uniform sampler2D star_map : source_color, hint_default_black, filter_linear;
 
 // The star field has this many cells from pole to pole. One star sits in the
@@ -238,8 +239,8 @@ vec3 sky_color(vec3 dir) {
 		color = mix(color, ground_color * lit, 1.0 - smoothstep(-0.08, 0.0, dir.y));
 	}
 
-	// The discs are hidden by the ground, a little before the horizon.
-	float above = smoothstep(-0.05, 0.0, dir.y);
+	// The discs are hidden by the ground, a little before the horizon, and by overcast.
+	float above = smoothstep(-0.05, 0.0, dir.y) * (1.0 - overcast);
 
 	// By day both levels are 0 and the block costs one compare.
 	if (star_level > 0.0 || star_map_level > 0.0) {
@@ -264,6 +265,14 @@ vec3 sky_color(vec3 dir) {
 	return color;
 }
 
+// Cloud over the whole sky takes its color and some of its light. With the sun
+// hidden, no part of it is brighter than the air at the horizon.
+vec3 gray_by_overcast(vec3 color) {
+	const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+	float gray = min(dot(color, LUMA), dot(horizon_color, LUMA)) * 0.65;
+	return mix(color, vec3(gray), overcast);
+}
+
 void sky() {
 #ifdef CLOUDS
 	if (AT_HALF_RES_PASS) {
@@ -272,10 +281,10 @@ void sky() {
 		ALPHA = clouds.a;
 	} else {
 		// The clouds hide what is behind them, the discs and the stars too.
-		COLOR = sky_color(EYEDIR) * (1.0 - HALF_RES_COLOR.a) + HALF_RES_COLOR.rgb;
+		COLOR = gray_by_overcast(sky_color(EYEDIR) * (1.0 - HALF_RES_COLOR.a) + HALF_RES_COLOR.rgb);
 	}
 #else
-	COLOR = sky_color(EYEDIR);
+	COLOR = gray_by_overcast(sky_color(EYEDIR));
 #endif
 }
 )GLSL";
