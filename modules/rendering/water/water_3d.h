@@ -42,14 +42,17 @@ private:
 
 	WaterWaves waves{ WaterWaveSettings(), 1 };
 	int terms = 1;
+	// Radians the waves run now, their own or the world wind's.
+	float running_direction = 0.0f;
 	Ref<PlaneMesh> plane;
 	Ref<ShaderMaterial> material;
 
 	void rebuild_grid();
 	void rebuild_waves();
 	void write_waves();
+	float heading() const;
+	void follow_wind();
 	void write_look();
-	void update_frame_processing();
 
 protected:
 	void _notification(int in_what);
