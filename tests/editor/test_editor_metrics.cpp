@@ -13,7 +13,6 @@ TEST_FORCE_LINK(test_editor_metrics)
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
 #include "scene/resources/style_box_flat.h"
-#include "scene/scene_string_names.h"
 
 namespace TestEditorMetrics {
 

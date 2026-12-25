@@ -5,7 +5,6 @@
 
 #include "core/config/project_settings.h"
 #include "core/object/callable_mp.h"
-#include "editor/editor_string_names.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/button.h"
 #include "scene/ui/line_edit.h"

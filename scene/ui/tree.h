@@ -5,7 +5,7 @@
 
 #include "scene/resources/text_paragraph.h"
 #include "scene/ui/control.h"
-#include "systems/display/accessibility_system.h"
+#include "systems/display/accessibility_system.h" // IWYU pragma: keep. Tree's source files use it.
 
 // The editors the tree opens over a cell.
 class HSlider;
