@@ -51,13 +51,13 @@ void fragment() {
 }
 )";
 
-Vector3 random_offset(const Vector3 &in_along, real_t in_size) {
-	const Vector3 any(Math::randf() - 0.5, Math::randf() - 0.5, Math::randf() - 0.5);
-	return (any - in_along * any.dot(in_along)).normalized() * in_size * real_t(Math::randf());
+Vector3 random_offset(RandomPCG &r_random, const Vector3 &in_along, real_t in_size) {
+	const Vector3 any(r_random.randf() - 0.5, r_random.randf() - 0.5, r_random.randf() - 0.5);
+	return (any - in_along * any.dot(in_along)).normalized() * in_size * real_t(r_random.randf());
 }
 
 // Halves every segment `in_splits` times, pushing each middle point sideways.
-LocalVector<Vector3> jagged(const Vector3 &in_from, const Vector3 &in_to, int in_splits) {
+LocalVector<Vector3> jagged(RandomPCG &r_random, const Vector3 &in_from, const Vector3 &in_to, int in_splits) {
 	LocalVector<Vector3> points{ in_from, in_to };
 	for (int split = 0; split < in_splits; split++) {
 		LocalVector<Vector3> finer;
@@ -65,7 +65,7 @@ LocalVector<Vector3> jagged(const Vector3 &in_from, const Vector3 &in_to, int in
 		for (uint32_t i = 0; i + 1 < points.size(); i++) {
 			const Vector3 along = points[i + 1] - points[i];
 			finer.push_back(points[i]);
-			finer.push_back((points[i] + points[i + 1]) * 0.5 + random_offset(along.normalized(), along.length() * 0.3));
+			finer.push_back((points[i] + points[i + 1]) * 0.5 + random_offset(r_random, along.normalized(), along.length() * 0.3));
 		}
 		finer.push_back(points[points.size() - 1]);
 		points = finer;
@@ -96,17 +96,21 @@ real_t SkyLightning::flash_at(double in_seconds) {
 	return brightest;
 }
 
-LocalVector<SkyLightning::Segment> SkyLightning::make_bolt(const Vector3 &in_from, const Vector3 &in_to) {
-	const LocalVector<Vector3> trunk = jagged(in_from, in_to, TRUNK_SPLITS);
+LocalVector<SkyLightning::Segment> SkyLightning::make_bolt(const Vector3 &in_from, const Vector3 &in_to, RandomPCG &r_random) {
+	const LocalVector<Vector3> trunk = jagged(r_random, in_from, in_to, TRUNK_SPLITS);
 	LocalVector<Segment> segments;
 	add_path(segments, trunk, 1.0);
 	// Branches leave the trunk above its foot and run on downward and outward.
 	for (uint32_t i = 12; i + 24 < trunk.size(); i += 18) {
 		const Vector3 ahead = trunk[i + 12] - trunk[i];
-		const Vector3 end = trunk[i] + ahead * 1.5 + random_offset(ahead.normalized(), ahead.length() * 1.2);
-		add_path(segments, jagged(trunk[i], end, BRANCH_SPLITS), 0.4);
+		const Vector3 end = trunk[i] + ahead * 1.5 + random_offset(r_random, ahead.normalized(), ahead.length() * 1.2);
+		add_path(segments, jagged(r_random, trunk[i], end, BRANCH_SPLITS), 0.4);
 	}
 	return segments;
+}
+
+SkyLightning::SkyLightning() {
+	random.randomize();
 }
 
 void SkyLightning::make_nodes() {
@@ -140,7 +144,7 @@ void SkyLightning::make_nodes() {
 void SkyLightning::draw_bolt(const Vector3 &in_from, const Vector3 &in_to, real_t in_half_width) {
 	mesh->clear_surfaces();
 	mesh->surface_begin(Mesh::PRIMITIVE_TRIANGLES);
-	for (const Segment &segment : make_bolt(in_from, in_to)) {
+	for (const Segment &segment : make_bolt(in_from, in_to, random)) {
 		const Vector3 along = (segment.to - segment.from).normalized();
 		const Vector3 corners[6] = { segment.from, segment.from, segment.to, segment.to, segment.from, segment.to };
 		constexpr real_t SIDES[6] = { -1, 1, -1, -1, 1, 1 };
@@ -161,7 +165,9 @@ void SkyLightning::show_flash(real_t in_brightness) {
 	light->set_visible(shown);
 	light->set_param(Light3D::PARAM_ENERGY, LIGHT_ENERGY * closeness * in_brightness);
 	material->set_shader_parameter("flash", in_brightness);
-	if (WorldWeather::is_writer(get_parent()->get_instance_id())) {
+	const ObjectID owner = get_parent()->get_instance_id();
+	WorldWeather::claim(owner);
+	if (WorldWeather::is_writer(owner)) {
 		const real_t sky = closeness * in_brightness;
 		WorldWeather::set_flash(Vector4(flash_direction.x, flash_direction.y, flash_direction.z, sky));
 	}
@@ -178,7 +184,7 @@ void SkyLightning::strike(const Vector3 &in_at) {
 	const Camera3D *camera = get_viewport()->get_camera_3d();
 	const Vector3 eye = camera ? camera->get_global_position() : Vector3();
 	const real_t distance = eye.distance_to(in_at);
-	const Vector3 top(in_at.x + (Math::randf() - 0.5) * cloud_height * 0.3, eye.y + cloud_height, in_at.z + (Math::randf() - 0.5) * cloud_height * 0.3);
+	const Vector3 top(in_at.x + (random.randf() - 0.5) * cloud_height * 0.3, eye.y + cloud_height, in_at.z + (random.randf() - 0.5) * cloud_height * 0.3);
 	draw_bolt(top, in_at, MAX(distance, NEAREST) * WIDTH_PER_METER);
 
 	// The light comes from a third of the way up the bolt.
@@ -201,8 +207,8 @@ void SkyLightning::strike_near_camera() {
 		return;
 	}
 	const Vector3 eye = camera->get_global_position();
-	const real_t angle = Math::randf() * Math::TAU;
-	const real_t range = Math::lerp(NEAREST, FARTHEST, real_t(Math::sqrt(Math::randf())));
+	const real_t angle = random.randf() * Math::TAU;
+	const real_t range = Math::lerp(NEAREST, FARTHEST, real_t(Math::sqrt(random.randf())));
 	Vector3 at(eye.x + Math::cos(angle) * range, eye.y - 2.0, eye.z + Math::sin(angle) * range);
 #ifndef PHYSICS_SPATIAL_DISABLED
 	PhysicsDirectSpaceState3D *space = get_viewport()->find_world_3d()->get_direct_space_state();
@@ -223,24 +229,33 @@ void SkyLightning::advance(double in_seconds) {
 		since_strike += in_seconds;
 		show_flash(flash_at(since_strike));
 	}
+	sound(in_seconds);
+	charge += in_seconds * per_minute / 60.0;
+	if (charge >= needed) {
+		charge = 0.0;
+		// Strikes come at random, as often on average as the rate says.
+		needed = -Math::log(MAX(1.0 - random.randf(), 1.0e-6));
+		// The ray that finds what it hits needs the physics step.
+		set_internal_step_enabled(true);
+	}
+	update_processing();
+}
+
+// A thunder handler may strike again, so the list is settled before it hears.
+void SkyLightning::sound(double in_seconds) {
+	LocalVector<real_t> heard;
 	for (uint32_t i = 0; i < thunders.size();) {
 		thunders[i].wait -= in_seconds;
 		if (thunders[i].wait > 0.0) {
 			i++;
 			continue;
 		}
-		const real_t distance = thunders[i].distance;
+		heard.push_back(thunders[i].distance);
 		thunders.remove_at_unordered(i);
+	}
+	for (const real_t distance : heard) {
 		get_parent()->emit_signal(CACHED_NAME("thunder"), distance);
 	}
-	charge += in_seconds * per_minute / 60.0;
-	if (charge >= needed) {
-		charge = 0.0;
-		// Strikes come at random, as often on average as the rate says.
-		needed = -Math::log(MAX(1.0 - Math::randf(), 1.0e-6));
-		strike_near_camera();
-	}
-	update_processing();
 }
 
 void SkyLightning::update_processing() {
@@ -258,6 +273,11 @@ void SkyLightning::_notification(int in_what) {
 	switch (in_what) {
 		case NOTIFICATION_INTERNAL_FRAME: {
 			advance(get_frame_delta());
+		} break;
+
+		case NOTIFICATION_INTERNAL_STEP: {
+			set_internal_step_enabled(false);
+			strike_near_camera();
 		} break;
 	}
 }

@@ -7,7 +7,6 @@
 #include "../sky_lightning.h"
 #include "test_sky_cycle.h"
 
-#include "core/math/math_funcs.h"
 #include "scene/spatial/camera_spatial.h"
 #include "tests/signal_watcher.h"
 
@@ -24,6 +23,7 @@ static int count_strikes(SkyCycle *p_sky, double p_seconds) {
 	p_sky->connect("lightning_struck", static_callable(&count_strike));
 	for (double t = 0.0; t < p_seconds; t += 0.1) {
 		Stage::get_singleton()->process(0.1);
+		Stage::get_singleton()->physics_process(0.016);
 	}
 	p_sky->disconnect("lightning_struck", static_callable(&count_strike));
 	return strikes_counted;
@@ -39,7 +39,8 @@ static Camera3D *add_camera() {
 TEST_CASE("[Sky][SkyLightning] A bolt runs from the cloud to the strike and branches") {
 	const Vector3 from(20, 1500, -10);
 	const Vector3 to(0, 3, 0);
-	const LocalVector<SkyLightning::Segment> bolt = SkyLightning::make_bolt(from, to);
+	RandomPCG random;
+	const LocalVector<SkyLightning::Segment> bolt = SkyLightning::make_bolt(from, to, random);
 
 	Vector3 end = from;
 	uint32_t branches = 0;
@@ -94,14 +95,14 @@ TEST_CASE("[Sky][SkyCycle][Stage] Strikes come as often as the rate says, and ne
 	SkyCycle *sky = make_equinox_sky(12.0);
 	enter_stage(sky);
 	Camera3D *camera = add_camera();
-	Math::seed(7);
 
 	CHECK(count_strikes(sky, 30.0) == 0);
 
 	sky->set_lightning(60.0);
 	const int strikes = count_strikes(sky, 60.0);
-	CHECK(strikes > 30);
-	CHECK(strikes < 90);
+	// The strikes are random. These are five spreads either side of 60.
+	CHECK(strikes > 20);
+	CHECK(strikes < 100);
 
 	sky->set_lightning(0.0);
 	CHECK(count_strikes(sky, 30.0) == 0);

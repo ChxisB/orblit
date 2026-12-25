@@ -5,6 +5,7 @@
 #pragma once
 
 #include "core/containers/local_vector.h"
+#include "core/math/random_pcg.h"
 #include "core/math/vector3.h"
 #include "scene/resources/immediate_mesh.h"
 #include "scene/resources/material.h"
@@ -33,7 +34,7 @@ public:
 	// How bright a strike is `in_seconds` after it hit, from 0 to 1.
 	[[nodiscard]] static real_t flash_at(double in_seconds);
 	// A jagged path from `in_from` down to `in_to` with side branches.
-	[[nodiscard]] static LocalVector<Segment> make_bolt(const Vector3 &in_from, const Vector3 &in_to);
+	[[nodiscard]] static LocalVector<Segment> make_bolt(const Vector3 &in_from, const Vector3 &in_to, RandomPCG &r_random);
 
 private:
 	struct Thunder {
@@ -46,6 +47,8 @@ private:
 	Ref<ImmediateMesh> mesh;
 	Ref<ShaderMaterial> material;
 	LocalVector<Thunder> thunders;
+	// Strikes draw from their own stream, so a game's seeded one is left alone.
+	RandomPCG random;
 	double since_strike = FLASH_LENGTH;
 	// Toward the next strike the rate sets off, one unit a strike on average.
 	double charge = 0.0;
@@ -61,12 +64,15 @@ private:
 	void show_flash(real_t in_brightness);
 	void strike_near_camera();
 	void advance(double in_seconds);
+	void sound(double in_seconds);
 	void update_processing();
 
 protected:
 	void _notification(int in_what);
 
 public:
+	SkyLightning();
+
 	// Strikes a minute, and how far above the camera the bolts start.
 	void set_weather(real_t in_per_minute, real_t in_cloud_height);
 	// Strikes a point now. The editor shows none.
