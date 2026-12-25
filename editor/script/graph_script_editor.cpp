@@ -396,6 +396,15 @@ void GraphScriptEditor::_frame_steps() {
 	if (!frame_pending || rebuild_queued || edited_res.is_null() || size.x <= 0 || size.y <= 0) {
 		return;
 	}
+	const int asked = step_to_show;
+	step_to_show = -1;
+	if (_find_node(asked)) {
+		frame_pending = false;
+		// Twice, for the reason below.
+		_reveal(asked);
+		_reveal(asked);
+		return;
+	}
 	Vector2 top_left(Math::INF, Math::INF);
 	for (int i = 0; i < graph->get_child_count(); i++) {
 		if (const GraphStepNode *node = Object::cast_to<GraphStepNode>(graph->get_child(i))) {
@@ -557,6 +566,15 @@ void GraphScriptEditor::_on_function_picked(const String &in_function) {
 	}
 	function = in_function;
 	cursor = -1;
+	frame_pending = true;
+	_queue_rebuild();
+}
+
+void GraphScriptEditor::show_step(const String &in_function, int in_step_id) {
+	function = in_function;
+	cursor = -1;
+	step_to_show = in_step_id;
+	// The canvas goes to the step once it is drawn and has a size.
 	frame_pending = true;
 	_queue_rebuild();
 }

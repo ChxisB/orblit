@@ -156,7 +156,7 @@ void ScriptEditorDebugger::_msg_output(uint64_t in_thread_id, const Array &in_da
 		if (!log_kind(output_types[i], kind)) {
 			PRINT_WARNING("Unhandled script debugger message type: " + itos(output_types[i]));
 		}
-		log->add_message(output_strings[i], kind);
+		log->add_game_message(output_strings[i], kind);
 		emit_signal(SCENE_NAME(output), output_strings[i], kind);
 	}
 }

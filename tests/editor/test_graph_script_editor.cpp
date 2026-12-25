@@ -998,6 +998,33 @@ TEST_CASE("[Stage][Editor][GraphScript] Problems lists errors and warnings with 
 	heap_delete(tab);
 }
 
+TEST_CASE("[Stage][Editor][GraphScript] Showing a step opens its function and selects it") {
+	const Ref<Resource> script = make_script();
+	if (script.is_null()) {
+		MESSAGE("The graph script module is not built, so this check does nothing.");
+		return;
+	}
+	REQUIRE(int(script->call("add_function", "run")) == OK);
+	REQUIRE(int(script->call("add_function", "stop")) == OK);
+	REQUIRE(int(script->call("add_step", "stop", 1, "entry")) == OK);
+	REQUIRE(int(script->call("add_step", "stop", 2, "input_action")) == OK);
+	GraphScriptEditor *tab = heap_new(GraphScriptEditor);
+	tab->set_edited_resource(script);
+	Stage::get_singleton()->get_root()->add_child(tab);
+	tab->set_size(Size2(900, 600));
+	MessageQueue::get_singleton()->flush();
+
+	tab->show_step("stop", 2);
+	MessageQueue::get_singleton()->flush();
+
+	const TabBar *tabs = TestClicks::find_first<TabBar>(tab);
+	CHECK(tabs->get_tab_title(tabs->get_current_tab()) == "stop");
+	REQUIRE(find_node(tab, 2) != nullptr);
+	CHECK(find_node(tab, 2)->is_selected());
+
+	heap_delete(tab);
+}
+
 } // namespace TestGraphScriptEditor
 
 #endif // TOOLS_ENABLED

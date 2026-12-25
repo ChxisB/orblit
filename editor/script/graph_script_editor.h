@@ -92,6 +92,8 @@ class GraphScriptEditor : public ScriptEditorBase {
 	bool rebuild_queued = false;
 	// Set when a function opens, and cleared once the view is placed on its steps.
 	bool frame_pending = true;
+	// The step the view is placed on instead, or -1 for the whole function.
+	int step_to_show = -1;
 	int version = 0;
 	int saved_version = 0;
 
@@ -198,6 +200,9 @@ public:
 
 	// Takes the whole state of the file on disk, for a change something else made.
 	void reload_from_file();
+
+	// Puts a step of a function in the middle of the canvas, as the Output panel does for an error.
+	void show_step(const String &in_function, int in_step_id);
 
 	static void register_shortcuts();
 	static void register_editor();

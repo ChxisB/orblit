@@ -1868,36 +1868,12 @@ void ThemeClassic::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edit
 			in_theme->set_color("icon_hover_color", "FlatButtonNoIconTint", in_config.dark_icon_and_font ? in_config.mono_color : in_config.mono_color.inverted());
 			in_theme->set_color("icon_hover_pressed_color", "FlatButtonNoIconTint", in_config.dark_icon_and_font ? in_config.mono_color : in_config.mono_color.inverted());
 
-			// Variation for Editor Log filter buttons.
+			// Variation for menu buttons that shouldn't tint their icons.
 
 			in_theme->set_type_variation("FlatMenuButtonNoIconTint", "FlatMenuButton");
 			in_theme->set_color("icon_pressed_color", "FlatMenuButtonNoIconTint", in_config.icon_normal_color);
 			in_theme->set_color("icon_hover_color", "FlatMenuButtonNoIconTint", in_config.dark_icon_and_font ? in_config.mono_color : in_config.mono_color.inverted());
 			in_theme->set_color("icon_hover_pressed_color", "FlatMenuButtonNoIconTint", in_config.dark_icon_and_font ? in_config.mono_color : in_config.mono_color.inverted());
-
-			// Variation for Editor Log filter buttons.
-			in_theme->set_type_variation("EditorLogFilterButton", "Button");
-			// When pressed, don't tint the icons with the accent color, just leave them normal.
-			in_theme->set_color("icon_pressed_color", "EditorLogFilterButton", in_config.icon_normal_color);
-			// When unpressed, dim the icons.
-			Color icon_normal_color = Color(in_config.icon_normal_color, (in_config.dark_icon_and_font ? 0.4 : 0.8));
-			in_theme->set_color("icon_normal_color", "EditorLogFilterButton", icon_normal_color);
-			Color icon_hover_color = in_config.icon_normal_color * (in_config.dark_icon_and_font ? 1.15 : 1.0);
-			icon_hover_color.a = 1.0;
-			in_theme->set_color("icon_hover_color", "EditorLogFilterButton", icon_hover_color);
-			in_theme->set_color("icon_hover_pressed_color", "EditorLogFilterButton", icon_hover_color);
-
-			// When pressed, add a small bottom border to the buttons to better show their active state,
-			// similar to active tabs.
-			Ref<StyleBoxFlat> editor_log_button_pressed = style_flat_button_pressed->duplicate();
-			editor_log_button_pressed->set_border_width(SIDE_BOTTOM, EDSCALE_RND(2));
-			editor_log_button_pressed->set_border_color(in_config.accent_color);
-			if (!in_config.dark_theme) {
-				editor_log_button_pressed->set_bg_color(flat_pressed_color.lightened(0.5));
-			}
-			in_theme->set_stylebox(CoreStringName(normal), "EditorLogFilterButton", style_flat_button);
-			in_theme->set_stylebox(SCENE_NAME(hover), "EditorLogFilterButton", style_flat_button_hover);
-			in_theme->set_stylebox(SCENE_NAME(pressed), "EditorLogFilterButton", editor_log_button_pressed);
 		}
 
 		// Checkbox.

@@ -9,20 +9,31 @@
 #include "core/object/undo_redo.h"
 #include "core/os/keyboard.h"
 #include "core/os/os.h"
+#include "core/os/time.h"
 #include "core/version.h"
 #include "editor/docks/editor_dock.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
+#include "editor/log_problems_view.h"
+#include "editor/script/graph_script_editor.h"
 #include "editor/script/script_editor_plugin.h"
 #include "editor/settings/editor_command_palette.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
+#include "editor/widgets/editor_board.h"
 #include "scene/resources/font.h"
 #include "scene/stage/timer.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/flow_container.h"
 #include "scene/ui/label.h"
 #include "systems/display/display_system.h"
+
+// A rich message is filtered and counted as a standard one, so it has no entry of its own.
+static constexpr EditorLog::MessageType FILTERS[] = { EditorLog::MSG_TYPE_ERROR, EditorLog::MSG_TYPE_WARNING, EditorLog::MSG_TYPE_STD, EditorLog::MSG_TYPE_EDITOR };
+
+static EditorLog::MessageType filter_of(EditorLog::MessageType in_type_arg) {
+	return in_type_arg == EditorLog::MSG_TYPE_STD_RICH ? EditorLog::MSG_TYPE_STD : in_type_arg;
+}
 
 void EditorLog::_error_handler(void *in_self, const char *in_func_arg, const char *in_file, int in_line, const char *in_error_arg, const char *in_errorexp, bool in_editor_notify, ErrorHandlerType in_type_arg) {
 	EditorLog *self = static_cast<EditorLog *>(in_self);
@@ -82,19 +93,8 @@ void EditorLog::_update_theme() {
 	log->add_theme_font_size_override("mono_font_size", font_size);
 	log->end_bulk_theme_override();
 
-	const auto set_chip_icon = [this](MessageType in_type_arg, const StringName &in_icon) {
-		LogFilter *filter = type_filter_map[in_type_arg];
-		Button *button = filter->toggle_button;
-		button->set_button_icon(get_editor_theme_icon(in_icon));
-		button->set_custom_minimum_size(Vector2(button->get_minimum_size_for_text_and_icon(filter->get_wide_text(), button->get_button_icon()).x, 0));
-	};
-	set_chip_icon(MSG_TYPE_STD, CACHED_NAME("Popup"));
-	set_chip_icon(MSG_TYPE_ERROR, CACHED_NAME("StatusError"));
-	set_chip_icon(MSG_TYPE_WARNING, CACHED_NAME("StatusWarning"));
-	set_chip_icon(MSG_TYPE_EDITOR, CACHED_NAME("Edit"));
-
+	copy_button->set_button_icon(get_editor_theme_icon(CACHED_NAME("ActionCopy")));
 	clear_button->set_button_icon(get_editor_theme_icon(CACHED_NAME("Clear")));
-	collapse_button->set_button_icon(get_editor_theme_icon(CACHED_NAME("CombineLines")));
 	search_box->set_right_icon(get_editor_theme_icon(CACHED_NAME("Search")));
 
 	theme_cache.error_color = get_theme_color(CACHED_NAME("error_color"), EditorStringName(Editor));
@@ -136,6 +136,11 @@ void EditorLog::shortcut_input(const Ref<InputEvent> &in_event) {
 	Ref<InputEventKey> key = in_event;
 	if (key.is_valid() && key->is_pressed() && !key->is_echo()) {
 		if (ED_IS_SHORTCUT("editor/open_search", in_event)) {
+			// The search box hides while there is nothing to show but the engine's own lines.
+			if (!tools->is_visible()) {
+				segments->set_current(1);
+				_refresh_view();
+			}
 			search_box->grab_focus();
 			search_box->select_all();
 			accept_event();
@@ -145,33 +150,23 @@ void EditorLog::shortcut_input(const Ref<InputEvent> &in_event) {
 
 void EditorLog::_set_collapse(bool in_collapse) {
 	collapse = in_collapse;
-	_start_state_save_timer();
+	save_state_timer->start();
 	_rebuild_log();
 }
 
-void EditorLog::_start_state_save_timer() {
-	if (!is_loading_state) {
-		save_state_timer->start();
-	}
-}
-
 void EditorLog::_save_state() {
-	for (const KeyValue<MessageType, LogFilter *> &E : type_filter_map) {
-		EditorSettings::get_singleton()->set_setting("_editor_log_filter_" + itos(E.key), E.value->is_active());
+	for (const MessageType type : FILTERS) {
+		EditorSettings::get_singleton()->set_setting("_editor_log_filter_" + itos(type), shown[type]);
 	}
 	EditorSettings::get_singleton()->set_setting("_editor_log_collapse", collapse);
 	EditorSettings::save();
 }
 
 void EditorLog::_load_state() {
-	is_loading_state = true;
-
-	for (const KeyValue<MessageType, LogFilter *> &E : type_filter_map) {
-		E.value->set_active(DEFINE_EDITOR_SETTING("_editor_log_filter_" + itos(E.key), true));
+	for (const MessageType type : FILTERS) {
+		shown[type] = DEFINE_EDITOR_SETTING("_editor_log_filter_" + itos(type), true);
 	}
-	collapse_button->set_pressed(DEFINE_EDITOR_SETTING("_editor_log_collapse", false));
-
-	is_loading_state = false;
+	collapse = DEFINE_EDITOR_SETTING("_editor_log_collapse", false);
 }
 
 void EditorLog::_meta_clicked(const String &in_meta) {
@@ -183,16 +178,7 @@ void EditorLog::_meta_clicked(const String &in_meta) {
 	const int line = parts[1].to_int() - 1;
 
 	if (path.begins_with("res://")) {
-		if (ResourceLoader::exists(path)) {
-			const Ref<Resource> res = ResourceLoader::load(path);
-			ScriptEditor::get_singleton()->edit(res, line, 0);
-			EditorNode *editor_node = EditorNode::get_singleton();
-			if (res.is_valid() && editor_node->get_editor_selection_history()->get_current() != res->get_instance_id()) {
-				// Avoid re-editing the current script without the clicked line number.
-				editor_node->push_item(res.ptr(), "", true);
-			}
-			ScriptEditor::get_singleton()->focus_script_editor(res);
-		}
+		_open_place(path, line + 1);
 	} else if (path.has_extension("cpp") || path.has_extension("h") || path.has_extension("mm") || path.has_extension("hpp")) {
 		// Orblit source file. Try to open it in external editor.
 		if (path.begins_with("./") || path.begins_with(".\\")) {
@@ -223,47 +209,160 @@ void EditorLog::_meta_clicked(const String &in_meta) {
 	}
 }
 
+// A graph script's place is a function and a step. Any other is a line, counted from one.
+void EditorLog::_open_place(const String &in_path, int in_line) {
+	const String function = problem_function(in_path);
+	const String path = function.is_empty() ? in_path : in_path.trim_suffix("#" + function);
+	if (!ResourceLoader::exists(path)) {
+		return;
+	}
+	const Ref<Resource> res = ResourceLoader::load(path);
+	ScriptEditor *scripts = ScriptEditor::get_singleton();
+	scripts->edit(res, function.is_empty() ? in_line - 1 : -1, 0);
+	EditorNode *editor_node = EditorNode::get_singleton();
+	if (res.is_valid() && editor_node->get_editor_selection_history()->get_current() != res->get_instance_id()) {
+		// Avoid re-editing the current script without the clicked line number.
+		editor_node->push_item(res.ptr(), "", true);
+	}
+	scripts->focus_script_editor(res);
+	GraphScriptEditor *graph = Object::cast_to<GraphScriptEditor>(scripts->get_current_editor());
+	if (graph && !function.is_empty()) {
+		graph->show_step(function, in_line);
+	}
+}
+
 void EditorLog::_clear_request() {
 	log->clear();
 	messages.clear();
-	_reset_message_counts();
+	for (int &count : counts) {
+		count = 0;
+	}
+	_rebuild_digest();
 	_set_dock_tab_icon(Ref<Texture2D>());
+}
+
+void EditorLog::_copy_request() {
+	DisplaySystem::get_singleton()->clipboard_set(log->get_parsed_text());
 }
 
 void EditorLog::clear() {
 	_clear_request();
 }
 
-void EditorLog::_process_message(const String &in_msg_arg, MessageType in_type_arg, bool in_clear) {
-	if (messages.size() > 0 && messages[messages.size() - 1].text == in_msg_arg && messages[messages.size() - 1].type == in_type_arg) {
+void EditorLog::_process_message(LogMessage in_message) {
+	const int last = messages.size() - 1;
+	const bool continuation = last >= 0 && !messages[last].clear;
+	if (last >= 0 && messages[last].text == in_message.text && messages[last].type == in_message.type && messages[last].from_game == in_message.from_game) {
 		// If previous message is the same as the new one, increase previous count rather than adding another
 		// instance to the messages list.
-		LogMessage &previous = messages.write[messages.size() - 1];
+		LogMessage &previous = messages.write[last];
 		previous.count++;
+		previous.clock = in_message.clock;
 
 		_add_log_line(previous, collapse);
 	} else {
 		// Different message to the previous one received.
-		LogMessage message(in_msg_arg, in_type_arg, in_clear);
-		_add_log_line(message);
-		messages.push_back(message);
+		_add_log_line(in_message);
+		messages.push_back(in_message);
 	}
 
-	type_filter_map[in_type_arg]->set_message_count(type_filter_map[in_type_arg]->get_message_count() + 1);
+	counts[filter_of(in_message.type)]++;
+	_add_to_digest(in_message, 1, continuation);
+	_queue_view_refresh();
 }
 
-void EditorLog::add_message(const String &in_msg_arg, MessageType in_type_arg) {
+void EditorLog::_add_lines(const String &in_text, MessageType in_type_arg, bool in_from_game) {
 	// Make text split by new lines their own message.
 	// See #41321 for reasoning. At time of writing, multiple print()'s in running projects
 	// get grouped together and sent to the editor log as one message. This can mess with the
 	// search functionality (see the comments on the PR above for more details). This behavior
 	// also matches that of other IDE's.
-	Vector<String> lines = in_msg_arg.split("\n", true);
-	int line_count = lines.size();
+	const Vector<String> lines = in_text.split("\n", true);
+	const String clock = Time::get_singleton()->get_time_string_from_system();
 
-	for (int i = 0; i < line_count; i++) {
-		_process_message(lines[i], in_type_arg, i == line_count - 1);
+	for (int i = 0; i < lines.size(); i++) {
+		LogMessage message(lines[i], in_type_arg, i == lines.size() - 1);
+		message.from_game = in_from_game;
+		message.clock = clock;
+		_process_message(message);
 	}
+}
+
+void EditorLog::add_message(const String &in_msg_arg, MessageType in_type_arg) {
+	_add_lines(in_msg_arg, in_type_arg, false);
+}
+
+void EditorLog::add_game_message(const String &in_msg_arg, MessageType in_type_arg) {
+	_add_lines(in_msg_arg, in_type_arg, true);
+}
+
+void EditorLog::_add_to_digest(LogMessage &in_message, int in_count, bool in_continuation) {
+	if (!_check_display_message(in_message)) {
+		return;
+	}
+	LogEntry entry;
+	entry.text = in_message.text;
+	entry.clock = in_message.clock;
+	if (in_message.type == MSG_TYPE_ERROR) {
+		entry.severity = LogSeverity::ERROR;
+	} else if (in_message.type == MSG_TYPE_WARNING) {
+		entry.severity = LogSeverity::WARNING;
+	}
+	entry.from_game = in_message.from_game;
+	entry.rich = in_message.type == MSG_TYPE_STD_RICH;
+	entry.continuation = in_continuation;
+	entry.count = in_count;
+	digest.add(entry);
+}
+
+void EditorLog::_rebuild_digest() {
+	digest = LogDigest();
+	problems->reset();
+	bool continuation = false;
+	for (int i = 0; i < messages.size(); i++) {
+		_add_to_digest(messages.write[i], messages[i].count, continuation);
+		continuation = !messages[i].clear;
+	}
+	_queue_view_refresh();
+}
+
+// A game can print many times a frame, so the panel is drawn once after them.
+void EditorLog::_queue_view_refresh() {
+	if (view_queued) {
+		return;
+	}
+	view_queued = true;
+	member_callable(this, &EditorLog::_refresh_view).call_deferred();
+}
+
+void EditorLog::_refresh_view() {
+	view_queued = false;
+	// The theme is read while drawing, and only a panel in the tree has it.
+	if (!is_inside_stage()) {
+		return;
+	}
+	const bool everything = segments->get_current() == 1;
+	const int count = digest.problems.size();
+	// With nothing to sort through, the header is the name alone.
+	const bool quiet = !everything && count == 0 && digest.said.is_empty() && search_box->get_text().is_empty();
+	heading->set_visible(quiet);
+	segments->set_visible(!quiet);
+	tools->set_visible(!quiet);
+	if (count == 0) {
+		problems_segment->set_text(TTR("Problems"));
+	} else {
+		problems_segment->set_text(vformat(digest.unlisted > 0 ? TTR("Problems %d+") : TTR("Problems %d"), count));
+	}
+	log->set_visible(everything);
+	problems->set_visible(!everything);
+	if (!everything) {
+		problems->show_digest(digest, !shown[MSG_TYPE_ERROR] || !shown[MSG_TYPE_WARNING]);
+	}
+}
+
+void EditorLog::_show_everything() {
+	segments->set_current(1);
+	_queue_view_refresh();
 }
 
 void EditorLog::_set_dock_tab_icon(Ref<Texture2D> in_icon) {
@@ -281,6 +380,7 @@ void EditorLog::_undo_redo_cbk(void *in_self, const String &in_name_arg) {
 }
 
 void EditorLog::_rebuild_log() {
+	_rebuild_digest();
 	if (messages.is_empty()) {
 		return;
 	}
@@ -332,7 +432,7 @@ void EditorLog::_rebuild_log() {
 }
 
 bool EditorLog::_check_display_message(LogMessage &in_message) {
-	bool filter_active = type_filter_map[in_message.type]->is_active();
+	const bool filter_active = shown[filter_of(in_message.type)];
 	String search_text = search_box->get_text();
 
 	if (search_text.is_empty()) {
@@ -441,20 +541,103 @@ void EditorLog::_add_log_line(LogMessage &in_message, bool in_replace_previous) 
 	}
 }
 
-void EditorLog::_set_filter_active(bool in_active, MessageType in_message_type) {
-	type_filter_map[in_message_type]->set_active(in_active);
-	_start_state_save_timer();
-	_rebuild_log();
-}
-
 void EditorLog::_search_changed(const String &in_text) {
 	_rebuild_log();
 }
 
-void EditorLog::_reset_message_counts() {
-	for (const KeyValue<MessageType, LogFilter *> &E : type_filter_map) {
-		E.value->set_message_count(0);
+void EditorLog::_fill_menu() {
+	static constexpr const char *LABELS[] = { TTRC("Errors"), TTRC("Warnings"), TTRC("Messages"), TTRC("Editor Messages") };
+	PopupMenu *menu = more->get_popup();
+	menu->clear();
+	for (int i = 0; i < 4; i++) {
+		menu->add_check_item(vformat("%s %d", TTR(LABELS[i]), counts[FILTERS[i]]), FILTERS[i]);
+		menu->set_item_checked(-1, shown[FILTERS[i]]);
 	}
+	menu->add_separator();
+	menu->add_check_item(TTRC("Collapse Duplicates"), MENU_COLLAPSE);
+	menu->set_item_checked(-1, collapse);
+}
+
+void EditorLog::_menu_picked(int in_id) {
+	if (in_id == MENU_COLLAPSE) {
+		_set_collapse(!collapse);
+		return;
+	}
+	shown[in_id] = !shown[in_id];
+	save_state_timer->start();
+	_rebuild_log();
+}
+
+void EditorLog::_build_header(Control *in_column) {
+	HFlowContainer *header = heap_new(HFlowContainer);
+	in_column->add_child(header);
+
+	HBoxContainer *left = heap_new(HBoxContainer);
+	left->set_h_size_flags(SIZE_EXPAND_FILL);
+	header->add_child(left);
+
+	heading = heap_new(Label(TTRC("Output")));
+	heading->set_theme_type_variation("HeaderSmall");
+	heading->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
+	left->add_child(heading);
+
+	segments = heap_new(EditorSegments);
+	problems_segment = segments->add_segment(TTRC("Problems"));
+	for (Button *segment : { problems_segment, segments->add_segment(TTRC("Everything")) }) {
+		segment->connect(SCENE_NAME(pressed), member_callable(this, &EditorLog::_queue_view_refresh));
+	}
+	left->add_child(segments);
+
+	tools = heap_new(HBoxContainer);
+	header->add_child(tools);
+	_build_tools();
+
+	more = heap_new(EditorMoreButton);
+	more->connect("about_to_popup", member_callable(this, &EditorLog::_fill_menu));
+	more->get_popup()->connect(SCENE_NAME(id_pressed), member_callable(this, &EditorLog::_menu_picked));
+	header->add_child(more);
+}
+
+void EditorLog::_build_tools() {
+	search_box = heap_new(LineEdit);
+	search_box->set_custom_minimum_size(Vector2(180 * EDSCALE, 0));
+	search_box->set_placeholder(TTRC("Search messages"));
+	search_box->set_accessibility_name(TTRC("Search messages"));
+	search_box->set_clear_button_enabled(true);
+	search_box->connect(SCENE_NAME(text_changed), member_callable(this, &EditorLog::_search_changed));
+	tools->add_child(search_box);
+
+	copy_button = heap_new(Button);
+	copy_button->set_accessibility_name(TTRC("Copy All Messages"));
+	copy_button->set_tooltip_text(TTRC("Copy All Messages"));
+	copy_button->set_theme_type_variation("BottomPanelButton");
+	copy_button->set_focus_mode(FOCUS_ACCESSIBILITY);
+	copy_button->connect(SCENE_NAME(pressed), member_callable(this, &EditorLog::_copy_request));
+	tools->add_child(copy_button);
+
+	clear_button = heap_new(Button);
+	clear_button->set_accessibility_name(TTRC("Clear Log"));
+	clear_button->set_theme_type_variation("BottomPanelButton");
+	clear_button->set_focus_mode(FOCUS_ACCESSIBILITY);
+	clear_button->set_shortcut(ED_SHORTCUT("editor/clear_output", TTRC("Clear Output"), KeyModifierMask::CMD_OR_CTRL | KeyModifierMask::ALT | Key::K));
+	clear_button->connect(SCENE_NAME(pressed), member_callable(this, &EditorLog::_clear_request));
+	tools->add_child(clear_button);
+}
+
+void EditorLog::_build_log(Control *in_column) {
+	log = heap_new(RichTextLabel);
+	log->set_threaded(true);
+	log->set_use_bbcode(true);
+	log->set_scroll_follow(true);
+	log->set_selection_enabled(true);
+	log->set_context_menu_enabled(true);
+	log->set_focus_mode(FOCUS_CLICK);
+	log->set_v_size_flags(SIZE_EXPAND_FILL);
+	log->set_h_size_flags(SIZE_EXPAND_FILL);
+	log->set_deselect_on_focus_loss_enabled(false);
+	log->connect("meta_clicked", member_callable(this, &EditorLog::_meta_clicked));
+	log->hide();
+	in_column->add_child(log);
 }
 
 EditorLog::EditorLog() {
@@ -475,91 +658,16 @@ EditorLog::EditorLog() {
 	line_limit = int(GET_EDITOR_SETTING("run/output/max_lines"));
 	EditorSettings::get_singleton()->connect("settings_changed", member_callable(this, &EditorLog::_editor_settings_changed));
 
-	HBoxContainer *hb = heap_new(HBoxContainer);
-	add_child(hb);
+	VBoxContainer *column = heap_new(VBoxContainer);
+	column->set_custom_minimum_size(Size2(0, 90 * EDSCALE));
+	add_child(column);
 
-	VBoxContainer *vb_left = heap_new(VBoxContainer);
-	vb_left->set_custom_minimum_size(Size2(0, 90 * EDSCALE));
-	vb_left->set_v_size_flags(SIZE_EXPAND_FILL);
-	vb_left->set_h_size_flags(SIZE_EXPAND_FILL);
-	hb->add_child(vb_left);
-
-	HFlowContainer *header_hf = heap_new(HFlowContainer);
-	header_hf->set_alignment(FlowContainer::ALIGNMENT_END);
-	vb_left->add_child(header_hf);
-
-	Label *heading = heap_new(Label(TTRC("Output")));
-	heading->set_theme_type_variation("HeaderSmall");
-	heading->set_h_size_flags(SIZE_EXPAND_FILL);
-	heading->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
-	header_hf->add_child(heading);
-
-	// Search box
-	search_box = heap_new(LineEdit);
-	search_box->set_custom_minimum_size(Vector2(180 * EDSCALE, 0));
-	search_box->set_placeholder(TTRC("Filter Messages"));
-	search_box->set_accessibility_name(TTRC("Filter Messages"));
-	search_box->set_clear_button_enabled(true);
-	search_box->connect(SCENE_NAME(text_changed), member_callable(this, &EditorLog::_search_changed));
-	header_hf->add_child(search_box);
-
-	HBoxContainer *hbox = heap_new(HBoxContainer);
-	header_hf->add_child(hbox);
-
-	// Message Type Filters.
-	LogFilter *error_filter = heap_new(LogFilter(MSG_TYPE_ERROR));
-	error_filter->initialize_button(TTRC("Errors"), TTRC("Errors"), TTRC("Toggle visibility of errors."), member_callable(this, &EditorLog::_set_filter_active));
-	hbox->add_child(error_filter->toggle_button);
-	type_filter_map.insert(MSG_TYPE_ERROR, error_filter);
-
-	LogFilter *warning_filter = heap_new(LogFilter(MSG_TYPE_WARNING));
-	warning_filter->initialize_button(TTRC("Warnings"), TTRC("Warnings"), TTRC("Toggle visibility of warnings."), member_callable(this, &EditorLog::_set_filter_active));
-	hbox->add_child(warning_filter->toggle_button);
-	type_filter_map.insert(MSG_TYPE_WARNING, warning_filter);
-
-	LogFilter *std_filter = heap_new(LogFilter(MSG_TYPE_STD));
-	std_filter->initialize_button(TTRC("Messages"), TTRC("Standard Messages"), TTRC("Toggle visibility of standard output messages."), member_callable(this, &EditorLog::_set_filter_active));
-	hbox->add_child(std_filter->toggle_button);
-	type_filter_map.insert(MSG_TYPE_STD, std_filter);
-	type_filter_map.insert(MSG_TYPE_STD_RICH, std_filter);
-
-	LogFilter *editor_filter = heap_new(LogFilter(MSG_TYPE_EDITOR));
-	editor_filter->initialize_button(TTRC("Editor"), TTRC("Editor Messages"), TTRC("Toggle visibility of editor messages."), member_callable(this, &EditorLog::_set_filter_active));
-	hbox->add_child(editor_filter->toggle_button);
-	type_filter_map.insert(MSG_TYPE_EDITOR, editor_filter);
-
-	// Collapse.
-	collapse_button = heap_new(Button);
-	collapse_button->set_theme_type_variation("BottomPanelButton");
-	collapse_button->set_focus_mode(FOCUS_ACCESSIBILITY);
-	collapse_button->set_tooltip_text(TTR("Collapse duplicate messages into one log entry. Shows number of occurrences."));
-	collapse_button->set_toggle_mode(true);
-	collapse_button->set_pressed(false);
-	collapse_button->connect(SCENE_NAME(toggled), member_callable(this, &EditorLog::_set_collapse));
-	header_hf->add_child(collapse_button);
-
-	// Clear.
-	clear_button = heap_new(Button);
-	clear_button->set_accessibility_name(TTRC("Clear Log"));
-	clear_button->set_theme_type_variation("BottomPanelButton");
-	clear_button->set_focus_mode(FOCUS_ACCESSIBILITY);
-	clear_button->set_shortcut(ED_SHORTCUT("editor/clear_output", TTRC("Clear Output"), KeyModifierMask::CMD_OR_CTRL | KeyModifierMask::ALT | Key::K));
-	clear_button->connect(SCENE_NAME(pressed), member_callable(this, &EditorLog::_clear_request));
-	header_hf->add_child(clear_button);
-
-	// Log - Rich Text Label.
-	log = heap_new(RichTextLabel);
-	log->set_threaded(true);
-	log->set_use_bbcode(true);
-	log->set_scroll_follow(true);
-	log->set_selection_enabled(true);
-	log->set_context_menu_enabled(true);
-	log->set_focus_mode(FOCUS_CLICK);
-	log->set_v_size_flags(SIZE_EXPAND_FILL);
-	log->set_h_size_flags(SIZE_EXPAND_FILL);
-	log->set_deselect_on_focus_loss_enabled(false);
-	log->connect("meta_clicked", member_callable(this, &EditorLog::_meta_clicked));
-	vb_left->add_child(log);
+	_build_header(column);
+	problems = heap_new(LogProblemsView(member_callable(this, &EditorLog::_open_place)));
+	problems->set_v_size_flags(SIZE_EXPAND_FILL);
+	problems->get_engine_line()->connect(SCENE_NAME(pressed), member_callable(this, &EditorLog::_show_everything));
+	column->add_child(problems);
+	_build_log(column);
 
 	add_message(ORBLIT_VERSION_FULL_NAME " (c) 2026-present Orblit Engine contributors.");
 
@@ -574,12 +682,4 @@ void EditorLog::deinit() {
 
 EditorLog::~EditorLog() {
 	heap_delete(bbcode_parser);
-
-	for (const KeyValue<MessageType, LogFilter *> &E : type_filter_map) {
-		// MSG_TYPE_STD_RICH is connected to the std_filter button, so we do this
-		// to avoid it from being deleted twice, causing a crash on closing.
-		if (E.key != MSG_TYPE_STD_RICH) {
-			heap_delete(E.value);
-		}
-	}
 }

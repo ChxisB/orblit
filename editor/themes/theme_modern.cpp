@@ -818,24 +818,6 @@ static void _shape_toolbar_groups(const Ref<EditorTheme> &in_theme, const Editor
 	in_theme->set_stylebox("separator", "VSeparatorButtonGroup", divider);
 }
 
-// A log filter is a chip. It is lit while its kind of message shows and outlined only while hidden.
-static void _shape_log_chips(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
-	const int radius = _capsule_radius();
-	const Ref<StyleBoxFlat> hidden = _box(Color(0, 0, 0, 0), in_palette.line, radius, 8);
-	const Ref<StyleBoxFlat> hover = _box(in_palette.lifted, in_palette.control_edge, radius, 8);
-	const Ref<StyleBoxFlat> shown = _box(in_palette.raised, in_palette.control_edge_lit, radius, 8);
-	for (const Ref<StyleBoxFlat> &chip : { hidden, hover, shown }) {
-		chip->set_content_margin(SIDE_TOP, EDSCALE_RND(2));
-		chip->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(2));
-	}
-	_set_button_states(in_theme, "EditorLogFilterButton", hidden, hover, shown);
-	in_theme->set_color(SCENE_NAME(font_color), "EditorLogFilterButton", in_palette.text_dim);
-	in_theme->set_color("font_hover_color", "EditorLogFilterButton", in_palette.text_soft);
-	for (const StringName &color : { CACHED_NAME("font_pressed_color"), CACHED_NAME("font_hover_pressed_color") }) {
-		in_theme->set_color(color, "EditorLogFilterButton", in_palette.text);
-	}
-}
-
 // Keeps the margins of the stock style and gives it the board's shape.
 static Ref<StyleBoxFlat> _reshape(const Ref<EditorTheme> &in_theme, const StringName &in_name_arg, const StringName &in_type_arg, int in_radius, const Color &in_fill, const Color &in_edge) {
 	Ref<StyleBoxFlat> box = in_theme->get_stylebox(in_name_arg, in_type_arg)->duplicate();
@@ -3129,24 +3111,6 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 			in_theme->set_color("icon_hover_color", "FlatMenuButtonNoIconTint", in_config.dark_icon_and_font ? in_config.mono_color : in_config.mono_color_inv);
 			in_theme->set_color("icon_hover_pressed_color", "FlatMenuButtonNoIconTint", in_config.dark_icon_and_font ? in_config.mono_color : in_config.mono_color_inv);
 
-			// Variation for Editor Log filter buttons.
-
-			in_theme->set_type_variation("EditorLogFilterButton", "Button");
-			// When pressed, don't tint the icons with the accent color, just leave them normal.
-			in_theme->set_color("icon_pressed_color", "EditorLogFilterButton", in_config.icon_normal_color);
-			// When unpressed, dim the icons.
-			Color icon_normal_color = Color(in_config.icon_normal_color, (in_config.dark_icon_and_font ? 0.4 : 0.8));
-			in_theme->set_color("icon_normal_color", "EditorLogFilterButton", icon_normal_color);
-			Color icon_hover_color = in_config.icon_normal_color * (in_config.dark_icon_and_font ? 1.15 : 1.0);
-			icon_hover_color.a = 1.0;
-			in_theme->set_color("icon_hover_color", "EditorLogFilterButton", icon_hover_color);
-			in_theme->set_color("icon_hover_pressed_color", "EditorLogFilterButton", icon_hover_color);
-
-			in_theme->set_stylebox(CoreStringName(normal), "EditorLogFilterButton", in_config.base_empty_style);
-			in_theme->set_stylebox(SCENE_NAME(hover), "EditorLogFilterButton", in_config.flat_button_hover);
-			in_theme->set_stylebox(SCENE_NAME(pressed), "EditorLogFilterButton", in_config.flat_button_pressed);
-			in_theme->set_stylebox("hover_pressed", "EditorLogFilterButton", in_config.flat_button_hover_pressed);
-
 			in_theme->set_type_variation("TouchActionsPanelButton", "FlatButtonNoIconTint");
 			Ref<StyleBoxFlat> tap_button_hover = in_config.flat_button_hover->duplicate();
 			Color hover_color = in_config.flat_button_hover_color;
@@ -4089,7 +4053,6 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		_shape_switcher(in_theme, *in_config.palette);
 		_shape_header_cards(in_theme, *in_config.palette);
 		_shape_toolbar_groups(in_theme, *in_config.palette);
-		_shape_log_chips(in_theme, *in_config.palette);
 		_shape_boards(in_theme, *in_config.palette);
 		_shape_buttons(in_theme, *in_config.palette);
 		_shape_round_accent_button(in_theme, *in_config.palette);

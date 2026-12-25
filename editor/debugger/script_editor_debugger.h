@@ -240,6 +240,7 @@ private:
 	void _add_error_details(TreeItem *in_row, const DebuggerMarshalls::OutputError &in_error, String &r_tooltip);
 	void _add_call_stack(TreeItem *in_row, const DebuggerMarshalls::OutputError &in_error, String &r_tooltip);
 	void _count_error(bool in_warning);
+	void _log_error(const DebuggerMarshalls::OutputError &in_error);
 	TreeItem *_selected_error() const;
 	void _error_activated();
 	void _error_selected();
