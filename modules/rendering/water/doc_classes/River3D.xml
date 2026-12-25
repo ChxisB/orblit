@@ -10,6 +10,7 @@
 		The width is the same along the whole river. The bake does not look at other bodies, so water does not stop at rocks.
 		While the entity is in the stage, [WaterSystem] reads the river for height and flow. The strip is level across, and the height is the Y of the curve point in the entity frame. The flow is multiplied by [member flow_speed].
 		Set [member style] to [constant STYLE_LOW_POLY] for faceted water. The faces are the quads of the strip, so a bend shows as steps and a larger [member sample_step] gives longer faces. The ripples are off in that style.
+		From below, the surface shows what is above it in a circle overhead and mirrors the water outside it.
 		The river has no mesh of its own to edit. Do not set [member MeshInstance3D.mesh] or [member GeometryInstance3D.material_override], because the entity writes both.
 	</description>
 	<tutorials>

@@ -271,6 +271,13 @@ TEST_CASE("[WaterShader] The lake and river shaders compile") {
 	}
 }
 
+TEST_CASE("[WaterShader] All three shaders draw the surface from below") {
+	for (const String &code : { WaterShader::lake_code(4, 8), WaterShader::sea_code(8, 8), WaterShader::river_code(8) }) {
+		CHECK(code.contains("cull_disabled"));
+		CHECK(code.contains("if (!FRONT_FACING) {"));
+	}
+}
+
 TEST_CASE("[WaterShader] Both shaders read the step count and are smooth with none") {
 	// The style is a uniform, so one compile covers both styles.
 	CHECK(WaterShader::lake_code(4, 12).contains("uniform float poly_steps = 0.0;"));

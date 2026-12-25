@@ -18,8 +18,30 @@ constexpr const char *TERMS_MARK = "%TERMS%";
 // How many steps a reflection searches the screen with. None draws no screen reflection.
 constexpr const char *STEPS_MARK = "%STEPS%";
 
+// Where each shader hides the far sides of waves, and where it draws the surface from below.
+constexpr const char *FAR_SIDE_MARK = "%FAR_SIDE%";
+constexpr const char *UNDERSIDE_MARK = "%UNDERSIDE%";
+
 // The fewest depth bands a low poly surface can have. One band would be a flat color.
 constexpr int MIN_POLY_STEPS = 2;
+
+// Water is drawn from both sides. Seen from above, a back face is the far side of a wave and
+// must not show.
+constexpr const char *FAR_SIDE = R"GLSL(if (!FRONT_FACING && CAMERA_POSITION_WORLD.y > (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).y) {
+		discard;
+	})GLSL";
+
+// Light from above comes through a circle overhead, out to about 49 degrees from straight up.
+// Outside it the surface mirrors the water back down. It is lit like the top, so night stays dark.
+constexpr const char *UNDERSIDE = R"GLSL(if (!FRONT_FACING) {
+		float window = smoothstep(0.62, 0.7, abs(dot(VIEW, normal)));
+		ALBEDO = deep_color * (1.0 - window);
+		EMISSION = textureLod(screen_texture, SCREEN_UV + normal.xy * refraction, 0.0).rgb * window;
+		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+		ROUGHNESS = 1.0;
+		SPECULAR = 0.0;
+		RADIANCE = vec4(0.0);
+	})GLSL";
 
 constexpr const char *COMMON = R"GLSL(
 uniform float time = 0.0;
@@ -213,7 +235,7 @@ void shade(vec2 screen_uv, float depth, vec3 normal, float extra_foam, out vec3 
 
 constexpr const char *LAKE = R"GLSL(
 shader_type spatial;
-render_mode specular_schlick_ggx;
+render_mode specular_schlick_ggx, cull_disabled, depth_draw_always;
 
 uniform vec4 wave_dir[%TERMS%];
 uniform vec3 wave_amp[%TERMS%];
@@ -241,22 +263,25 @@ void vertex() {
 }
 
 void fragment() {
+	%FAR_SIDE%
 	if (poly_steps > 0.0) {
 		NORMAL = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
 	}
+	vec3 normal = normalize(NORMAL);
 	float depth = water_depth(SCREEN_UV, VERTEX.z, INV_PROJECTION_MATRIX);
 	vec3 albedo;
 	vec3 emitted;
 	float rough;
 	float foam = crest_foam(vertex_fold, rest_point, length(fwidth(rest_point)));
-	shade(SCREEN_UV, depth, NORMAL, foam, albedo, emitted, rough);
+	shade(SCREEN_UV, depth, normal, foam, albedo, emitted, rough);
 	ALBEDO = albedo;
 	BACKLIGHT = crest_glow(vertex_fold, albedo, foam);
 	EMISSION = emitted * bed_light(VERTEX, depth, INV_VIEW_MATRIX);
 	ROUGHNESS = rough;
-	NORMAL = above_horizon(normalize(NORMAL), VIEW, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
-	float mirror = mirror_share(rough);
+	NORMAL = above_horizon(normal, VIEW, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+	float mirror = FRONT_FACING ? mirror_share(rough) : 0.0;
 	RADIANCE = mirror > 0.0 ? reflect_scene(VERTEX, reflect(-VIEW, NORMAL), PROJECTION_MATRIX, INV_PROJECTION_MATRIX) * vec4(vec3(1.0), mirror) : vec4(0.0);
+	%UNDERSIDE%
 }
 )GLSL";
 
@@ -266,7 +291,7 @@ void fragment() {
 // they fade alike.
 constexpr const char *SEA = R"GLSL(
 shader_type spatial;
-render_mode specular_schlick_ggx;
+render_mode specular_schlick_ggx, cull_disabled, depth_draw_always;
 
 uniform vec4 wave_dir[%TERMS%];
 uniform vec3 wave_amp[%TERMS%];
@@ -328,7 +353,9 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 normal = NORMAL;
+	%FAR_SIDE%
+	// The engine turns a back face's normal over. Work with the upward one.
+	vec3 normal = FRONT_FACING ? NORMAL : -NORMAL;
 	vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	// The slope variance of the waves too short for this pixel, and of all of them.
 	float unseen = 0.0;
@@ -366,8 +393,9 @@ void fragment() {
 	// Unseen slopes blur the highlight instead of glittering.
 	ROUGHNESS = pow(clamp(pow(rough, 4.0) + 2.0 * unseen, 0.0, 1.0), 0.25);
 	NORMAL = above_horizon(normal, VIEW, up);
-	float mirror = mirror_share(ROUGHNESS);
+	float mirror = FRONT_FACING ? mirror_share(ROUGHNESS) : 0.0;
 	RADIANCE = mirror > 0.0 ? reflect_scene(VERTEX, reflect(-VIEW, NORMAL), PROJECTION_MATRIX, INV_PROJECTION_MATRIX) * vec4(vec3(1.0), mirror) : vec4(0.0);
+	%UNDERSIDE%
 }
 )GLSL";
 
@@ -375,7 +403,7 @@ void fragment() {
 // downstream and the foam. UV tiles the ripples, UV2 reads the map.
 constexpr const char *RIVER = R"GLSL(
 shader_type spatial;
-render_mode specular_schlick_ggx;
+render_mode specular_schlick_ggx, cull_disabled, depth_draw_always;
 
 uniform sampler2D flow_map : filter_linear, repeat_disable;
 uniform float flow_speed = 1.0;
@@ -387,6 +415,7 @@ float ripple(vec2 p) {
 }
 
 void fragment() {
+	%FAR_SIDE%
 	vec3 flow = texture(flow_map, UV2).rgb;
 	vec2 direction = vec2((flow.r - 0.5) * 2.0, flow.g) * flow_speed;
 	// Two copies of the pattern slide downstream and fade in turn. Each runs two seconds a cycle.
@@ -395,7 +424,7 @@ void fragment() {
 	float blend = abs(2.0 * phase_a - 1.0);
 	vec2 travel = direction * (2.0 / tile_size);
 	float wobble = mix(ripple(UV - travel * phase_a), ripple(UV - travel * phase_b), blend);
-	vec3 normal = normalize(NORMAL + vec3(wobble, 0.0, wobble * 0.5) * ripple_strength);
+	vec3 normal = normalize((FRONT_FACING ? NORMAL : -NORMAL) + vec3(wobble, 0.0, wobble * 0.5) * ripple_strength);
 	if (poly_steps > 0.0) {
 		normal = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
 	}
@@ -408,8 +437,9 @@ void fragment() {
 	EMISSION = emitted * bed_light(VERTEX, depth, INV_VIEW_MATRIX);
 	ROUGHNESS = rough;
 	NORMAL = above_horizon(normal, VIEW, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
-	float mirror = mirror_share(rough);
+	float mirror = FRONT_FACING ? mirror_share(rough) : 0.0;
 	RADIANCE = mirror > 0.0 ? reflect_scene(VERTEX, reflect(-VIEW, NORMAL), PROJECTION_MATRIX, INV_PROJECTION_MATRIX) * vec4(vec3(1.0), mirror) : vec4(0.0);
+	%UNDERSIDE%
 }
 )GLSL";
 
@@ -449,16 +479,21 @@ inline int reflect_steps_for_renderer(const String &in_method) {
 	return in_method == "mobile" ? 8 : 0;
 }
 
+// Fills in the marks every water shader shares.
+inline String finish_code(const String &in_code, int in_steps) {
+	return in_code.replace(STEPS_MARK, itos(in_steps)).replace(FAR_SIDE_MARK, FAR_SIDE).replace(UNDERSIDE_MARK, UNDERSIDE);
+}
+
 inline String lake_code(int in_terms, int in_steps) {
-	return (String(LAKE) + COMMON + LAKE_BODY).replace(TERMS_MARK, itos(in_terms)).replace(STEPS_MARK, itos(in_steps));
+	return finish_code((String(LAKE) + COMMON + LAKE_BODY).replace(TERMS_MARK, itos(in_terms)), in_steps);
 }
 
 inline String sea_code(int in_terms, int in_steps) {
-	return (String(SEA) + COMMON + ClipmapMesh::SHADER_FUNCTIONS + SEA_BODY).replace(TERMS_MARK, itos(in_terms)).replace(STEPS_MARK, itos(in_steps));
+	return finish_code((String(SEA) + COMMON + ClipmapMesh::SHADER_FUNCTIONS + SEA_BODY).replace(TERMS_MARK, itos(in_terms)), in_steps);
 }
 
 inline String river_code(int in_steps) {
-	return String(RIVER).replace("void fragment()", String(COMMON) + "\nvoid fragment()").replace(STEPS_MARK, itos(in_steps));
+	return finish_code(String(RIVER).replace("void fragment()", String(COMMON) + "\nvoid fragment()"), in_steps);
 }
 
 } //namespace WaterShader
