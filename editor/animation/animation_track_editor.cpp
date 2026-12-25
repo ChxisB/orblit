@@ -8229,7 +8229,7 @@ void AnimationTrackEditor::popup_read_only_dialog() {
 AnimationTrackEditor::AnimationTrackEditor() {
 	pose_hint = heap_new(Label);
 	pose_hint->set_theme_type_variation("DockNote");
-	pose_hint->set_text(TTRC("Last step: move the time marker, change the value in the Inspector, then press the key button beside it."));
+	pose_hint->set_text(TTRC("Last step: click your thing in the Scene dock. Move the time marker, change its value, then press the key button beside it."));
 	pose_hint->set_autowrap_mode(TextSystem::AUTOWRAP_WORD_SMART);
 	pose_hint->set_focus_mode(FOCUS_ACCESSIBILITY);
 	pose_hint->hide();
