@@ -1,15 +1,15 @@
 /**************************************************************************/
-/*  ground_clipmap.cpp                                                    */
+/*  clipmap_mesh.cpp                                                      */
 
-#include "ground_clipmap.h"
+#include "clipmap_mesh.h"
 
 #include "core/containers/local_vector.h"
 
 namespace {
 
-constexpr int HALF = GroundClipmap::CELLS / 2;
-constexpr int QUARTER = GroundClipmap::CELLS / 4;
-constexpr int SIDE = GroundClipmap::CELLS + 1;
+constexpr int HALF = ClipmapMesh::CELLS / 2;
+constexpr int QUARTER = ClipmapMesh::CELLS / 4;
+constexpr int SIDE = ClipmapMesh::CELLS + 1;
 
 // A cell is in the hole when the finer level draws it.
 bool is_hole(int in_level, int in_i, int in_j) {
@@ -43,7 +43,7 @@ public:
 
 } // namespace
 
-GroundClipmap::Mesh GroundClipmap::build() {
+ClipmapMesh::Mesh ClipmapMesh::build() {
 	LocalVector<Vector3> vertices;
 	LocalVector<int> indices;
 	for (int level = 0; level < LEVELS; level++) {
