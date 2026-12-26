@@ -17,12 +17,11 @@
 #include "editor/scene/spatial/entity_spatial_editor_viewport.h"
 #include "editor/scene/spatial/gizmos/physics/collision_shape_spatial_gizmo_plugin.h"
 #include "editor/settings/editor_settings.h"
-#include "editor/widgets/editor_spin_slider.h"
 #include "editor/widgets/editor_tool_shelf.h"
 #include "editor/widgets/floating_view.h"
 #include "editor/widgets/tool_dock.h"
-#include "scene/spatial/light_spatial.h"
-#include "scene/spatial/world_environment.h"
+#include "scene/spatial/light_spatial.h" // IWYU pragma: keep. The preview sun is a DirectionalLight3D.
+#include "scene/spatial/world_environment.h" // IWYU pragma: keep. The preview sky is a WorldEnvironment.
 #include "scene/stage/stage.h"
 #include "scene/ui/color_picker.h"
 #include "scene/ui/flow_container.h"
@@ -32,10 +31,6 @@
 #include "scene/ui/popup_menu.h"
 #include "scene/ui/spin_box.h"
 #include "systems/rendering/rendering_system.h"
-
-#ifdef MODULE_TEXTURE_STREAMING_ENABLED
-#include "modules/rendering/texture_streaming/texture_streaming.h"
-#endif
 
 using namespace Entity3DEditorConstants;
 

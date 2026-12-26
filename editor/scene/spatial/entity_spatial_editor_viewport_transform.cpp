@@ -2,7 +2,6 @@
 /*  entity_spatial_editor_viewport_transform.cpp                          */
 
 #include "core/math/math_funcs.h"
-#include "core/string/translation_system.h"
 #include "editor/animation/animation_player_editor_plugin.h"
 #include "editor/editor_data.h"
 #include "editor/editor_undo_redo_manager.h"

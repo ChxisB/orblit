@@ -11,7 +11,6 @@
 #include "editor/scene/spatial/entity_spatial_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_theme_manager.h"
-#include "scene/animation/animation_tree.h"
 #include "scene/resources/image_texture.h"
 #include "scene/stage/stage.h"
 

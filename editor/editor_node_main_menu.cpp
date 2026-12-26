@@ -6,19 +6,18 @@
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/file_system/editor_paths.h"
-#include "editor/settings/editor_command_palette.h"
 #include "editor/settings/editor_settings.h"
-#include "editor/themes/editor_scale.h"
 #include "editor/version_control/version_control_editor_plugin.h"
-#include "editor/widgets/editor_about.h"
-#include "editor/widgets/editor_title_bar.h"
-#include "scene/resources/prefab.h"
+#include "scene/ui/box_container.h" // IWYU pragma: keep. header_left is an HBoxContainer.
 #include "scene/ui/control.h"
 #include "scene/ui/menu_bar.h"
 #include "scene/ui/menu_button.h"
 #include "scene/ui/popup_menu.h"
-#include "startup/main.h"
 #include "systems/display/display_system.h"
+
+#ifdef ANDROID_ENABLED
+#include "editor/themes/editor_scale.h"
+#endif
 
 namespace {
 enum class RowKind {

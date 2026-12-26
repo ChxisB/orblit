@@ -1,11 +1,8 @@
 /**************************************************************************/
 /*  entity_spatial_editor_viewport_state.cpp                              */
 
-#include "core/math/math_funcs.h"
 #include "core/object/callable_mp.h"
-#include "core/string/translation_system.h"
 #include "editor/editor_node.h"
-#include "editor/scene/spatial/entity_spatial_editor_constants.h"
 #include "editor/scene/spatial/entity_spatial_editor_plugin.h"
 #include "editor/scene/spatial/entity_spatial_editor_viewport.h"
 #include "editor/scene/spatial/entity_spatial_focus_rules.h"
@@ -17,9 +14,6 @@
 #include "scene/ui/label.h"
 #include "scene/ui/menu_button.h"
 #include "scene/ui/popup_menu.h"
-#include "systems/rendering/rendering_system.h"
-
-using namespace Entity3DEditorConstants;
 
 namespace {
 

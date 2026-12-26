@@ -4,18 +4,13 @@
 #include "core/input/input.h"
 #include "core/object/callable_mp.h"
 #include "core/os/keyboard.h"
-#include "core/string/translation_system.h"
 #include "editor/editor_undo_redo_manager.h"
-#include "editor/scene/spatial/entity_spatial_editor_constants.h"
 #include "editor/scene/spatial/entity_spatial_editor_plugin.h"
 #include "editor/scene/spatial/entity_spatial_editor_viewport.h"
 #include "scene/spatial/camera_spatial.h"
 #include "scene/ui/check_box.h"
 #include "scene/ui/menu_button.h"
-#include "scene/ui/popup_menu.h"
 #include "systems/rendering/rendering_system.h"
-
-using namespace Entity3DEditorConstants;
 
 namespace {
 

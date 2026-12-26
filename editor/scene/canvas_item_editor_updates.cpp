@@ -11,11 +11,10 @@
 #include "editor/plugins/editor_plugin_list.h"
 #include "editor/scene/canvas_item_editor_plugin.h"
 #include "editor/scene/canvas_item_editor_rules.h"
-#include "editor/scene/ui/control_editor_plugin.h"
+#include "editor/scene/ui/control_editor_plugin.h" // IWYU pragma: keep. The editor connects to the ControlEditorToolbar.
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
-#include "editor/widgets/editor_toolbar_group.h"
 #include "editor/widgets/editor_zoom_widget.h"
 #include "scene/debugger/canvas_item_manipulator.h"
 #include "scene/planar/skeleton_planar.h"

@@ -6,7 +6,7 @@
 #include "editor/docks/stage_dock.h"
 #include "editor/editor_node.h"
 #include "scene/animation/animation_tree.h"
-#include "scene/resources/image_texture.h"
+#include "scene/resources/image_texture.h" // IWYU pragma: keep. A Ref<ImageTexture> converts to a texture.
 
 namespace {
 

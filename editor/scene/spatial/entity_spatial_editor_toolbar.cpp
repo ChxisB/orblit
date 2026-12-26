@@ -19,7 +19,6 @@
 #include "scene/ui/menu_button.h"
 #include "scene/ui/panel_container.h"
 #include "scene/ui/popup_menu.h"
-#include "scene/ui/separator.h"
 
 // Where a shortcut of a toolbar button works.
 enum class ShortcutScope {

@@ -1,7 +1,6 @@
 /**************************************************************************/
 /*  document_editor_container_debug.cpp                                   */
 
-#include "core/config/project_settings.h"
 #include "core/io/config_file.h"
 #include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
@@ -12,9 +11,7 @@
 #include "editor/log_digest.h"
 #include "editor/script/graph_script_editor.h"
 #include "editor/script/script_editor_plugin.h"
-#include "editor/script/text_editor.h"
 #include "editor/settings/editor_settings.h"
-#include "editor/widgets/code_editor.h"
 #include "scene/ui/tab_container.h"
 
 namespace {

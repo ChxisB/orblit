@@ -6,7 +6,6 @@
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/settings/editor_settings.h"
-#include "editor/widgets/editor_spin_slider.h"
 #include "scene/animation/tween.h"
 #include "scene/ui/option_button.h"
 #include "scene/ui/texture_rect.h"
