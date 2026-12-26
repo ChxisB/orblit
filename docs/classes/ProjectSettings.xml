@@ -2302,6 +2302,19 @@
 		<member name="network/limits/webrtc/max_channel_in_buffer_kb" type="int" setter="" getter="" default="64">
 			Maximum size (in kiB) for the [WebRTCDataChannel] input buffer.
 		</member>
+		<member name="network/photon/app_id" type="String" setter="" getter="" default="&quot;&quot;">
+			The App ID of this game in Photon. Create an app of the type [b]Realtime[/b] in the dashboard at photonengine.com and copy its App ID here. An exported game contains it. See [PhotonMultiplayerPeer].
+		</member>
+		<member name="network/photon/app_version" type="String" setter="" getter="" default="&quot;1.0&quot;">
+			The version of this game in Photon. Players with different versions do not meet, so change it when an update can no longer play with the older game. See [PhotonMultiplayerPeer].
+		</member>
+		<member name="network/photon/library" type="String" setter="" getter="" default="&quot;&quot;">
+			The library of the Photon Realtime Core SDK that has the C API. The engine loads it when a game opens or joins its first room. An export for Windows, macOS or Linux puts it next to the game.
+			Each platform has its own library. To set one for a platform, add its feature tag to the setting, as in [code]network/photon/library.windows[/code]. See [PhotonMultiplayerPeer].
+		</member>
+		<member name="network/session/transport" type="String" setter="" getter="" default="&quot;ENet&quot;">
+			The transport that a new [NetworkSession] uses, by the names in [method NetworkSession.get_transports]. A session can change it with [method NetworkSession.set_transport].
+		</member>
 		<member name="network/tls/certificate_bundle_override" type="String" setter="" getter="" default="&quot;&quot;">
 			The CA certificates bundle to use for TLS connections. If this is set to a non-empty value, this will [i]override[/i] the default bundles. If left empty, the certificate bundle of the operating system will be used. If the system has none, the included Mozilla certificate bundle is used instead.
 			If in doubt, leave this setting empty.
@@ -2571,6 +2584,13 @@
 		</member>
 		<member name="rendering/camera/depth_of_field/depth_of_field_use_jitter" type="bool" setter="" getter="" default="false">
 			If [code]true[/code], jitters DOF samples to make effect slightly blurrier and hide lines created from low sample rates. This can result in a slightly grainy appearance when used with a low number of samples.
+		</member>
+		<member name="rendering/culling/gpu_multimesh_culling" type="bool" setter="" getter="" default="true">
+			If [code]true[/code], the graphics card picks which instances of each large [MultiMesh] are inside the view before drawing them. Instances behind the camera or off to the sides then cost almost nothing. The picture is the same either way. It applies to the Forward+ and Mobile renderers, to [MultiMesh] resources with 1,024 instances or more, and to the camera and [DirectionalLight3D] shadow passes. XR stereo views and double precision builds draw every instance.
+			Set it to [code]false[/code] to draw every instance, for example to measure the difference.
+			[b]Note:[/b] Materials that set [code]MODELVIEW_MATRIX[/code], [code]PROJECTION_MATRIX[/code] or [code]POSITION[/code], such as billboards, are not culled.
+			[b]Note:[/b] Materials that move vertices are only culled when [member GeometryInstance3D.extra_cull_margin] is above [code]0[/code]. Set it to the furthest a vertex can move.
+			[b]Note:[/b] This property is only read when the project starts.
 		</member>
 		<member name="rendering/driver/depth_prepass/disable_for_vendors" type="String" setter="" getter="" default="&quot;PowerVR,Mali,Adreno,Apple&quot;">
 			Disables [member rendering/driver/depth_prepass/enable] conditionally for certain vendors. By default, disables the depth prepass for mobile devices as mobile devices do not benefit from the depth prepass due to their unique architecture.
@@ -2964,6 +2984,10 @@
 			[b]Note:[/b] [Control] nodes are snapped to the nearest pixel by default. This is controlled by [member gui/common/snap_controls_to_pixels].
 			[b]Note:[/b] It is not recommended to use this setting together with [member rendering/planar/snap/snap_2d_transforms_to_pixel], as movement may appear even less smooth. Prefer only enabling that setting instead.
 		</member>
+		<member name="rendering/quality/tier" type="int" setter="" getter="" default="0">
+			Applies a [QualityProfile] to the root viewport when the game starts, so one project runs well on weak and strong machines. [code]Automatic[/code] picks the tier with [method QualityProfile.detect_tier]. A tier other than [code]Off[/code] overrides the rendering settings the profile covers.
+			[b]Note:[/b] This setting is only read when the game starts. The editor ignores it.
+		</member>
 		<member name="rendering/reflections/reflection_atlas/reflection_count" type="int" setter="" getter="" default="64">
 			Number of cubemaps to store in the reflection atlas. The number of [ReflectionProbe]s in a scene will be limited by this amount. A higher number requires more VRAM.
 		</member>
@@ -3217,11 +3241,14 @@
 		<member name="rendering/textures/streaming/max_ops_per_second" type="int" setter="" getter="" default="200">
 			The maximum number of texture streaming operations (loading/unloading mipmaps) per second. Higher values allow faster adaptation to scene changes but may impact performance.
 		</member>
-		<member name="rendering/textures/streaming/memory_budget_enabled" type="bool" setter="" getter="" default="false">
+		<member name="rendering/textures/streaming/max_upload_mb_per_frame" type="int" setter="" getter="" default="8">
+			The most streamed texture data (in megabytes) uploaded in one frame. A lower value avoids hitches on a slow machine and sharpens textures later. One texture larger than the limit still loads, alone in its frame. Set to [code]0[/code] for no limit.
+		</member>
+		<member name="rendering/textures/streaming/memory_budget_enabled" type="bool" setter="" getter="" default="true">
 			If [code]true[/code], limits the maximum VRAM allocated for streamed textures to the value specified in [member rendering/textures/streaming/memory_budget_mb]. If exceeded, the system reduces the resolution of textures to stay within budget.
 		</member>
-		<member name="rendering/textures/streaming/memory_budget_mb" type="int" setter="" getter="" default="512">
-			The maximum VRAM (in megabytes) allocated for streamed textures. If exceeded, the system reduces the resolution of less important textures to stay within budget.
+		<member name="rendering/textures/streaming/memory_budget_mb" type="int" setter="" getter="" default="0">
+			The maximum VRAM (in megabytes) allocated for streamed textures. If exceeded, the system reduces the resolution of less important textures to stay within budget. At [code]0[/code] the budget is an eighth of the machine's memory, between 256 and 2048.
 		</member>
 		<member name="rendering/textures/streaming/min_lod" type="int" setter="" getter="" default="0">
 			The minimum LOD (mipmap level) that streamed textures start at when loaded. Higher values result in lower initial resolution and faster loading. Valid values are [code]0[/code] (full resolution) to [code]13[/code] (lowest resolution).

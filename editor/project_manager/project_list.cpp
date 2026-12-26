@@ -4,7 +4,6 @@
 #include "editor/project_manager/project_list.h"
 
 #include "core/config/project_settings.h"
-#include "core/io/dir_access.h"
 #include "core/object/callable_mp.h"
 #include "editor/file_system/editor_paths.h"
 #include "editor/file_system/project_card.h"

@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include "core/containers/safe_refcount.h"
 #include "core/object/script_language.h"
 #include "core/os/process_id.h"
 #include "editor/editor_data.h"

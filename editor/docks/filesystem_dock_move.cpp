@@ -13,7 +13,6 @@
 #include "editor/plugins/editor_resource_conversion_plugin.h"
 #include "editor/scene/editor_scene_tabs.h"
 #include "editor/settings/editor_settings.h"
-#include "scene/ui/line_edit.h"
 
 namespace {
 

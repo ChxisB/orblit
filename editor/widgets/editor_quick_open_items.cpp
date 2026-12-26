@@ -6,7 +6,6 @@
 #include "editor/editor_string_names.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/editor_quick_open_rules.h"
-#include "scene/resources/style_box.h"
 #include "scene/ui/texture_rect.h"
 
 void HighlightedLabel::add_highlight(const Vector2i &in_interval) {

@@ -22,6 +22,8 @@ struct SurfaceColumns final {
 	Vector<int> bones;
 	Vector<float> weights;
 	Vector<float> customs[SURFACE_CUSTOM_CHANNELS];
+	// Never zero, so MSVC can see that no division by it is.
+	int64_t vertices = 1;
 
 	explicit SurfaceColumns(const Array &in_arrays);
 
@@ -29,13 +31,14 @@ struct SurfaceColumns final {
 	uint64_t get_format() const;
 	void read(int in_at, SurfaceTool::Vertex &r_vertex) const;
 
-	int get_influences() const { return bones.is_empty() || weights.is_empty() ? 0 : bones.size() / positions.size(); }
+	int get_influences() const { return bones.is_empty() || weights.is_empty() ? 0 : bones.size() / vertices; }
 	// An empty column is absent. Any other needs `in_width` values for each vertex.
-	bool covers(int64_t in_size, int in_width) const { return in_size == 0 || in_size >= int64_t(positions.size()) * in_width; }
+	bool covers(int64_t in_size, int in_width) const { return in_size == 0 || in_size >= vertices * in_width; }
 };
 
 SurfaceColumns::SurfaceColumns(const Array &in_arrays) {
 	positions = in_arrays[RenderingSystemEnums::ARRAY_VERTEX];
+	vertices = MAX(positions.size(), 1);
 	normals = in_arrays[RenderingSystemEnums::ARRAY_NORMAL];
 	tangents = in_arrays[RenderingSystemEnums::ARRAY_TANGENT];
 	colors = in_arrays[RenderingSystemEnums::ARRAY_COLOR];
@@ -57,7 +60,7 @@ bool SurfaceColumns::is_complete() const {
 	const bool skin = bones.is_empty() || weights.is_empty() || (get_influences() > 0 && covers(weights.size(), get_influences()));
 	for (const Vector<float> &custom : customs) {
 		// A color holds four components at most.
-		if (!covers(custom.size(), 1) || custom.size() / positions.size() > 4) {
+		if (!covers(custom.size(), 1) || custom.size() / vertices > 4) {
 			return false;
 		}
 	}
@@ -75,7 +78,7 @@ uint64_t SurfaceColumns::get_format() const {
 	found |= bones.is_empty() || weights.is_empty() ? 0 : uint64_t(RenderingSystemEnums::ARRAY_FORMAT_BONES);
 	found |= get_influences() == 8 ? uint64_t(RenderingSystemEnums::ARRAY_FLAG_USE_8_BONE_WEIGHTS) : 0;
 	for (int i = 0; i < SURFACE_CUSTOM_CHANNELS; i++) {
-		const int width = customs[i].size() / positions.size();
+		const int width = customs[i].size() / vertices;
 		if (width > 0) {
 			// The float formats are in order of width, starting at one.
 			found |= SURFACE_CUSTOM_MASKS[i] | (uint64_t(SurfaceTool::CUSTOM_R_FLOAT + width - 1) << SURFACE_CUSTOM_SHIFTS[i]);
@@ -100,7 +103,7 @@ void SurfaceColumns::read(int in_at, SurfaceTool::Vertex &r_vertex) const {
 		r_vertex.weights = weights.slice(in_at * influences, (in_at + 1) * influences);
 	}
 	for (int i = 0; i < SURFACE_CUSTOM_CHANNELS; i++) {
-		const int width = customs[i].size() / positions.size();
+		const int width = customs[i].size() / vertices;
 		for (int k = 0; k < width; k++) {
 			r_vertex.custom[i][k] = customs[i][in_at * width + k];
 		}

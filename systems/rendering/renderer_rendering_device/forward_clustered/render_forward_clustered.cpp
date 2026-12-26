@@ -400,12 +400,19 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID i
 
 		RID xforms_uniform_set = surf->owner->transforms_uniform_set;
 
+		const uint32_t cull_command = surf->surface_index * 2 + ((shadow_pass || in_pass_mode == PASS_MODE_DEPTH) ? 1 : 0);
+		const RendererRD::MultiMeshCull::View *culled = _find_culled_view(surf->owner, shader, *in_params, cull_command);
+
 		SceneShaderForwardClustered::ShaderSpecialization pipeline_specialization = in_params->base_specialization;
 		pipeline_specialization.multimesh = bool(surf->owner->base_flags & INSTANCE_DATA_FLAG_MULTIMESH);
 		pipeline_specialization.multimesh_format_2d = bool(surf->owner->base_flags & INSTANCE_DATA_FLAG_MULTIMESH_FORMAT_2D);
 		pipeline_specialization.multimesh_has_color = bool(surf->owner->base_flags & INSTANCE_DATA_FLAG_MULTIMESH_HAS_COLOR);
 		pipeline_specialization.multimesh_has_custom_data = bool(surf->owner->base_flags & INSTANCE_DATA_FLAG_MULTIMESH_HAS_CUSTOM_DATA);
 		pipeline_specialization.material_feedback = in_params->use_material_feedback && surf->material->material_feedback_rid.is_valid();
+		if (culled) {
+			xforms_uniform_set = culled->draw_set;
+			pipeline_specialization.multimesh_culled = true;
+		}
 
 		if constexpr (in_pass_mode == PASS_MODE_COLOR) {
 			pipeline_specialization.use_light_soft_shadows = element_info.uses_softshadow;
@@ -591,6 +598,8 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID i
 					PRINT_WARNING("Indirect draws are not supported when emulating point size.");
 				}
 				RenderingDevice::get_singleton()->draw_list_draw(draw_list, false, mesh_storage->mesh_surface_get_vertex_count(mesh_surface), instance_count * 6);
+			} else if (culled) {
+				RenderingDevice::get_singleton()->draw_list_draw_indirect(draw_list, index_array_rd.is_valid(), culled->commands, cull_command * RendererRD::MultiMeshCull::COMMAND_WORDS * sizeof(uint32_t), 1, 0);
 			} else if (indirect) {
 				RenderingDevice::get_singleton()->draw_list_draw_indirect(draw_list, index_array_rd.is_valid(), mesh_storage->_multimesh_get_command_buffer_rd_rid(surf->owner->data->base), surf->surface_index * sizeof(uint32_t) * mesh_storage->INDIRECT_MULTIMESH_COMMAND_STRIDE, 1, 0);
 			} else {
@@ -1973,6 +1982,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *in_render_data, const C
 	_fill_instance_data(RENDER_LIST_OPAQUE, render_info);
 	_fill_instance_data(RENDER_LIST_MOTION, render_info);
 	_fill_instance_data(RENDER_LIST_ALPHA, render_info);
+	const uint64_t camera_cull_run = _cull_camera_multimeshes(*in_render_data->scene_data);
 
 	RenderingDevice::get_singleton()->draw_command_end_label();
 
@@ -2191,6 +2201,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *in_render_data, const C
 
 		bool finish_depth = using_ssao || using_ssil || using_sdfgi || using_voxelgi || ce_pre_opaque_resolved_depth || ce_post_opaque_resolved_depth;
 		RenderListParameters render_list_params(render_list[RENDER_LIST_OPAQUE].elements.ptr(), render_list[RENDER_LIST_OPAQUE].element_info.ptr(), render_list[RENDER_LIST_OPAQUE].elements.size(), reverse_cull, depth_pass_mode, 0, rb_data.is_null(), in_render_data->directional_light_soft_shadows, rp_uniform_set, get_debug_draw_mode() == RenderingSystemEnums::VIEWPORT_DEBUG_DRAW_WIREFRAME, Vector2(), in_render_data->scene_data->lod_distance_multiplier, in_render_data->scene_data->screen_mesh_lod_threshold, in_render_data->scene_data->view_count, 0, base_specialization, !is_reflection_probe);
+		render_list_params.cull_run = camera_cull_run;
 		_render_list_with_draw_list(&render_list_params, depth_framebuffer, RenderingDevice::DrawFlags(needs_pre_resolve ? RenderingDevice::DRAW_DEFAULT_ALL : RenderingDevice::DRAW_CLEAR_ALL), depth_pass_clear, 0.0f, 0u, in_render_data->render_region);
 
 		RenderingDevice::get_singleton()->draw_command_end_label();
@@ -2282,6 +2293,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *in_render_data, const C
 			uint32_t opaque_color_pass_flags = using_motion_pass ? (color_pass_flags & ~uint32_t(COLOR_PASS_FLAG_MOTION_VECTORS)) : color_pass_flags;
 			RID opaque_framebuffer = using_motion_pass ? rb_data->get_color_pass_fb(opaque_color_pass_flags) : color_framebuffer;
 			RenderListParameters render_list_params(render_list[RENDER_LIST_OPAQUE].elements.ptr(), render_list[RENDER_LIST_OPAQUE].element_info.ptr(), render_list[RENDER_LIST_OPAQUE].elements.size(), reverse_cull, PASS_MODE_COLOR, opaque_color_pass_flags, rb_data.is_null(), in_render_data->directional_light_soft_shadows, rp_uniform_set, get_debug_draw_mode() == RenderingSystemEnums::VIEWPORT_DEBUG_DRAW_WIREFRAME, Vector2(), in_render_data->scene_data->lod_distance_multiplier, in_render_data->scene_data->screen_mesh_lod_threshold, in_render_data->scene_data->view_count, 0, base_specialization, !is_reflection_probe);
+			render_list_params.cull_run = camera_cull_run;
 			_render_list_with_draw_list(&render_list_params, opaque_framebuffer, RenderingDevice::DrawFlags(load_color ? RenderingDevice::DRAW_DEFAULT_ALL : RenderingDevice::DRAW_CLEAR_COLOR_ALL) | (depth_pre_pass ? RenderingDevice::DRAW_DEFAULT_ALL : RenderingDevice::DRAW_CLEAR_DEPTH), c, 0.0f, 0u, in_render_data->render_region);
 		}
 
@@ -2308,6 +2320,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *in_render_data, const C
 			rp_uniform_set = _setup_render_pass_uniform_set(RENDER_LIST_MOTION, in_render_data, is_multiview, radiance_texture, samplers, opaque_pass_uniform_buffer_index, true);
 
 			RenderListParameters render_list_params(render_list[RENDER_LIST_MOTION].elements.ptr(), render_list[RENDER_LIST_MOTION].element_info.ptr(), render_list[RENDER_LIST_MOTION].elements.size(), reverse_cull, PASS_MODE_COLOR, color_pass_flags, rb_data.is_null(), in_render_data->directional_light_soft_shadows, rp_uniform_set, get_debug_draw_mode() == RenderingSystemEnums::VIEWPORT_DEBUG_DRAW_WIREFRAME, Vector2(), in_render_data->scene_data->lod_distance_multiplier, in_render_data->scene_data->screen_mesh_lod_threshold, in_render_data->scene_data->view_count, 0, base_specialization, !is_reflection_probe);
+			render_list_params.cull_run = camera_cull_run;
 			_render_list_with_draw_list(&render_list_params, color_framebuffer);
 
 			RenderingDevice::get_singleton()->draw_command_end_label();
@@ -2484,6 +2497,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *in_render_data, const C
 
 		RID alpha_framebuffer = rb_data.is_valid() ? rb_data->get_color_pass_fb(transparent_color_pass_flags) : color_only_framebuffer;
 		RenderListParameters render_list_params(render_list[RENDER_LIST_ALPHA].elements.ptr(), render_list[RENDER_LIST_ALPHA].element_info.ptr(), render_list[RENDER_LIST_ALPHA].elements.size(), reverse_cull, PASS_MODE_COLOR, transparent_color_pass_flags, rb_data.is_null(), in_render_data->directional_light_soft_shadows, rp_uniform_set, get_debug_draw_mode() == RenderingSystemEnums::VIEWPORT_DEBUG_DRAW_WIREFRAME, Vector2(), in_render_data->scene_data->lod_distance_multiplier, in_render_data->scene_data->screen_mesh_lod_threshold, in_render_data->scene_data->view_count, 0, base_specialization, !is_reflection_probe);
+		render_list_params.cull_run = camera_cull_run;
 		_render_list_with_draw_list(&render_list_params, alpha_framebuffer, RenderingDevice::DRAW_DEFAULT_ALL, Vector<Color>(), 0.0f, 0u, in_render_data->render_region);
 	}
 
@@ -2866,6 +2880,87 @@ void RenderForwardClustered::_render_shadow_pass(RID in_light, RID in_shadow_atl
 	}
 }
 
+bool RenderForwardClustered::_is_gpu_culled(const GeometryInstanceForwardClustered *p_instance) {
+	constexpr uint32_t excluded = INSTANCE_DATA_FLAG_MULTIMESH_FORMAT_2D | INSTANCE_DATA_FLAG_MULTIMESH_INDIRECT | INSTANCE_DATA_FLAG_PARTICLES;
+	const uint32_t flags = p_instance->base_flags;
+	return (flags & INSTANCE_DATA_FLAG_MULTIMESH) && !(flags & excluded) && p_instance->instance_count >= RendererRD::MultiMeshCull::MIN_INSTANCES;
+}
+
+RendererRD::MultiMeshCull::Request RenderForwardClustered::_build_cull_request(const GeometryInstanceForwardClustered *p_instance, const RendererRD::MultiMeshCull::CullView &p_view) const {
+	RendererRD::MultiMeshCull::Request request = RendererRD::MultiMeshCull::request_for(p_instance->data->base);
+	request.instance_count = p_instance->instance_count;
+	request.transform = p_instance->transform;
+	request.margin = p_instance->extra_cull_margin;
+	request.planes = p_view.planes;
+	request.plane_count = p_view.plane_count;
+	request.draw_shader = scene_shader.default_shader_rd;
+	request.draw_set_index = TRANSFORMS_UNIFORM_SET;
+	return request;
+}
+
+void RenderForwardClustered::_queue_multimesh_culling(RenderListType p_render_list, uint32_t p_from, uint32_t p_count, const RendererRD::MultiMeshCull::CullView &p_view) {
+	if (!multimesh_cull) {
+		return;
+	}
+	const RendererRD::MeshStorage *mesh_storage = RendererRD::MeshStorage::get_singleton();
+	const RenderList &list = render_list[p_render_list];
+
+	for (uint32_t i = p_from; i < p_from + p_count; i++) {
+		const GeometryInstanceSurfaceDataCache *surf = list.elements[i];
+		GeometryInstanceForwardClustered *owner = surf->owner;
+		if (!_is_gpu_culled(owner) || !RendererRD::MultiMeshCull::can_cull_with(*surf->shader, owner->extra_cull_margin, scene_shader.emulate_point_size)) {
+			continue;
+		}
+		if (!owner->cull_views) {
+			owner->cull_views = heap_new(RendererRD::MultiMeshCull::Views);
+		}
+		RendererRD::MultiMeshCull::View &view = owner->cull_views->views[p_view.slot];
+		if (!multimesh_cull->is_queued(view)) {
+			multimesh_cull->queue(view, _build_cull_request(owner, p_view));
+		}
+		const uint32_t lod = list.element_info[i].lod_index;
+		const uint32_t command = surf->surface_index * 2;
+		view.set_draw_count(command, mesh_storage->mesh_surface_get_draw_count(surf->surface, lod));
+		view.set_draw_count(command + 1, mesh_storage->mesh_surface_get_draw_count(surf->surface_shadow, lod));
+	}
+}
+
+uint64_t RenderForwardClustered::_cull_camera_multimeshes(const RenderSceneDataRD &p_scene_data) {
+	// shortcut: stereo views draw every instance, as one list would have to hold what either eye sees.
+	if (!multimesh_cull || p_scene_data.view_count > 1) {
+		return 0;
+	}
+	const Vector<Plane> planes = p_scene_data.cam_projection.get_projection_planes(p_scene_data.cam_transform);
+	const RendererRD::MultiMeshCull::CullView camera = { 0, planes.ptr(), uint32_t(planes.size()) };
+	for (const RenderListType list : { RENDER_LIST_OPAQUE, RENDER_LIST_MOTION, RENDER_LIST_ALPHA }) {
+		_queue_multimesh_culling(list, 0, render_list[list].elements.size(), camera);
+	}
+	return multimesh_cull->dispatch();
+}
+
+uint32_t RenderForwardClustered::_queue_shadow_culling(uint32_t p_from, uint32_t p_count, const Vector<Plane> &p_planes) {
+	const uint32_t slot = scene_state.shadow_passes.size() + 1;
+	if (slot >= RendererRD::MultiMeshCull::MAX_VIEWS) {
+		return 0;
+	}
+	// A caster in front of the near plane is flattened onto it and still casts, so that side is not tested.
+	const RendererRD::MultiMeshCull::CullView split = { slot, p_planes.ptr() + Projection::PLANE_FAR, uint32_t(p_planes.size()) - 1 };
+	_queue_multimesh_culling(RENDER_LIST_SECONDARY, p_from, p_count, split);
+	return slot;
+}
+
+const RendererRD::MultiMeshCull::View *RenderForwardClustered::_find_culled_view(const GeometryInstanceForwardClustered *p_instance, const SceneShaderForwardClustered::ShaderData *p_shader, const RenderListParameters &p_params, uint32_t p_command) const {
+	if (p_params.cull_run == 0 || !p_instance->cull_views) {
+		return nullptr;
+	}
+	const RendererRD::MultiMeshCull::View &view = p_instance->cull_views->views[p_params.cull_slot];
+	if (view.run != p_params.cull_run || view.get_draw_count(p_command) == 0) {
+		return nullptr;
+	}
+	// Passes of one surface share its draw, so each shader is checked again.
+	return RendererRD::MultiMeshCull::can_cull_with(*p_shader, p_instance->extra_cull_margin, scene_shader.emulate_point_size) ? &view : nullptr;
+}
+
 void RenderForwardClustered::_render_shadow_begin() {
 	scene_state.shadow_passes.clear();
 	RenderingDevice::get_singleton()->draw_command_begin_label("Shadow Setup");
@@ -2922,6 +3017,13 @@ void RenderForwardClustered::_render_shadow_append(RID in_framebuffer, const Pag
 	render_list[RENDER_LIST_SECONDARY].sort_by_key_range(render_list_from, render_list_size);
 	_fill_instance_data(RENDER_LIST_SECONDARY, in_render_info ? in_render_info->info[RenderingSystemEnums::VIEWPORT_RENDER_INFO_TYPE_SHADOW] : (int *)nullptr, render_list_from, render_list_size, false);
 
+	// shortcut: only directional splits are culled. A positional light draws
+	// every instance, as each of its faces would need a view of its own.
+	shadow_pass.cull_slot = 0;
+	if (!in_use_dp && in_projection.is_orthogonal()) {
+		shadow_pass.cull_slot = _queue_shadow_culling(render_list_from, render_list_size, in_projection.get_projection_planes(in_transform));
+	}
+
 	{
 		//regular forward for now
 		bool flip_cull = in_use_dp_flip;
@@ -2971,8 +3073,12 @@ void RenderForwardClustered::_render_shadow_process() {
 void RenderForwardClustered::_render_shadow_end() {
 	RenderingDevice::get_singleton()->draw_command_begin_label("Shadow Render");
 
+	const uint64_t cull_run = multimesh_cull ? multimesh_cull->dispatch() : 0;
+
 	for (SceneState::ShadowPass &shadow_pass : scene_state.shadow_passes) {
 		RenderListParameters render_list_parameters(render_list[RENDER_LIST_SECONDARY].elements.ptr() + shadow_pass.element_from, render_list[RENDER_LIST_SECONDARY].element_info.ptr() + shadow_pass.element_from, shadow_pass.element_count, shadow_pass.flip_cull, shadow_pass.pass_mode, 0, true, false, shadow_pass.rp_uniform_set, false, Vector2(), shadow_pass.lod_distance_multiplier, shadow_pass.screen_mesh_lod_threshold, 1, shadow_pass.element_from);
+		render_list_parameters.cull_slot = shadow_pass.cull_slot;
+		render_list_parameters.cull_run = cull_run;
 		_render_list_with_draw_list(&render_list_parameters, shadow_pass.framebuffer, shadow_pass.clear_depth ? RenderingDevice::DRAW_CLEAR_DEPTH : RenderingDevice::DRAW_DEFAULT_ALL, Vector<Color>(), 0.0f, 0, shadow_pass.rect);
 	}
 
@@ -5071,6 +5177,7 @@ void RenderForwardClustered::geometry_instance_free(RenderGeometryInstance *in_g
 		geometry_instance_surface_alloc.free(surf);
 		surf = next;
 	}
+	RendererRD::MultiMeshCull::free_views(ginstance->cull_views);
 	heap_delete(ginstance->data);
 	geometry_instance_alloc.free(ginstance);
 }
@@ -5354,6 +5461,7 @@ RenderForwardClustered::RenderForwardClustered() {
 	_update_global_pipeline_data_requirements_from_project();
 
 	taa = heap_new(RendererRD::TAA);
+	multimesh_cull = RendererRD::MultiMeshCull::create_if_enabled();
 	fsr2_effect = heap_new(RendererRD::FSR2Effect);
 	ss_effects = heap_new(RendererRD::SSEffects);
 #ifdef METAL_MFXTEMPORAL_ENABLED
@@ -5363,6 +5471,11 @@ RenderForwardClustered::RenderForwardClustered() {
 }
 
 RenderForwardClustered::~RenderForwardClustered() {
+	if (multimesh_cull != nullptr) {
+		heap_delete(multimesh_cull);
+		multimesh_cull = nullptr;
+	}
+
 	if (ss_effects != nullptr) {
 		heap_delete(ss_effects);
 		ss_effects = nullptr;

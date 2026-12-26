@@ -1,10 +1,8 @@
 /**************************************************************************/
 /*  project_manager_layout.cpp                                            */
 
-#include "core/config/engine.h"
 #include "core/object/callable_mp.h"
 #include "core/os/keyboard.h"
-#include "core/version.h"
 #include "editor/project_manager/launcher_art.h"
 #include "editor/project_manager/new_project_page.h"
 #include "editor/project_manager/project_list.h"

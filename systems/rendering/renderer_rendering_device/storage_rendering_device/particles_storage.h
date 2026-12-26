@@ -10,6 +10,7 @@
 #include "systems/rendering/renderer_rendering_device/shaders/particles.glsl.gen.h"
 #include "systems/rendering/renderer_rendering_device/shaders/particles_copy.glsl.gen.h"
 #include "systems/rendering/renderer_rendering_device/storage_rendering_device/material_storage.h"
+#include "systems/rendering/renderer_rendering_device/storage_rendering_device/mesh_storage.h"
 #include "systems/rendering/rendering_system_types.h"
 #include "systems/rendering/shader_compiler.h"
 #include "systems/rendering/storage/particles_storage.h"
@@ -531,6 +532,9 @@ public:
 				u.uniform_type = RenderingDevice::UNIFORM_TYPE_STORAGE_BUFFER;
 				u.binding = 0;
 				u.append_id(particles->particle_instance_buffer);
+				uniforms.push_back(u);
+				u.binding = 1;
+				u.set_id(0, MeshStorage::get_singleton()->get_default_rd_storage_buffer());
 				uniforms.push_back(u);
 			}
 

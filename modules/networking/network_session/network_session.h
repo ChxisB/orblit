@@ -19,6 +19,8 @@
 // Handlers that run inside `SceneMultiplayer::poll` never close the peer,
 // because that poll still reads it. They record a failure, and `poll` ends the
 // session once the multiplayer returns.
+// A room opens on a server far away, so its host connects first and has a lobby
+// once the room is open.
 // A host that leaves ends the match. Host migration is not part of a session.
 class NetworkSession : public Entity {
 	ORBLIT_CLASS(NetworkSession, Entity);
@@ -52,6 +54,7 @@ private:
 	Ref<SceneMultiplayer> multiplayer;
 	String transport = "ENet";
 	bool dedicated = false;
+	bool hosting = false;
 	State state = STATE_IDLE;
 	int max_players = 0;
 	String local_name;
@@ -64,6 +67,9 @@ private:
 	void set_state(State in_state_arg);
 	Ref<NetworkTransport> make_transport() const;
 	void close_peer();
+	void begin_hosting(const Ref<MultiplayerPeer> &in_peer, int in_max_players, const String &in_name_arg);
+	void begin_joining(const Ref<MultiplayerPeer> &in_peer, const String &in_name_arg);
+	void open_lobby();
 	void adopt(const NetworkLobby &in_next);
 	void announce(const NetworkLobby &in_next);
 	void fail_later(const String &in_reason);
@@ -101,6 +107,8 @@ public:
 
 	Error host(int in_port_arg, int in_max_players, const String &in_name_arg);
 	Error join(const String &in_address, int in_port_arg, const String &in_name_arg);
+	Error host_room(const String &in_room, int in_max_players, const String &in_name_arg);
+	Error join_room(const String &in_room, const String &in_name_arg);
 	void leave();
 	Error set_ready(bool in_ready);
 	Error start();

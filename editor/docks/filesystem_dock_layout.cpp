@@ -9,7 +9,6 @@
 #include "editor/themes/editor_scale.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/button.h"
-#include "scene/ui/line_edit.h"
 
 namespace {
 
