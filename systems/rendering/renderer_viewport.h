@@ -5,6 +5,7 @@
 
 #include "core/containers/rid_owner.h"
 #include "systems/display/display_system_enums.h"
+#include "systems/rendering/dynamic_resolution.h"
 #include "systems/rendering/renderer_scene_render.h"
 #include "systems/rendering/rendering_system_enums.h"
 #include "systems/rendering/rendering_system_types.h"
@@ -34,6 +35,14 @@ public:
 		float texture_mipmap_bias = 0.0f;
 		RenderingSystemEnums::ViewportAnisotropicFiltering anisotropic_filtering_level = RenderingSystemEnums::VIEWPORT_ANISOTROPY_4X;
 		bool fsr_enabled = false;
+		// Dynamic resolution is off while the budget is zero.
+		DynamicResolution dynamic_resolution;
+		double dynamic_budget_ms = 0.0;
+		double dynamic_refresh_fps = 0.0;
+		float dynamic_min_scale = 0.5;
+		uint64_t previous_begin_cpu = 0;
+		uint64_t drawn_frame = 0;
+		uint64_t previous_drawn_frame = 0;
 		uint32_t jitter_phase_count = 0;
 		RenderingSystemEnums::ViewportUpdateMode update_mode = RenderingSystemEnums::VIEWPORT_UPDATE_WHEN_VISIBLE;
 		RID render_target;
@@ -180,6 +189,7 @@ private:
 	void _viewport_set_size(Viewport *in_viewport, int in_width_arg, int in_height_arg, uint32_t in_view_count);
 	bool _viewport_requires_motion_vectors(Viewport *in_viewport);
 	void _viewport_set_force_motion_vectors(Viewport *in_viewport, bool in_force_motion_vectors);
+	void _adjust_dynamic_resolution(Viewport *out_viewport, double in_viewports_ms);
 	void _configure_3d_render_buffers(Viewport *in_viewport);
 	void _draw_3d(Viewport *in_viewport);
 	void _draw_viewport(Viewport *in_viewport);
@@ -207,6 +217,9 @@ public:
 
 	void viewport_set_scaling_3d_mode(RID in_viewport, RenderingSystemEnums::ViewportScaling3DMode in_mode);
 	void viewport_set_scaling_3d_scale(RID in_viewport, float in_scaling_3d_scale);
+	void viewport_set_dynamic_resolution(RID in_viewport, int in_target_fps, float in_min_scale);
+	// Call once every timestamp of a frame has been handled.
+	void adjust_dynamic_resolutions(uint64_t in_frame);
 	void viewport_set_fsr_sharpness(RID in_viewport, float in_sharpness);
 	void viewport_set_texture_mipmap_bias(RID in_viewport, float in_mipmap_bias);
 	void viewport_set_anisotropic_filtering_level(RID in_viewport, RenderingSystemEnums::ViewportAnisotropicFiltering in_anisotropic_filtering_level);

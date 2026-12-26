@@ -126,6 +126,7 @@
 #include "scene/resources/placeholder_textures.h"
 #include "scene/resources/portable_compressed_texture.h"
 #include "scene/resources/prefab.h"
+#include "scene/resources/quality_profile.h"
 #include "scene/resources/resource_format_text.h"
 #include "scene/resources/shader_include.h"
 #include "scene/resources/shader_include_resource_format.h"
@@ -970,6 +971,7 @@ void register_scene_types() {
 	ORBLIT_REGISTER_CLASS(ColorPalette);
 
 	ORBLIT_REGISTER_CLASS(Curve);
+	ORBLIT_REGISTER_CLASS(QualityProfile);
 
 	ORBLIT_REGISTER_CLASS(LabelSettings);
 

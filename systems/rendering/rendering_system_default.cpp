@@ -133,6 +133,7 @@ void RenderingSystemDefault::_draw(bool in_swap_buffers, double frame_step) {
 		}
 
 		frame_profile = new_profile;
+		RSG::viewport->adjust_dynamic_resolutions(RSG::utilities->get_captured_timestamps_frame());
 	}
 
 	frame_profile_frame = RSG::utilities->get_captured_timestamps_frame();

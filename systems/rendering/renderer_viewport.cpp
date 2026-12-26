@@ -112,7 +112,7 @@ void RendererViewport::_configure_3d_render_buffers(Viewport *in_viewport) {
 			in_viewport->render_buffers.unref();
 		} else {
 			const float EPSILON = 0.0001;
-			float scaling_3d_scale = in_viewport->scaling_3d_scale;
+			float scaling_3d_scale = in_viewport->dynamic_budget_ms > 0.0 ? in_viewport->dynamic_resolution.get_scale() : in_viewport->scaling_3d_scale;
 			RenderingSystemEnums::ViewportScaling3DMode scaling_3d_mode = in_viewport->scaling_3d_mode;
 			bool upscaler_available = in_viewport->fsr_enabled;
 			RenderingSystemEnums::ViewportScaling3DType scaling_type = RenderingSystemEnums::scaling_3d_mode_type(scaling_3d_mode);
@@ -312,7 +312,7 @@ void RendererViewport::_draw_3d(Viewport *in_viewport) {
 }
 
 void RendererViewport::_draw_viewport(Viewport *in_viewport) {
-	if (in_viewport->measure_render_time) {
+	if (in_viewport->measure_render_time || in_viewport->dynamic_budget_ms > 0.0) {
 		String rt_id = "vp_begin_" + itos(in_viewport->self.get_id());
 		RSG::utilities->capture_timestamp(rt_id);
 		timestamp_vp_map[rt_id] = in_viewport->self;
@@ -743,7 +743,7 @@ void RendererViewport::_draw_viewport(Viewport *in_viewport) {
 		RSG::texture_storage->render_target_do_msaa_resolve(in_viewport->render_target);
 	}
 
-	if (in_viewport->measure_render_time) {
+	if (in_viewport->measure_render_time || in_viewport->dynamic_budget_ms > 0.0) {
 		String rt_id = "vp_end_" + itos(in_viewport->self.get_id());
 		RSG::utilities->capture_timestamp(rt_id);
 		timestamp_vp_map[rt_id] = in_viewport->self;
@@ -1095,7 +1095,85 @@ void RendererViewport::viewport_set_scaling_3d_scale(RID in_viewport, float in_s
 	}
 
 	viewport->scaling_3d_scale = CLAMP(in_scaling_3d_scale, 0.1, 2.0);
+	viewport->dynamic_resolution.reset(viewport->scaling_3d_scale);
 	_configure_3d_render_buffers(viewport);
+}
+
+// The shortest gap the display and the frame cap leave between frames.
+static double frame_gap_floor_ms(double in_refresh_fps) {
+	double fps = in_refresh_fps;
+	const int cap = Engine::get_singleton()->get_max_fps();
+	if (cap > 0 && (fps <= 0.0 || cap < fps)) {
+		fps = cap;
+	}
+	return fps > 0.0 ? 1000.0 / fps : 0.0;
+}
+
+void RendererViewport::viewport_set_dynamic_resolution(RID in_viewport, int in_target_fps, float in_min_scale) {
+	Viewport *viewport = viewport_owner.get_or_null(in_viewport);
+	RETURN_IF_NULL(viewport);
+
+	viewport->dynamic_budget_ms = in_target_fps > 0 ? 1000.0 / in_target_fps : 0.0;
+	viewport->dynamic_min_scale = CLAMP(in_min_scale, 0.1f, 2.0f);
+	viewport->dynamic_refresh_fps = DisplaySystem::get_singleton()->screen_get_refresh_rate();
+	viewport->dynamic_resolution.reset(viewport->scaling_3d_scale);
+	_configure_3d_render_buffers(viewport);
+}
+
+static double viewport_gpu_ms(const RendererViewport::Viewport &in_viewport) {
+	return double(in_viewport.time_gpu_end - in_viewport.time_gpu_begin) / 1000000.0;
+}
+
+// Feeds the GPU time of a frame, or the gap between frames on backends whose
+// GPU timers give nothing.
+void RendererViewport::_adjust_dynamic_resolution(Viewport *out_viewport, double in_viewports_ms) {
+	if (out_viewport->dynamic_budget_ms <= 0.0) {
+		return;
+	}
+	DynamicResolution::Limits limits;
+	limits.budget_ms = out_viewport->dynamic_budget_ms;
+	limits.max_scale = out_viewport->scaling_3d_scale;
+	limits.min_scale = out_viewport->dynamic_min_scale;
+#ifdef RD_ENABLED
+	RenderingDevice *device = RenderingDevice::get_singleton();
+	if (out_viewport->scaling_3d_mode == RenderingSystemEnums::VIEWPORT_SCALING_3D_MODE_METALFX_TEMPORAL && device && device->has_feature(RenderingDevice::SUPPORTS_METALFX_TEMPORAL)) {
+		// Outside its range the upscaler gives way to another one.
+		limits.min_scale = MAX(limits.min_scale, float(device->limit_get(RenderingDevice::LIMIT_METALFX_TEMPORAL_SCALER_MIN_SCALE) / 1000000.0));
+	}
+#endif // RD_ENABLED
+	limits.min_scale = MIN(limits.min_scale, limits.max_scale);
+	double ms = viewport_gpu_ms(*out_viewport);
+	limits.gpu_time = ms > 0.0 && ms < 1000.0;
+	if (limits.gpu_time) {
+		// The other viewports spend part of the same frame.
+		limits.budget_ms = MAX(limits.budget_ms - (in_viewports_ms - ms), limits.budget_ms * 0.25);
+	} else {
+		// A viewport that skipped frames has no gap to measure.
+		if (out_viewport->previous_drawn_frame + 1 != out_viewport->drawn_frame) {
+			return;
+		}
+		ms = double(out_viewport->time_cpu_begin - out_viewport->previous_begin_cpu) / 1000.0;
+		limits.budget_ms = MAX(limits.budget_ms, frame_gap_floor_ms(out_viewport->dynamic_refresh_fps));
+	}
+	const float before = out_viewport->dynamic_resolution.get_scale();
+	out_viewport->dynamic_resolution.add_frame(ms, limits);
+	if (out_viewport->dynamic_resolution.get_scale() != before) {
+		_configure_3d_render_buffers(out_viewport);
+	}
+}
+
+void RendererViewport::adjust_dynamic_resolutions(uint64_t in_frame) {
+	double viewports_ms = 0.0;
+	for (const Viewport *viewport : active_viewports) {
+		if (viewport->drawn_frame == in_frame) {
+			viewports_ms += viewport_gpu_ms(*viewport);
+		}
+	}
+	for (Viewport *viewport : active_viewports) {
+		if (viewport->drawn_frame == in_frame) {
+			_adjust_dynamic_resolution(viewport, viewports_ms);
+		}
+	}
 }
 
 void RendererViewport::viewport_set_size(RID in_viewport, int in_width_arg, int in_height_arg, int in_view_count) {
@@ -1708,6 +1786,9 @@ void RendererViewport::handle_timestamp(String in_timestamp, uint64_t in_cpu_tim
 	}
 
 	if (in_timestamp.begins_with("vp_begin")) {
+		viewport->previous_begin_cpu = viewport->time_cpu_begin;
+		viewport->previous_drawn_frame = viewport->drawn_frame;
+		viewport->drawn_frame = RSG::utilities->get_captured_timestamps_frame();
 		viewport->time_cpu_begin = in_cpu_time;
 		viewport->time_gpu_begin = in_gpu_time;
 	}

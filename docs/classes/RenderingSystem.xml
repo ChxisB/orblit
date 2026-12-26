@@ -4273,6 +4273,15 @@
 				If [code]true[/code], the viewport's 3D elements are not rendered.
 			</description>
 		</method>
+		<method name="viewport_set_dynamic_resolution">
+			<return type="void" />
+			<param index="0" name="viewport" type="RID" />
+			<param index="1" name="target_fps" type="int" />
+			<param index="2" name="min_scale" type="float" />
+			<description>
+				Sets dynamic resolution on the viewport. A [param target_fps] of [code]0[/code] turns it off. See [member Viewport.scaling_3d_target_fps].
+			</description>
+		</method>
 		<method name="viewport_set_environment_mode">
 			<return type="void" />
 			<param index="0" name="viewport" type="RID" />

@@ -2984,6 +2984,10 @@
 			[b]Note:[/b] [Control] nodes are snapped to the nearest pixel by default. This is controlled by [member gui/common/snap_controls_to_pixels].
 			[b]Note:[/b] It is not recommended to use this setting together with [member rendering/planar/snap/snap_2d_transforms_to_pixel], as movement may appear even less smooth. Prefer only enabling that setting instead.
 		</member>
+		<member name="rendering/quality/tier" type="int" setter="" getter="" default="0">
+			Applies a [QualityProfile] to the root viewport when the game starts, so one project runs well on weak and strong machines. [code]Automatic[/code] picks the tier with [method QualityProfile.detect_tier]. A tier other than [code]Off[/code] overrides the rendering settings the profile covers.
+			[b]Note:[/b] This setting is only read when the game starts. The editor ignores it.
+		</member>
 		<member name="rendering/reflections/reflection_atlas/reflection_count" type="int" setter="" getter="" default="64">
 			Number of cubemaps to store in the reflection atlas. The number of [ReflectionProbe]s in a scene will be limited by this amount. A higher number requires more VRAM.
 		</member>
