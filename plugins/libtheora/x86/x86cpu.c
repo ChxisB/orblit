@@ -112,7 +112,9 @@ ogg_uint32_t oc_cpu_flags_get(void){
     cpuid(1,eax,ebx,ecx,edx);
     flags=oc_parse_intel_flags(edx,ecx);
     family=(eax>>8)&0xF;
-    model=(eax>>4)&0xF;
+    /*The extended model tells the Pentium M and Core Duo apart from later CPUs
+       whose low model digit matches.*/
+    model=((eax>>4)&0xF)|((eax>>12)&0xF0);
     /*The SSE unit on the Pentium M and Core Duo is much slower than the MMX
        unit, so don't use it.*/
     if(family==6&&(model==9||model==13||model==14)){
