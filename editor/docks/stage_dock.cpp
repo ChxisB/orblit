@@ -11,8 +11,7 @@
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/file_system/editor_paths.h"
 #include "editor/inspector/editor_context_menu_plugin.h"
-#include "editor/inspector/editor_property_name_processor.h"
-#include "editor/inspector/multi_entity_edit.h"
+#include "editor/inspector/multi_entity_edit.h" // IWYU pragma: keep. Its `Ref` is a bound argument.
 #include "editor/scene/canvas_item_editor_plugin.h"
 #include "editor/scene/spatial/entity_spatial_editor_plugin.h"
 #include "editor/scene/spatial/entity_spatial_editor_viewport.h"
