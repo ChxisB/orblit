@@ -13,7 +13,6 @@ class Button;
 class Tree;
 class LineEdit;
 class TabContainer;
-class RichTextLabel;
 class TextureButton;
 class AcceptDialog;
 class TreeItem;
@@ -28,6 +27,8 @@ class EditorDebuggerPlugin;
 class DebugAdapterProtocol;
 class DebugAdapterParser;
 class EditorExpressionEvaluator;
+class EditorDebuggerBanner;
+class HBoxContainer;
 
 class ScriptEditorDebugger : public MarginContainer {
 	ORBLIT_CLASS(ScriptEditorDebugger, MarginContainer);
@@ -37,12 +38,6 @@ class ScriptEditorDebugger : public MarginContainer {
 	friend class DebugAdapterParser;
 
 private:
-	enum MessageType {
-		MESSAGE_ERROR,
-		MESSAGE_WARNING,
-		MESSAGE_SUCCESS,
-	};
-
 	enum ProfilerType {
 		PROFILER_VISUAL,
 		PROFILER_SCRIPTS_SYSTEMS
@@ -95,7 +90,8 @@ private:
 
 	TabContainer *tabs = nullptr;
 
-	RichTextLabel *reason = nullptr;
+	EditorDebuggerBanner *banner = nullptr;
+	HBoxContainer *thread_row = nullptr;
 
 	Button *skip_breakpoints = nullptr;
 	Button *ignore_error_breaks = nullptr;
@@ -213,9 +209,10 @@ private:
 	void _msg_editor_shortcut_pressed(uint64_t in_thread_id, const Array &in_data_arg);
 
 	void _parse_message(const String &in_msg_arg, uint64_t in_thread_id, const Array &in_data_arg);
-	void _set_reason_text(const String &in_reason, MessageType in_type_arg);
-	void _update_reason_content_height();
 	void _update_buttons_state();
+	void _update_banner();
+	void _build_banner(VBoxContainer *in_parent);
+	Button *_add_step_button(const String &in_text, const String &in_tooltip, const String &in_shortcut);
 	void _remote_object_selected(ObjectID in_object);
 	void _remote_objects_edited(const String &in_prop, const TypedDictionary<uint64_t, Variant> &in_values_arg, const String &in_field);
 	void _remote_object_property_updated(ObjectID in_id_arg, const String &in_property);

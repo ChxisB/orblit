@@ -13,10 +13,13 @@
 #include "editor/animation/animation_bezier_editor.h"
 #include "editor/animation/animation_player_editor_plugin.h"
 #include "editor/animation/animation_track_editor_plugins.h"
+#include "editor/animation/editor_animation_guide.h"
 #include "editor/docks/inspector_dock.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/editor_undo_redo_manager.h"
+#include "editor/inspector/editor_plain_names.h"
+#include "editor/inspector/editor_property_name_processor.h"
 #include "editor/inspector/multi_entity_edit.h"
 #include "editor/scene/stage_editor.h"
 #include "editor/script/script_editor_plugin.h"
@@ -2120,6 +2123,25 @@ static const uint32_t ANIM_TO_INTERP_EDITOR[] = {
 	6, // INTERPOLATION_MAKIMA_ANGLE
 };
 
+String AnimationTrackEdit::get_property_label(const StringName &in_class, const String &in_subnames) {
+	const Vector<String> parts = in_subnames.split(":", false);
+	if (parts.is_empty()) {
+		return in_subnames;
+	}
+	// Plain words are listed under the class that declares the setting.
+	String label;
+	for (StringName name = in_class; label.is_empty() && name != StringName(); name = ClassRegistry::get_parent_class(name)) {
+		label = EditorPlainNames::get_property_name(name, parts[0]);
+	}
+	if (label.is_empty()) {
+		label = parts[0].get_file().capitalize();
+	}
+	for (int i = 1; i < parts.size(); i++) {
+		label += String::utf8(" · ") + parts[i].capitalize();
+	}
+	return label;
+}
+
 void AnimationTrackEdit::_notification(int in_what) {
 	switch (in_what) {
 		case NOTIFICATION_THEME_CHANGED: {
@@ -2214,6 +2236,12 @@ void AnimationTrackEdit::_notification(int in_what) {
 					text_color = get_theme_color(CACHED_NAME("accent_color"), EditorStringName(Editor));
 				}
 
+				String setting = anim_path.get_concatenated_subnames();
+				const bool raw_names = EditorPropertyNameProcessor::get_default_inspector_style() == EditorPropertyNameProcessor::STYLE_RAW;
+				if (node && !raw_names && animation->track_get_type(track) != Animation::TYPE_BLEND_SHAPE) {
+					setting = get_property_label(node->get_class_name(), setting);
+				}
+
 				if (in_group) {
 					if (animation->track_get_type(track) == Animation::TYPE_METHOD) {
 						text = TTR("Functions:");
@@ -2222,7 +2250,7 @@ void AnimationTrackEdit::_notification(int in_what) {
 					} else if (animation->track_get_type(track) == Animation::TYPE_ANIMATION) {
 						text = TTR("Animation Clips:");
 					} else {
-						text += anim_path.get_concatenated_subnames();
+						text += setting;
 					}
 
 					bool use_monospace_font = GET_EDITOR_SETTING("interface/theme/use_monospace_font_for_editor_symbols");
@@ -2240,7 +2268,7 @@ void AnimationTrackEdit::_notification(int in_what) {
 					draw_texture_rect(icon, icon_rect);
 					icon_cache = icon;
 
-					text = String() + node->get_name() + ":" + anim_path.get_concatenated_subnames();
+					text = String() + node->get_name() + ":" + setting;
 					ofs += h_separation;
 					ofs += icon_size.x;
 
@@ -5111,8 +5139,41 @@ AnimationTrackEditor::TrackIndices AnimationTrackEditor::_confirm_insert(InsertD
 	return in_next_tracks;
 }
 
-void AnimationTrackEditor::show_select_node_warning(bool in_show) {
-	info_message_vbox->set_visible(in_show);
+void AnimationTrackEditor::set_player_missing(bool in_missing) {
+	player_missing = in_missing;
+	_update_guide();
+}
+
+void AnimationTrackEditor::_update_guide() {
+	EditorAnimationGuide::Step next = EditorAnimationGuide::get_next_step(!player_missing, animation);
+	// An imported animation cannot be changed, so there is nothing to suggest.
+	if (animation.is_valid() && read_only) {
+		next = EditorAnimationGuide::STEP_DONE;
+	}
+	bool can_act = true;
+	if (next == EditorAnimationGuide::STEP_PLAYER) {
+		can_act = !scene_missing;
+	} else if (next == EditorAnimationGuide::STEP_ANIMATION) {
+		can_act = AnimationPlayerEditor::get_singleton()->can_create_animation();
+	}
+	guide->show_step(next, can_act);
+	pose_hint->set_visible(next == EditorAnimationGuide::STEP_POSES);
+}
+
+void AnimationTrackEditor::_guide_pressed() {
+	switch (guide->get_step()) {
+		case EditorAnimationGuide::STEP_PLAYER: {
+			_add_animation_player();
+		} break;
+		case EditorAnimationGuide::STEP_ANIMATION: {
+			AnimationPlayerEditor::get_singleton()->create_animation();
+		} break;
+		case EditorAnimationGuide::STEP_TRACK: {
+			_add_track(Animation::TYPE_VALUE);
+		} break;
+		default: {
+		} break;
+	}
 }
 
 void AnimationTrackEditor::show_dummy_player_warning(bool in_show) {
@@ -5189,6 +5250,7 @@ void AnimationTrackEditor::_update_tracks() {
 
 	track_edits.clear();
 	groups.clear();
+	_update_guide();
 
 	if (animation.is_null()) {
 		return;
@@ -5554,6 +5616,7 @@ void AnimationTrackEditor::_animation_update() {
 	if (same) {
 		_redraw_tracks();
 		_redraw_groups();
+		_update_guide();
 	} else {
 		_update_tracks();
 	}
@@ -5583,7 +5646,6 @@ void AnimationTrackEditor::_notification(int in_what) {
 		} break;
 
 		case NOTIFICATION_THEME_CHANGED: {
-			add_animation_player->set_button_icon(get_editor_theme_icon(CACHED_NAME("Add")));
 			zoom_icon->set_texture(get_editor_theme_icon(CACHED_NAME("Zoom")));
 			bezier_edit_icon->set_button_icon(get_editor_theme_icon(CACHED_NAME("EditBezier")));
 			snap_timeline->set_button_icon(get_editor_theme_icon(CACHED_NAME("SnapTimeline")));
@@ -7946,11 +8008,13 @@ void AnimationTrackEditor::_auto_fit_bezier() {
 }
 
 void AnimationTrackEditor::_root_node_changed(Entity *in_node_arg, bool in_removed) {
-	add_animation_player->set_disabled(in_removed);
+	scene_missing = in_removed;
+	_update_guide();
 }
 
 void AnimationTrackEditor::_scene_changed() {
-	add_animation_player->set_disabled(EditorNode::get_singleton()->get_edited_scene() == nullptr);
+	scene_missing = EditorNode::get_singleton()->get_edited_scene() == nullptr;
+	_update_guide();
 }
 
 void AnimationTrackEditor::_selection_changed() {
@@ -8163,6 +8227,14 @@ void AnimationTrackEditor::popup_read_only_dialog() {
 }
 
 AnimationTrackEditor::AnimationTrackEditor() {
+	pose_hint = heap_new(Label);
+	pose_hint->set_theme_type_variation("DockNote");
+	pose_hint->set_text(TTRC("Last step: click your thing in the Scene dock. Move the time marker, change its value, then press the key button beside it."));
+	pose_hint->set_autowrap_mode(TextSystem::AUTOWRAP_WORD_SMART);
+	pose_hint->set_focus_mode(FOCUS_ACCESSIBILITY);
+	pose_hint->hide();
+	add_child(pose_hint);
+
 	MarginContainer *mc = heap_new(MarginContainer);
 	mc->set_theme_type_variation("NoBorderAnimation");
 	mc->set_v_size_flags(SIZE_EXPAND_FILL);
@@ -8182,28 +8254,9 @@ AnimationTrackEditor::AnimationTrackEditor() {
 	timeline_vbox->set_v_size_flags(SIZE_EXPAND_FILL);
 	timeline_vbox->set_h_size_flags(SIZE_EXPAND_FILL);
 
-	info_message_vbox = heap_new(VBoxContainer);
-	main_panel->add_child(info_message_vbox);
-	info_message_vbox->set_alignment(AlignmentMode::ALIGNMENT_CENTER);
-	info_message_vbox->set_v_size_flags(SIZE_EXPAND_FILL);
-	info_message_vbox->set_h_size_flags(SIZE_EXPAND_FILL);
-
-	info_message = heap_new(Label);
-	info_message_vbox->add_child(info_message);
-	info_message->set_focus_mode(FOCUS_ACCESSIBILITY);
-	info_message->set_text(TTRC("Select an AnimationPlayer node to create and edit animations."));
-	info_message->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
-	info_message->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
-	info_message->set_autowrap_mode(TextSystem::AUTOWRAP_WORD_SMART);
-	info_message->set_custom_minimum_size(Size2(100 * EDSCALE, 0));
-	info_message->set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_KEEP_SIZE, 8 * EDSCALE);
-
-	add_animation_player = heap_new(Button);
-	info_message_vbox->add_child(add_animation_player);
-	add_animation_player->set_text(TTRC("Add AnimationPlayer"));
-	add_animation_player->set_tooltip_text(TTRC("Add a new AnimationPlayer node to the scene."));
-	add_animation_player->set_h_size_flags(SIZE_SHRINK_CENTER);
-	add_animation_player->connect(SCENE_NAME(pressed), member_callable(this, &AnimationTrackEditor::_add_animation_player));
+	guide = heap_new(EditorAnimationGuide);
+	main_panel->add_child(guide);
+	guide->get_button()->connect(SCENE_NAME(pressed), member_callable(this, &AnimationTrackEditor::_guide_pressed));
 
 	timeline_mc = heap_new(MarginContainer);
 	timeline_mc->set_h_size_flags(SIZE_EXPAND_FILL);

@@ -15,6 +15,8 @@
 #include "editor/script/script_editor_plugin.h"
 #include "editor/script/syntax_highlighters.h"
 #include "editor/settings/editor_settings.h"
+#include "editor/shader/shader_steps.h"
+#include "editor/shader/shader_steps_panel.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/code_snippet_tool.h"
 #include "scene/resources/shader.h"
@@ -1203,7 +1205,43 @@ void ShaderTextEditor::_validate_script() {
 
 	validation_success = last_compile_result == OK;
 
+	_update_steps_panel();
 	TextEditorBase::_validate_script();
+}
+
+void ShaderTextEditor::_update_steps_panel() {
+	const Ref<Shader> shader = edited_res;
+	const bool is_supported = shader.is_valid() && ShaderSteps::supports(shader->get_mode());
+	steps_panel->set_visible(is_supported);
+	if (is_supported) {
+		steps_panel->show_preview(shader);
+		_show_steps_code();
+	}
+}
+
+// The panel builds each edit from its copy of the code, so the copy follows the typing.
+void ShaderTextEditor::_show_steps_code() {
+	const Ref<Shader> shader = edited_res;
+	if (steps_panel->is_visible()) {
+		steps_panel->show_code(code_editor->get_text_editor()->get_text(), shader->get_mode(), last_compile_result == OK);
+	}
+}
+
+// One undoable edit, so Undo takes a step back the same way it takes back typing.
+void ShaderTextEditor::_apply_steps_code(const String &in_code) {
+	CodeEdit *te = code_editor->get_text_editor();
+	const int caret_line = te->get_caret_line();
+	const double scroll = te->get_v_scroll();
+
+	te->begin_complex_operation();
+	te->remove_secondary_carets();
+	te->select_all();
+	te->insert_text_at_caret(in_code);
+	te->end_complex_operation();
+
+	te->set_caret_line(MIN(caret_line, te->get_line_count() - 1), false);
+	te->set_v_scroll(scroll);
+	_validate_script();
 }
 
 void ShaderTextEditor::_update_warnings(bool in_validate) {
@@ -1451,7 +1489,18 @@ ShaderTextEditor::ShaderTextEditor() {
 	main_box->add_child(preview_box);
 	main_box->add_child(code_editor);
 
-	editor_box->add_child(main_box);
+	steps_panel = heap_new(EditorShaderStepsPanel);
+	steps_panel->hide();
+	steps_panel->connect("code_edited", member_callable(this, &ShaderTextEditor::_apply_steps_code));
+	steps_panel->connect("line_requested", member_callable(this, &ShaderTextEditor::goto_line_centered).bind(0));
+	code_editor->get_text_editor()->connect(SCENE_NAME(text_changed), member_callable(this, &ShaderTextEditor::_show_steps_code));
+
+	HBoxContainer *body = heap_new(HBoxContainer);
+	body->set_v_size_flags(SIZE_EXPAND_FILL);
+	body->add_child(steps_panel);
+	body->add_child(main_box);
+
+	editor_box->add_child(body);
 	editor_box->add_child(warnings_panel);
 
 	preview_timer = heap_new(Timer);
