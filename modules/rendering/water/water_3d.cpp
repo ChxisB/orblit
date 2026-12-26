@@ -8,6 +8,7 @@
 #include "core/object/class_registry.h"
 #include "core/os/os.h"
 #include "scene/resources/shader.h"
+#include "scene/resources/world_wind.h"
 
 namespace {
 constexpr float MIN_SIZE = 0.5f;
@@ -21,8 +22,28 @@ void Water3D::rebuild_grid() {
 }
 
 void Water3D::rebuild_waves() {
-	waves = WaterWaves(wave_settings, terms);
+	WaterWaveSettings running = wave_settings;
+	running.direction = heading();
+	running_direction = running.direction;
+	waves = WaterWaves(running, terms);
 	write_waves();
+}
+
+// Waves run along the world's wind while one blows, and along their own heading when none does.
+float Water3D::heading() const {
+	const Vector3 wind = WorldWind::get_state().velocity;
+	if (!is_inside_stage() || (Math::is_zero_approx(wind.x) && Math::is_zero_approx(wind.z))) {
+		return wave_settings.direction;
+	}
+	const Vector3 local = get_global_transform().basis.inverse().xform(wind);
+	return Math::atan2(local.z, local.x);
+}
+
+// shortcut: a turning wind turns the whole wave field at once. Blend two sets if that shows.
+void Water3D::follow_wind() {
+	if (Math::abs(Math::angle_difference(running_direction, heading())) > Math::deg_to_rad(0.5f)) {
+		rebuild_waves();
+	}
 }
 
 void Water3D::write_waves() {
@@ -45,10 +66,6 @@ void Water3D::write_look() {
 	material->set_shader_parameter("poly_steps", style == STYLE_LOW_POLY ? float(color_steps) : 0.0f);
 }
 
-void Water3D::update_frame_processing() {
-	set_internal_frame_enabled(is_inside_stage() && time_scale != 0.0f);
-}
-
 // The entity owns its plane and material. A saved copy would replace the live one on load,
 // and the editor would keep a default copy past the renderer.
 void Water3D::_validate_property(PropertyInfo &in_property) const {
@@ -63,7 +80,6 @@ void Water3D::_notification(int in_what) {
 			if (WaterSystem *system = WaterSystem::get_singleton()) {
 				system->add_surface(this);
 			}
-			update_frame_processing();
 		} break;
 
 		case NOTIFICATION_EXIT_STAGE: {
@@ -73,7 +89,10 @@ void Water3D::_notification(int in_what) {
 		} break;
 
 		case NOTIFICATION_INTERNAL_FRAME: {
-			set_time(time + get_frame_delta() * time_scale);
+			follow_wind();
+			if (time_scale != 0.0f) {
+				set_time(time + get_frame_delta() * time_scale);
+			}
 		} break;
 	}
 }
@@ -155,7 +174,6 @@ void Water3D::set_color_steps(int in_steps) {
 
 void Water3D::set_time_scale(float in_scale) {
 	time_scale = in_scale;
-	update_frame_processing();
 }
 
 void Water3D::set_time(double in_seconds) {
@@ -258,4 +276,5 @@ Water3D::Water3D() {
 	rebuild_waves();
 	write_look();
 	set_time(0.0);
+	set_internal_frame_enabled(true);
 }

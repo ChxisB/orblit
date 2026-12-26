@@ -87,7 +87,7 @@
 			The distance in meters between the crests of the largest wave. The smaller waves are shorter. It cannot go below [code]0.25[/code].
 		</member>
 		<member name="wind_direction" type="float" setter="set_wind_direction" getter="get_wind_direction" default="0.0">
-			The direction the largest wave travels, in degrees on the XZ plane.
+			The direction the largest wave travels, in degrees on the XZ plane. While a [Wind3D] blows, waves follow it instead.
 		</member>
 	</members>
 	<constants>

@@ -15,6 +15,7 @@
 #include "scene/resources/curve.h"
 #include "scene/resources/material.h"
 #include "scene/resources/prefab.h"
+#include "scene/resources/world_wind.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 #include "systems/rendering/shader_language.h"
@@ -222,6 +223,34 @@ TEST_CASE("[Stage][Water3D] A moving lake lifts a point the way the table says")
 	const WaterWaves waves(WaterWaveSettings(), lake->get_wave_count());
 	CHECK(lake->get_height_at(Vector3(2, 0, 3)) == doctest::Approx(waves.height_at(Vector2(2, 3), 5.0)));
 	Stage::get_singleton()->get_root()->remove_child(lake);
+	heap_delete(lake);
+}
+
+TEST_CASE("[Stage][Water3D] The waves run with the world's wind and return when it drops") {
+	Water3D *lake = heap_new(Water3D);
+	Stage::get_singleton()->get_root()->add_child(lake);
+	// Paused water keeps still, but still turns with the wind.
+	lake->set_time_scale(0.0f);
+	CHECK(lake->is_internal_frame_enabled());
+	lake->set_time(5.0);
+	const Vector3 point(2, 0, 3);
+	const float own = lake->get_height_at(point);
+
+	WorldWind::State blowing;
+	blowing.velocity = Vector3(0, 0, 8);
+	WorldWind::set_state(blowing);
+	lake->notification(Entity::NOTIFICATION_INTERNAL_FRAME);
+	lake->set_time(5.0);
+	WaterWaveSettings turned;
+	turned.direction = Math::PI / 2;
+	const WaterWaves along(turned, lake->get_wave_count());
+	CHECK(lake->get_height_at(point) == doctest::Approx(along.height_at(Vector2(2, 3), 5.0)));
+	CHECK(lake->get_wind_direction() == doctest::Approx(0.0f));
+
+	WorldWind::set_state(WorldWind::State());
+	lake->notification(Entity::NOTIFICATION_INTERNAL_FRAME);
+	lake->set_time(5.0);
+	CHECK(lake->get_height_at(point) == doctest::Approx(own));
 	heap_delete(lake);
 }
 

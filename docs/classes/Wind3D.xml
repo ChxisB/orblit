@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="Wind3D" inherits="Entity3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Blows one wind across the whole world, with gusts that travel downwind.
+	</brief_description>
+	<description>
+		The wind blows along the node's -Z axis. Turn the node to change its direction. [BaseMaterial3D] materials with [member BaseMaterial3D.wind] sway in it.
+		Only one wind blows at a time. The first [Wind3D] in the scene wins and the others do nothing.
+		The editor shows the wind at rest. Gusts travel once the game runs.
+		A shader of your own can read the wind from two global values:
+		[codeblock lang=text]
+		global uniform vec4 orblit_wind; // Velocity in m/s, then gustiness.
+		global uniform vec2 orblit_wind_gust; // Gust size in m, then how far gusts have travelled.
+		[/codeblock]
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_wind_at" qualifiers="const">
+			<return type="Vector3" />
+			<param index="0" name="point" type="Vector3" />
+			<description>
+				Returns the velocity of the wind at [param point] in global space, in m/s, gusts included. This is what swaying materials see.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="gust_size" type="float" setter="set_gust_size" getter="get_gust_size" default="12.0">
+			The distance from one gust to the next, in meters.
+		</member>
+		<member name="gustiness" type="float" setter="set_gustiness" getter="get_gustiness" default="0.5">
+			How far the wind strays from [member speed]. At [code]0.0[/code] it is steady. At [code]1.0[/code] it swings between still air and twice the speed.
+		</member>
+		<member name="speed" type="float" setter="set_speed" getter="get_speed" default="4.0">
+			The average speed of the wind, in m/s.
+		</member>
+	</members>
+</class>
