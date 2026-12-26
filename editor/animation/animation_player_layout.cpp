@@ -3,13 +3,15 @@
 
 #include "core/object/callable_mp.h"
 #include "editor/animation/animation_player_editor_plugin.h"
+#include "editor/animation/animation_starters.h"
 #include "editor/settings/editor_command_palette.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
+#include "editor/widgets/editor_board.h"
 #include "editor/widgets/editor_file_dialog.h"
 #include "scene/stage/window.h"
+#include "scene/ui/label.h"
 #include "scene/ui/option_button.h"
-#include "scene/ui/separator.h"
 #include "systems/rendering/rendering_system.h"
 
 namespace {
@@ -35,11 +37,23 @@ struct LayoutOnionItem {
 	bool checked;
 };
 
+struct LayoutMoreItem {
+	Button **target;
+	const char *text;
+};
+
 Button *layout_make_flat_button(HBoxContainer *in_row) {
 	Button *button = heap_new(Button);
 	button->set_theme_type_variation(SCENE_NAME(FlatButton));
 	in_row->add_child(button);
 	return button;
+}
+
+Label *layout_make_label(HBoxContainer *in_row, const String &in_text, const char *in_variation) {
+	Label *label = heap_new(Label(in_text));
+	label->set_theme_type_variation(in_variation);
+	in_row->add_child(label);
+	return label;
 }
 
 // The layers are drawn from the capture, tinted by direction. Where the capture matches the
@@ -84,35 +98,79 @@ void AnimationPlayerEditor::_build_dock_properties() {
 	set_dock_shortcut(ED_SHORTCUT_AND_COMMAND("bottom_panels/toggle_animation_bottom_panel", TTRC("Toggle Animation Dock"), KeyModifierMask::ALT | Key::N));
 }
 
-void AnimationPlayerEditor::_build_playback_row(HBoxContainer *in_row) {
+void AnimationPlayerEditor::_build_header(HBoxContainer *in_row) {
+	empty_header = heap_new(HBoxContainer);
+	empty_header->set_h_size_flags(SIZE_EXPAND_FILL);
+	in_row->add_child(empty_header);
+	layout_make_label(empty_header, TTRC("Animation"), "BoardTitle");
+	selection_note = layout_make_label(empty_header, String(), "BoardNote");
+
+	filled_header = heap_new(HBoxContainer);
+	filled_header->set_h_size_flags(SIZE_EXPAND_FILL);
+	in_row->add_child(filled_header);
+	_build_filled_header(filled_header);
+
+	more = layout_make_flat_button(in_row);
+	more->set_tooltip_text(TTRC("More"));
+	more->set_accessibility_name(TTRC("More"));
+	more->connect(SCENE_NAME(pressed), member_callable(this, &AnimationPlayerEditor::_show_more));
+}
+
+void AnimationPlayerEditor::_build_filled_header(HBoxContainer *in_row) {
+	_build_animation_picker(in_row);
+
 	HBoxContainer *playback_container = heap_new(HBoxContainer);
 	playback_container->set_layout_direction(LAYOUT_DIRECTION_LTR);
 	in_row->add_child(playback_container);
-
-	// The buttons are in the order they appear in the row.
-	Button **playback_buttons[] = { &play_bw_from, &play_bw, &stop, &play, &play_from };
-	for (Button **target : playback_buttons) {
-		*target = layout_make_flat_button(playback_container);
-	}
+	play_from = layout_make_flat_button(playback_container);
+	stop = layout_make_flat_button(playback_container);
 
 	frame = heap_new(SpinBox);
 	in_row->add_child(frame);
 	frame->set_tooltip_text(TTRC("Animation position (in seconds)."));
 	frame->set_step(0.0001);
-	frame->set_stretch_ratio(2);
-	frame->set_custom_minimum_size(Size2(80, 0) * EDSCALE);
+	frame->set_custom_minimum_size(Size2(110, 0) * EDSCALE);
 
-	in_row->add_child(heap_new(VSeparator));
+	in_row->add_spacer(false);
+
+	loop = heap_new(CheckButton);
+	loop->set_text(TTRC("Loop"));
+	loop->connect(SCENE_NAME(toggled), member_callable(this, &AnimationPlayerEditor::_loop_toggled));
+	in_row->add_child(loop);
+
+	record = heap_new(Button);
+	record->set_theme_type_variation("RecordButton");
+	record->set_toggle_mode(true);
+	record->set_tooltip_text(TTRC("While on, each change you make is saved as a key."));
+	record->connect(SCENE_NAME(toggled), member_callable(this, &AnimationPlayerEditor::_record_toggled));
+	in_row->add_child(record);
 
 	scale = heap_new(LineEdit);
 	in_row->add_child(scale);
 	scale->hide();
 	scale->set_tooltip_text(TTRC("Scale animation playback globally for the node."));
-	scale->set_stretch_ratio(1);
 	scale->set_h_size_flags(SIZE_EXPAND_FILL);
 }
 
-void AnimationPlayerEditor::_build_animation_row(HBoxContainer *in_row) {
+void AnimationPlayerEditor::_build_animation_picker(HBoxContainer *in_row) {
+	animation = heap_new(OptionButton);
+	in_row->add_child(animation);
+	animation->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	animation->set_fit_to_longest_item(false);
+	animation->set_clip_text(true);
+	animation->set_custom_minimum_size(Size2(160, 0) * EDSCALE);
+	animation->set_tooltip_text(TTRC("Display list of animations in player."));
+	animation->set_accessibility_name(TTRC("Animation"));
+	animation->set_search_bar_min_item_count(10);
+	animation->set_search_bar_enabled(true);
+
+	new_button = layout_make_flat_button(in_row);
+	new_button->set_tooltip_text(TTRC("New Animation"));
+	new_button->set_accessibility_name(TTRC("New Animation"));
+	new_button->connect(SCENE_NAME(pressed), member_callable(this, &AnimationPlayerEditor::_animation_new));
+}
+
+void AnimationPlayerEditor::_build_tool_menu() {
 	delete_dialog = heap_new(ConfirmationDialog);
 	delete_dialog->set_flag(Window::FLAG_RESIZE_DISABLED, true);
 	add_child(delete_dialog);
@@ -142,27 +200,73 @@ void AnimationPlayerEditor::_build_animation_row(HBoxContainer *in_row) {
 	}
 	tool_anim->set_disabled(true);
 	tool_popup->connect(SCENE_NAME(id_pressed), member_callable(this, &AnimationPlayerEditor::_animation_tool_menu));
-	in_row->add_child(tool_anim);
+}
 
-	animation = heap_new(OptionButton);
-	in_row->add_child(animation);
-	animation->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
-	animation->set_fit_to_longest_item(false);
-	animation->set_clip_text(true);
-	animation->set_h_size_flags(SIZE_EXPAND_FILL);
-	animation->set_tooltip_text(TTRC("Display list of animations in player."));
-	animation->set_accessibility_name(TTRC("Animation"));
-	animation->set_search_bar_min_item_count(10);
-	animation->set_search_bar_enabled(true);
+// The tools used now and then. The header keeps the ones used all the time.
+void AnimationPlayerEditor::_build_more_popup() {
+	more_popup = heap_new(PopupPanel);
+	add_child(more_popup);
+	VBoxContainer *column = heap_new(VBoxContainer);
+	more_popup->add_child(column);
 
-	autoplay = layout_make_flat_button(in_row);
-	autoplay->set_tooltip_text(TTRC("Autoplay on Load"));
+	const LayoutMoreItem items[] = {
+		{ &play, TTRC("Play from Start") },
+		{ &play_bw_from, TTRC("Play Backwards") },
+		{ &play_bw, TTRC("Play Backwards from End") },
+		{ &autoplay, TTRC("Autoplay on Load") },
+		{ &pin, TTRC("Keep Showing This Player") },
+	};
+	const Callable close = member_callable(static_cast<Window *>(more_popup), &Window::hide);
+	for (const LayoutMoreItem &item : items) {
+		Button *button = heap_new(Button);
+		button->set_text(item.text);
+		button->set_theme_type_variation(SCENE_NAME(FlatButton));
+		button->set_text_alignment(HORIZONTAL_ALIGNMENT_LEFT);
+		button->connect(SCENE_NAME(pressed), close);
+		column->add_child(button);
+		*item.target = button;
+	}
+	pin->set_toggle_mode(true);
+	pin->connect(SCENE_NAME(pressed), member_callable(this, &AnimationPlayerEditor::_pin_pressed));
 
-	in_row->add_child(heap_new(VSeparator));
+	HBoxContainer *onion_row = heap_new(HBoxContainer);
+	column->add_child(onion_row);
+	_build_onion_row(onion_row);
+
+	column->add_child(tool_anim);
+	tool_anim->get_popup()->connect(SCENE_NAME(id_pressed), close.unbind(1));
+}
+
+void AnimationPlayerEditor::_build_empty_state() {
+	empty_state = heap_new(EditorEmptyState("Animation", String(), String()));
+	empty_state->set_v_size_flags(SIZE_EXPAND_FILL);
+
+	empty_record = heap_new(Button);
+	empty_record->set_theme_type_variation("RecordButton");
+	empty_record->connect(SCENE_NAME(pressed), member_callable(this, &AnimationPlayerEditor::_start_recording));
+	empty_state->add_action(empty_record);
+	_build_starter_row();
+}
+
+void AnimationPlayerEditor::_build_starter_row() {
+	HBoxContainer *row = heap_new(HBoxContainer);
+	row->set_alignment(BoxContainer::ALIGNMENT_CENTER);
+	empty_state->get_column()->add_child(row);
+	starter_row = row;
+
+	layout_make_label(row, TTRC("or start from"), "BoardNote");
+	for (int i = 0; i < AnimationStarters::COUNT; i++) {
+		Button *chip = heap_new(Button);
+		chip->set_text(AnimationStarters::get_title(AnimationStarter(i)));
+		chip->connect(SCENE_NAME(pressed), member_callable(this, &AnimationPlayerEditor::_add_starter).bind(i));
+		row->add_child(chip);
+		starter_buttons.push_back(chip);
+	}
 }
 
 void AnimationPlayerEditor::_build_onion_row(HBoxContainer *in_row) {
 	onion_toggle = layout_make_flat_button(in_row);
+	onion_toggle->set_text(TTRC("Onion Skinning"));
 	onion_toggle->set_toggle_mode(true);
 	onion_toggle->set_tooltip_text(TTRC("Enable Onion Skinning"));
 	onion_toggle->connect(SCENE_NAME(pressed), member_callable(this, &AnimationPlayerEditor::_onion_skinning_menu).bind(ONION_SKINNING_ENABLE));
@@ -210,13 +314,6 @@ void AnimationPlayerEditor::_build_onion_row(HBoxContainer *in_row) {
 	}
 	onion_popup->connect(SCENE_NAME(id_pressed), member_callable(this, &AnimationPlayerEditor::_onion_skinning_menu));
 	in_row->add_child(onion_skinning);
-
-	in_row->add_child(heap_new(VSeparator));
-
-	pin = layout_make_flat_button(in_row);
-	pin->set_toggle_mode(true);
-	pin->set_tooltip_text(TTRC("Pin AnimationPlayer"));
-	pin->connect(SCENE_NAME(pressed), member_callable(this, &AnimationPlayerEditor::_pin_pressed));
 }
 
 void AnimationPlayerEditor::_build_name_dialog() {
@@ -339,17 +436,15 @@ AnimationPlayerEditor::AnimationPlayerEditor(AnimationPlayerEditorPlugin *in_plu
 
 	VBoxContainer *main_column = heap_new(VBoxContainer);
 	add_child(main_column);
-	HBoxContainer *toolbar = heap_new(HBoxContainer);
-	main_column->add_child(toolbar);
+	HBoxContainer *header_row = heap_new(HBoxContainer);
+	main_column->add_child(header_row);
 
-	_build_playback_row(toolbar);
-	_build_animation_row(toolbar);
-
+	_build_header(header_row);
+	_build_tool_menu();
+	_build_more_popup();
+	_build_empty_state();
+	main_column->add_child(empty_state);
 	track_editor = heap_new(AnimationTrackEditor);
-	toolbar->add_child(track_editor->get_edit_menu());
-	toolbar->add_child(heap_new(VSeparator));
-
-	_build_onion_row(toolbar);
 
 	file = heap_new(EditorFileDialog);
 	add_child(file);
@@ -357,6 +452,7 @@ AnimationPlayerEditor::AnimationPlayerEditor(AnimationPlayerEditorPlugin *in_plu
 	_build_blend_editor();
 	_connect_controls(main_column);
 
+	_set_recording(false);
 	_update_player();
 
 	library_editor = heap_new(AnimationLibraryEditor);

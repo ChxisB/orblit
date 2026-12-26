@@ -112,6 +112,27 @@ TEST_CASE("[Stage][Editor] The tool dock runs its toolbar along a side") {
 	heap_delete(dock);
 }
 
+TEST_CASE("[Stage][Editor] The tool dock keeps its toolbar inside the clear part") {
+	ToolDock *dock = heap_new(ToolDock);
+	Control *content = heap_new(Control);
+	dock->set_content(content);
+	add_group(dock, 3);
+	Stage::get_singleton()->get_root()->add_child(dock);
+	dock->set_size(Size2(800, 600));
+	dock->set_side(SIDE_BOTTOM);
+	dock->set_clear_rect(Rect2(200, 40, 400, 500));
+	settle();
+
+	const Rect2 flow = dock->get_flow()->get_rect();
+	CHECK(content->get_size() == Size2(800, 600));
+	CHECK(Rect2(200, 40, 400, 500).encloses(flow));
+	CHECK(dock->get_margin(SIDE_LEFT) == 200);
+	CHECK(dock->get_margin(SIDE_TOP) == 40);
+	CHECK(dock->get_margin(SIDE_BOTTOM) == 60 + dock->get_inset());
+
+	heap_delete(dock);
+}
+
 TEST_CASE("[Stage][Editor] An empty tool dock reserves no space") {
 	ToolDock *dock = heap_new(ToolDock);
 	dock->set_content(heap_new(Control));

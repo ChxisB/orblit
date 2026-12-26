@@ -12,11 +12,16 @@
 #include "scene/ui/margin_container.h"
 
 class Button;
+class EditorDebuggerSpeed;
+class EditorEmptyState;
 class EditorExpressionEvaluator;
 class EditorFileDialog;
 class EditorPerformanceProfiler;
 class EditorProfiler;
+class EditorMoreButton;
+class EditorSegments;
 class EditorVisualProfiler;
+class Label;
 class LineEdit;
 class OptionButton;
 class PopupMenu;
@@ -38,12 +43,6 @@ class ScriptEditorDebugger : public MarginContainer {
 	friend class DebugAdapterParser;
 
 private:
-	enum MessageType {
-		MESSAGE_ERROR,
-		MESSAGE_WARNING,
-		MESSAGE_SUCCESS,
-	};
-
 	enum ProfilerType {
 		PROFILER_VISUAL,
 		PROFILER_SCRIPTS_SYSTEMS
@@ -68,10 +67,18 @@ private:
 		SAVE_VRAM_CSV,
 	};
 
+	// The Step through page. It shows the idle state until the game pauses.
 	struct StackTab {
+		EditorEmptyState *idle = nullptr;
+		Button *play = nullptr;
+		Control *paused = nullptr;
+		Label *title = nullptr;
+		Label *place = nullptr;
+		Button *stop = nullptr;
+		Control *thread_row = nullptr;
+		Control *stop_places = nullptr;
+		Button *stop_places_toggle = nullptr;
 		RichTextLabel *reason = nullptr;
-		Button *skip_breakpoints = nullptr;
-		Button *ignore_error_breaks = nullptr;
 		Button *copy = nullptr;
 		Button *step = nullptr;
 		Button *next = nullptr;
@@ -135,6 +142,12 @@ private:
 	using MessageHandler = void (ScriptEditorDebugger::*)(uint64_t in_thread_id, const Array &in_data_arg);
 
 	TabContainer *tabs = nullptr;
+	// The two pages the switch over the tabs shows. The menu beside it has the rest.
+	Control *stack_page = nullptr;
+	EditorDebuggerSpeed *speed = nullptr;
+	EditorSegments *segments = nullptr;
+	Label *page_name = nullptr;
+	EditorMoreButton *more = nullptr;
 	StackTab stack;
 	ErrorsTab errors;
 	MemoryTab memory;
@@ -210,12 +223,29 @@ private:
 	void _remote_object_property_updated(ObjectID in_id_arg, const String &in_property);
 	void _resources_reimported(const PackedStringArray &in_resources);
 
-	// script_editor_debugger_stack.cpp: the Stack Trace tab and stepping.
+	// script_editor_debugger_header.cpp: the switch and the menu over the pages.
+	void _build_header(Control *in_parent);
+	[[nodiscard]] String _plain_name(int in_tab) const;
+	void _fill_more_menu();
+	void _more_menu_chosen(int in_id);
+	void _show_segment(int in_index);
+	void _sync_header();
+
+	// script_editor_debugger_step_page.cpp: how the Step through page looks.
 	void _build_stack_tab();
-	void _build_execution_bar(Control *in_parent);
+	void _build_idle_state(Control *in_parent);
+	void _build_banner(Control *in_parent);
 	void _build_stack_panel(Control *in_parent);
 	void _build_variables_panel(Control *in_parent);
+	void _build_stop_places(Control *in_parent);
 	void _theme_stack_tab();
+	void _update_step_page();
+	void _update_stop_places();
+	void _show_paused_place(const ScriptLanguage::StackInfo &in_frame);
+	void _play_pressed();
+	void _stop_pressed();
+
+	// script_editor_debugger_stack.cpp: the call stack and stepping.
 	void _msg_debug_enter(uint64_t in_thread_id, const Array &in_data_arg);
 	void _msg_debug_exit(uint64_t in_thread_id, const Array &in_data_arg);
 	void _msg_stack_dump(uint64_t in_thread_id, const Array &in_data_arg);
@@ -229,7 +259,7 @@ private:
 	void _leave_break();
 	void _clear_execution();
 	void _stack_dump_frame_selected();
-	void _set_reason_text(const String &in_reason, MessageType in_type_arg);
+	void _set_reason_text(const String &in_reason);
 	void _update_reason_content_height();
 
 	// script_editor_debugger_errors.cpp: the Errors tab.
@@ -240,6 +270,7 @@ private:
 	void _add_error_details(TreeItem *in_row, const DebuggerMarshalls::OutputError &in_error, String &r_tooltip);
 	void _add_call_stack(TreeItem *in_row, const DebuggerMarshalls::OutputError &in_error, String &r_tooltip);
 	void _count_error(bool in_warning);
+	void _log_error(const DebuggerMarshalls::OutputError &in_error);
 	TreeItem *_selected_error() const;
 	void _error_activated();
 	void _error_selected();

@@ -131,13 +131,13 @@ struct Lift {
 	float shade = 0;
 };
 
-static constexpr Lift LIFT_CARD = { 24, 8, 0.45f };
-static constexpr Lift LIFT_PILL = { 8, 4, 0.35f };
+static constexpr Lift LIFT_CARD = { 12, 3, 0.16f };
+static constexpr Lift LIFT_PILL = { 6, 2, 0.14f };
 // A tooltip's arrow draws in its shadow margin, so the shadow is only as deep as the arrow is tall.
-static constexpr Lift LIFT_TIP = { 6, 0, 0.35f };
+static constexpr Lift LIFT_TIP = { 6, 0, 0.2f };
 
 // A floating surface has three layers of depth: a lit edge, a tight shadow where it meets what is under it
-// and a soft one further out.
+// and a soft one further out. Both stay faint, because cards also float over a bright sky.
 static Ref<StyleBoxDepth> _floating_box(const Color &in_fill, const Color &in_edge, int in_radius, const Lift &in_lift) {
 	Ref<StyleBoxDepth> box;
 	box.instantiate();
@@ -145,7 +145,7 @@ static Ref<StyleBoxDepth> _floating_box(const Color &in_fill, const Color &in_ed
 	box->set_border_color(in_edge);
 	box->set_border_width_all(1);
 	box->set_corner_radius_all(in_radius);
-	box->set_contact_shadow(Color(0, 0, 0, 0.5), EDSCALE_RND(2), Vector2(0, EDSCALE_RND(1)));
+	box->set_contact_shadow(Color(0, 0, 0, 0.16), EDSCALE_RND(2), Vector2(0, EDSCALE_RND(1)));
 	box->set_shadow_color(Color(0, 0, 0, in_lift.shade));
 	box->set_shadow_size(EDSCALE_RND(in_lift.blur));
 	box->set_shadow_offset(Vector2(0, EDSCALE_RND(in_lift.drop)));
@@ -337,20 +337,13 @@ static void _shape_switcher(const Ref<EditorTheme> &in_theme, const EditorPalett
 	}
 }
 
-// The header is one row on the panel colour. The menus sit at the left and the controls at the right.
-// The content sheet under it draws the edge between the two.
-static void _shape_header_chrome(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette, int in_row_gap) {
-	const Ref<StyleBoxFlat> chrome = _box(in_palette.panel, Color(0, 0, 0, 0), 0, 0);
-	chrome->set_content_margin_all(0);
-	in_theme->set_type_variation("HeaderChrome", "PanelContainer");
-	in_theme->set_stylebox(SCENE_NAME(panel), "HeaderChrome", chrome);
-
-	// The switcher and the search field fill the row. The gap under it matches the one above, so they stay off
-	// the sheet's edge.
-	const Ref<StyleBoxFlat> row = chrome->duplicate();
-	row->set_content_margin(SIDE_BOTTOM, in_row_gap);
-	in_theme->set_type_variation("HeaderRow", "PanelContainer");
-	in_theme->set_stylebox(SCENE_NAME(panel), "HeaderRow", row);
+// The header is three cards that float over the view: the scene on the left, Play in the middle and the
+// editors on the right.
+static void _shape_header_cards(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const Ref<StyleBoxDepth> card = _floating_box(in_palette.panel, in_palette.line, EDSCALE_RND(EditorMetrics::ISLAND_RADIUS), LIFT_CARD);
+	card->set_content_margin_all(EDSCALE_RND(EditorMetrics::ISLAND_PAD));
+	in_theme->set_type_variation("HeaderCard", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "HeaderCard", card);
 
 	// The panel buttons stay quiet beside Play. They only take a fill under the pointer.
 	const Ref<StyleBoxFlat> quiet = _box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), EDSCALE_RND(EditorMetrics::HEADER_RADIUS), 0);
@@ -392,6 +385,40 @@ static void _shape_launcher_buttons(const Ref<EditorTheme> &in_theme, const Edit
 
 	_set_wordmark(in_theme, "LauncherWordmark", in_palette.text);
 	_set_wordmark(in_theme, "LauncherArtWordmark", LAUNCHER_ART_TEXT);
+}
+
+// Record wears the error colour, so it never passes for an ordinary button. Down fills it.
+static void _shape_record_button(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const Color error = in_theme->get_color("error_color", EditorStringName(Editor));
+	const int radius = _capsule_radius();
+	const Ref<StyleBoxFlat> idle = _box(Color(0, 0, 0, 0), error, radius, 12);
+	const Ref<StyleBoxFlat> down = _box(Color(error, 0.18), error, radius, 12);
+	in_theme->set_type_variation("RecordButton", "Button");
+	_set_button_states(in_theme, "RecordButton", idle, _box(in_palette.raised, error, radius, 12), down);
+	_set_color_set(in_theme, "RecordButton", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" }, error);
+}
+
+// A bottom panel is made of raised cards, and an empty one of an icon in a ring over its words.
+static void _shape_boards(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	// The card radius and the island's padding add up to the island's own radius.
+	const Ref<StyleBoxFlat> card = _box(in_palette.raised, in_palette.line, EDSCALE_RND(EditorMetrics::CARD_RADIUS), 0);
+	card->set_content_margin_all(EDSCALE_RND(12));
+	in_theme->set_type_variation("BoardCard", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "BoardCard", card);
+
+	const Ref<StyleBoxFlat> ring = _box(in_palette.raised, in_palette.control_edge, _capsule_radius(), 0);
+	ring->set_content_margin_all(EDSCALE_RND(12));
+	in_theme->set_type_variation("BoardIconRing", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "BoardIconRing", ring);
+
+	_set_label_look(in_theme, "BoardCardTitle", in_palette.text, "bold", 13);
+	_set_label_look(in_theme, "BoardTitle", in_palette.text, "bold", 15);
+	_set_label_look(in_theme, "BoardNote", in_palette.text_soft, "main", 12);
+	_set_label_look(in_theme, "BoardFigure", in_palette.text, "bold", 32);
+	for (const StringName &label : { CACHED_NAME("BoardCardTitle"), CACHED_NAME("BoardTitle"), CACHED_NAME("BoardNote"), CACHED_NAME("BoardFigure") }) {
+		in_theme->set_stylebox(CoreStringName(normal), label, in_theme->get_stylebox(CoreStringName(normal), "LabelNoMargin"));
+	}
+	_shape_record_button(in_theme, in_palette);
 }
 
 // A label that carries its own space above and below, since a box container gaps every child the same.
@@ -635,19 +662,6 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 	in_theme->set_constant("island_radius", EditorStringName(Editor), island_radius);
 	const int edge_width = MAX(1, EDSCALE_RND(1));
 
-	// The docks sit on a sheet in the window colour. Its rounded top corners and lit edge separate it from the
-	// header, and its margin keeps the first islands inside the curve. The curve is the island's radius plus
-	// that margin, so the band between the lit edge and the first island has one width all the way round.
-	const int sheet_radius = island_radius + in_config.window_border_margin;
-	Ref<StyleBoxFlat> sheet = _box(palette.window, palette.control_edge_lit, 0, 0);
-	sheet->set_border_width_all(0);
-	sheet->set_border_width(SIDE_TOP, 1);
-	sheet->set_corner_radius(CORNER_TOP_LEFT, sheet_radius);
-	sheet->set_corner_radius(CORNER_TOP_RIGHT, sheet_radius);
-	sheet->set_content_margin_all(in_config.window_border_margin);
-	in_theme->set_type_variation("ContentSheet", "PanelContainer");
-	in_theme->set_stylebox(SCENE_NAME(panel), "ContentSheet", sheet);
-
 	// Only docks draw the island. Tabs nested inside one would draw a second frame.
 	in_theme->set_type_variation("DockTabContainer", "TabContainer");
 
@@ -657,7 +671,7 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 	// The left and top margins clear the rounded corner and the tab group. The menu button is last in the bar,
 	// so its right margin is smaller.
 	tab_bar->set_content_margin_individual(EDSCALE_RND(12), EDSCALE_RND(12), EDSCALE_RND(8), EDSCALE_RND(4));
-	// An island has an edge line. A shadow would not show on the sheet behind it.
+	// An island has an edge line. Its header and body are two boxes, so a shadow would fall between them.
 	tab_bar->set_border_width_all(edge_width);
 	tab_bar->set_border_width(SIDE_BOTTOM, 0);
 	tab_bar->set_border_color(palette.line);
@@ -685,15 +699,12 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 	Ref<StyleBoxFlat> center = _box(palette.panel, palette.line, island_radius, 0);
 	center->set_border_width_all(edge_width);
 	center->set_content_margin_all(pad);
-	// The scene tabs bar draws nothing, so it can reach the top without covering the edge line.
-	center->set_content_margin(SIDE_TOP, 0);
 	in_theme->set_type_variation("CenterIsland", "PanelContainer");
 	in_theme->set_stylebox(SCENE_NAME(panel), "CenterIsland", center);
 
-	// The island is the only box. The tab group grows 4 past its tabs, so these margins leave its pill one pad
-	// from the island's edges and from the viewport below.
+	// The tab group grows 4 past its tabs. These margins keep its pill inside the strip's own box.
 	in_theme->set_stylebox("SceneTabsBackground", EditorStringName(EditorStyles),
-			EditorThemeManager::make_empty_stylebox(4, 12, 0, 12));
+			EditorThemeManager::make_empty_stylebox(4, 4, 4, 4));
 	in_theme->set_stylebox("Content", EditorStringName(EditorStyles), EditorThemeManager::make_empty_stylebox(0, 0, 0, 0));
 
 	// The viewport and scrolled dock content are square. This ring lies over their corners in the island's
@@ -818,24 +829,6 @@ static void _shape_toolbar_groups(const Ref<EditorTheme> &in_theme, const Editor
 	Ref<StyleBoxLine> divider = in_theme->get_stylebox("separator", "VSeparatorButtonGroup")->duplicate();
 	divider->set_color(in_palette.line);
 	in_theme->set_stylebox("separator", "VSeparatorButtonGroup", divider);
-}
-
-// A log filter is a chip. It is lit while its kind of message shows and outlined only while hidden.
-static void _shape_log_chips(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
-	const int radius = _capsule_radius();
-	const Ref<StyleBoxFlat> hidden = _box(Color(0, 0, 0, 0), in_palette.line, radius, 8);
-	const Ref<StyleBoxFlat> hover = _box(in_palette.lifted, in_palette.control_edge, radius, 8);
-	const Ref<StyleBoxFlat> shown = _box(in_palette.raised, in_palette.control_edge_lit, radius, 8);
-	for (const Ref<StyleBoxFlat> &chip : { hidden, hover, shown }) {
-		chip->set_content_margin(SIDE_TOP, EDSCALE_RND(2));
-		chip->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(2));
-	}
-	_set_button_states(in_theme, "EditorLogFilterButton", hidden, hover, shown);
-	in_theme->set_color(SCENE_NAME(font_color), "EditorLogFilterButton", in_palette.text_dim);
-	in_theme->set_color("font_hover_color", "EditorLogFilterButton", in_palette.text_soft);
-	for (const StringName &color : { CACHED_NAME("font_pressed_color"), CACHED_NAME("font_hover_pressed_color") }) {
-		in_theme->set_color(color, "EditorLogFilterButton", in_palette.text);
-	}
 }
 
 // Keeps the margins of the stock style and gives it the board's shape.
@@ -1044,6 +1037,18 @@ static void _shape_graph_steps(const Ref<EditorTheme> &in_theme, const EditorPal
 	in_theme->set_stylebox("panel_selected", "GraphStepNode", body_selected);
 	in_theme->set_stylebox("slot", "GraphStepNode", EditorThemeManager::make_empty_stylebox(16, 0, 16, 0));
 	in_theme->set_constant("separation", "GraphStepNode", EDSCALE_RND(8));
+
+	// The step a stopped game is waiting at keeps a warning edge, selected or not.
+	const Color paused_edge = in_theme->get_color("warning_color", EditorStringName(Editor));
+	Ref<StyleBoxFlat> title_paused = title_selected->duplicate();
+	title_paused->set_border_color(paused_edge);
+	Ref<StyleBoxFlat> body_paused = body_selected->duplicate();
+	body_paused->set_border_color(paused_edge);
+	in_theme->set_type_variation("GraphStepNodePaused", "GraphStepNode");
+	in_theme->set_stylebox("titlebar", "GraphStepNodePaused", title_paused);
+	in_theme->set_stylebox("titlebar_selected", "GraphStepNodePaused", title_paused);
+	in_theme->set_stylebox(SCENE_NAME(panel), "GraphStepNodePaused", body_paused);
+	in_theme->set_stylebox("panel_selected", "GraphStepNodePaused", body_paused);
 }
 
 // A number field of a vector is a sunk field of its own. The axis letters use one colour set on every palette.
@@ -1401,7 +1406,8 @@ void ThemeModern::populate_shared_styles(const Ref<EditorTheme> &in_theme, Edito
 
 		in_theme->set_constant("base_margin", EditorStringName(Editor), in_config.base_margin);
 		in_theme->set_constant("increased_margin", EditorStringName(Editor), in_config.increased_margin);
-		in_theme->set_constant("window_border_margin", EditorStringName(Editor), in_config.window_border_margin);
+		// The floating cards sit this far inside the window and this far apart.
+		in_theme->set_constant("window_border_margin", EditorStringName(Editor), 2 * in_config.window_border_margin);
 
 		in_theme->set_constant("dark_theme", EditorStringName(Editor), in_config.dark_theme);
 	}
@@ -3130,24 +3136,6 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 			in_theme->set_color("icon_hover_color", "FlatMenuButtonNoIconTint", in_config.dark_icon_and_font ? in_config.mono_color : in_config.mono_color_inv);
 			in_theme->set_color("icon_hover_pressed_color", "FlatMenuButtonNoIconTint", in_config.dark_icon_and_font ? in_config.mono_color : in_config.mono_color_inv);
 
-			// Variation for Editor Log filter buttons.
-
-			in_theme->set_type_variation("EditorLogFilterButton", "Button");
-			// When pressed, don't tint the icons with the accent color, just leave them normal.
-			in_theme->set_color("icon_pressed_color", "EditorLogFilterButton", in_config.icon_normal_color);
-			// When unpressed, dim the icons.
-			Color icon_normal_color = Color(in_config.icon_normal_color, (in_config.dark_icon_and_font ? 0.4 : 0.8));
-			in_theme->set_color("icon_normal_color", "EditorLogFilterButton", icon_normal_color);
-			Color icon_hover_color = in_config.icon_normal_color * (in_config.dark_icon_and_font ? 1.15 : 1.0);
-			icon_hover_color.a = 1.0;
-			in_theme->set_color("icon_hover_color", "EditorLogFilterButton", icon_hover_color);
-			in_theme->set_color("icon_hover_pressed_color", "EditorLogFilterButton", icon_hover_color);
-
-			in_theme->set_stylebox(CoreStringName(normal), "EditorLogFilterButton", in_config.base_empty_style);
-			in_theme->set_stylebox(SCENE_NAME(hover), "EditorLogFilterButton", in_config.flat_button_hover);
-			in_theme->set_stylebox(SCENE_NAME(pressed), "EditorLogFilterButton", in_config.flat_button_pressed);
-			in_theme->set_stylebox("hover_pressed", "EditorLogFilterButton", in_config.flat_button_hover_pressed);
-
 			in_theme->set_type_variation("TouchActionsPanelButton", "FlatButtonNoIconTint");
 			Ref<StyleBoxFlat> tap_button_hover = in_config.flat_button_hover->duplicate();
 			Color hover_color = in_config.flat_button_hover_color;
@@ -4088,9 +4076,9 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		_shape_header(in_theme, *in_config.palette);
 		_shape_menu_bar(in_theme, *in_config.palette);
 		_shape_switcher(in_theme, *in_config.palette);
-		_shape_header_chrome(in_theme, *in_config.palette, in_config.window_border_margin);
+		_shape_header_cards(in_theme, *in_config.palette);
 		_shape_toolbar_groups(in_theme, *in_config.palette);
-		_shape_log_chips(in_theme, *in_config.palette);
+		_shape_boards(in_theme, *in_config.palette);
 		_shape_buttons(in_theme, *in_config.palette);
 		_shape_round_accent_button(in_theme, *in_config.palette);
 		_shape_inputs(in_theme, *in_config.palette);

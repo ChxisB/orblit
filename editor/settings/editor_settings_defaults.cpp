@@ -512,6 +512,8 @@ void EditorSettingsDefaults::add_gizmo_settings() {
 			{ "editors/spatial/primary_grid_color", Color(0.56, 0.56, 0.56, 0.5), BASIC, Variant::COLOR, PROPERTY_HINT_NONE, "" },
 			{ "editors/spatial/secondary_grid_color", Color(0.38, 0.38, 0.38, 0.5), BASIC, Variant::COLOR, PROPERTY_HINT_NONE, "" },
 			{ "editors/spatial/toolbar_position", 3, BASIC, Variant::INT, PROPERTY_HINT_ENUM, "Left,Top,Right,Bottom" },
+			// The three dots on the 3D toolbar write this, so the settings window does not list it.
+			{ "editors/spatial/toolbar_hidden_tools", PackedStringArray({ "pick_list", "ruler", "lock", "group", "local_space", "trackball", "keep_children", "environment" }), NO_FLAGS, Variant::PACKED_STRING_ARRAY, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE },
 			{ "editors/spatial/selection_box_color", Color(1.0, 0.5, 0), NO_FLAGS, Variant::COLOR, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_DEFAULT },
 			{ "editors/spatial/active_selection_box_color", Color(1.5, 0.75, 0, 1.0), NO_FLAGS, Variant::COLOR, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_DEFAULT },
 			{ "editors/spatial_gizmos/gizmo_colors/instantiated", Color(0.7, 0.7, 0.7, 0.6), NO_FLAGS, Variant::COLOR, PROPERTY_HINT_NONE, "", USAGE_RESTART },

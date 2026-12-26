@@ -74,6 +74,7 @@ void GraphStepNode::_notification(int in_what) {
 		return;
 	}
 	bookmark_mark->set_texture(get_editor_theme_icon(CACHED_NAME("Favorites")));
+	paused_mark->set_texture(get_editor_theme_icon(CACHED_NAME("TextEditorPlay")));
 	const Color tints[TINT_COUNT] = {
 		get_theme_color(CACHED_NAME("accent_color"), EditorStringName(Editor)),
 		_fit_to_panel(Color::hex(0x8DB8FFFF)),
@@ -95,6 +96,15 @@ void GraphStepNode::set_bookmarked(bool in_bookmarked) {
 
 bool GraphStepNode::is_bookmarked() const {
 	return bookmark_mark->is_visible();
+}
+
+void GraphStepNode::set_paused(bool in_paused) {
+	paused_mark->set_visible(in_paused);
+	set_theme_type_variation(in_paused ? CACHED_NAME("GraphStepNodePaused") : CACHED_NAME("GraphStepNode"));
+}
+
+bool GraphStepNode::is_paused() const {
+	return paused_mark->is_visible();
 }
 
 void GraphStepNode::_add_port_row(const Dictionary &in_input, const Dictionary &in_output, const Dictionary &in_parameters, bool in_input_wired) {
@@ -240,6 +250,12 @@ GraphStepNode::GraphStepNode(const Dictionary &in_step_arg, const HashSet<int> &
 	bookmark_mark->set_stretch_mode(TextureRect::STRETCH_KEEP_CENTERED);
 	bookmark_mark->set_visible(false);
 	get_titlebar_hbox()->add_child(bookmark_mark);
+	paused_mark = heap_new(TextureRect);
+	paused_mark->set_stretch_mode(TextureRect::STRETCH_KEEP_CENTERED);
+	paused_mark->set_tooltip_text(TTR("The game is paused at this step."));
+	paused_mark->set_visible(false);
+	get_titlebar_hbox()->add_child(paused_mark);
+	get_titlebar_hbox()->move_child(paused_mark, 0);
 	set_position_offset(Vector2(in_step_arg["x"], in_step_arg["y"]));
 	set_ignore_invalid_connection_type(true);
 

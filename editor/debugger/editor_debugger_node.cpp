@@ -18,6 +18,7 @@
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/editor_undo_redo_manager.h"
+#include "editor/log_digest.h"
 #include "editor/run/editor_run_bar.h"
 #include "editor/script/script_editor_plugin.h"
 #include "editor/settings/editor_command_palette.h"
@@ -149,16 +150,17 @@ void EditorDebuggerNode::_stack_frame_selected(int in_debugger) {
 }
 
 void EditorDebuggerNode::_error_selected(const String &in_file, int in_line, int in_debugger) {
-	if (!in_file.is_resource_file() && !ResourceCache::has(in_file)) {
+	const String file = problem_file(in_file);
+	if (!file.is_resource_file() && !ResourceCache::has(file)) {
 		// If it's a built-in script, make sure the scene is opened first.
-		EditorNode::get_singleton()->open_scene(in_file.get_slice("::", 0));
+		EditorNode::get_singleton()->open_scene(file.get_slice("::", 0));
 	}
-	Ref<Script> s = ResourceLoader::load(in_file);
+	Ref<Script> s = ResourceLoader::load(file);
 	emit_signal(CACHED_NAME("goto_script_line"), s, in_line - 1);
 }
 
 void EditorDebuggerNode::_text_editor_stack_goto(const ScriptEditorDebugger *in_debugger) {
-	String file = in_debugger->get_stack_script_file();
+	String file = problem_file(in_debugger->get_stack_script_file());
 	if (file.is_empty()) {
 		return;
 	}
@@ -181,7 +183,7 @@ void EditorDebuggerNode::_text_editor_stack_goto(const ScriptEditorDebugger *in_
 }
 
 void EditorDebuggerNode::_text_editor_stack_clear(const ScriptEditorDebugger *in_debugger) {
-	String file = in_debugger->get_stack_script_file();
+	String file = problem_file(in_debugger->get_stack_script_file());
 	if (file.is_empty()) {
 		return;
 	}

@@ -4,18 +4,13 @@
 #include "core/input/input.h"
 #include "core/object/callable_mp.h"
 #include "core/os/keyboard.h"
-#include "core/string/translation_system.h"
 #include "editor/editor_undo_redo_manager.h"
-#include "editor/scene/spatial/entity_spatial_editor_constants.h"
 #include "editor/scene/spatial/entity_spatial_editor_plugin.h"
 #include "editor/scene/spatial/entity_spatial_editor_viewport.h"
 #include "scene/spatial/camera_spatial.h"
 #include "scene/ui/check_box.h"
 #include "scene/ui/menu_button.h"
-#include "scene/ui/popup_menu.h"
 #include "systems/rendering/rendering_system.h"
-
-using namespace Entity3DEditorConstants;
 
 namespace {
 
@@ -194,6 +189,7 @@ void Entity3DEditorViewport::_toggle_camera_preview(bool in_activate) {
 		_leave_camera_preview();
 	}
 	surface->queue_redraw();
+	spatial_editor->update_view_fill();
 }
 
 void Entity3DEditorViewport::_enter_camera_preview() {
@@ -244,6 +240,7 @@ void Entity3DEditorViewport::_toggle_cinema_preview(bool in_activate) {
 	previewing_cinema = in_activate;
 	_update_navigation_controls_visibility();
 	if (previewing_cinema) {
+		spatial_editor->update_view_fill();
 		return;
 	}
 
@@ -257,6 +254,7 @@ void Entity3DEditorViewport::_toggle_cinema_preview(bool in_activate) {
 	preview_camera->set_visible(preview != nullptr);
 	view_display_menu->show();
 	surface->queue_redraw();
+	spatial_editor->update_view_fill();
 }
 
 void Entity3DEditorViewport::set_can_preview(Camera3D *in_preview) {

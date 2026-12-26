@@ -92,6 +92,14 @@ class GraphScriptEditor : public ScriptEditorBase {
 	bool rebuild_queued = false;
 	// Set when a function opens, and cleared once the view is placed on its steps.
 	bool frame_pending = true;
+	// The step the view is placed on instead, or -1 for the whole function.
+	int step_to_show = -1;
+	// The asked step the view is centered on, or -1, and where the view was put for it.
+	int centered_step = -1;
+	Vector2 centered_offset;
+	// The step a stopped game is waiting at, or -1 while none is.
+	String paused_function;
+	int paused_step = -1;
 	int version = 0;
 	int saved_version = 0;
 
@@ -142,11 +150,14 @@ class GraphScriptEditor : public ScriptEditorBase {
 	void _restore_selection(const HashSet<int> &in_selected);
 	void _spread_steps();
 	void _frame_steps();
+	void _on_canvas_resized();
 	void _show_status(const String &in_text);
 	HashSet<int> _take_nodes_down();
 
 	void _reveal(int in_step_id);
+	void _center_on(const GraphStepNode *in_node);
 	void _mark_bookmarks();
+	void _mark_paused_step();
 	void _on_find(const String &in_text, bool in_forward);
 	void _on_go_to(const String &in_text);
 	void _on_toggle_bookmark();
@@ -198,6 +209,13 @@ public:
 
 	// Takes the whole state of the file on disk, for a change something else made.
 	void reload_from_file();
+
+	// Puts a step of a function in the middle of the canvas, as the Output panel does for an error.
+	void show_step(const String &in_function, int in_step_id);
+
+	// Marks the step a stopped game is waiting at and goes to it.
+	void set_paused_step(const String &in_function, int in_step_id);
+	void clear_paused_step();
 
 	static void register_shortcuts();
 	static void register_editor();

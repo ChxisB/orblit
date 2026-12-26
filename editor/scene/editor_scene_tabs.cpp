@@ -27,6 +27,9 @@
 #include "scene/ui/tab_bar.h"
 #include "scene/ui/texture_rect.h"
 
+// The scene tabs share a header card with the menus, so they stop here.
+static constexpr int TABS_MAX_WIDTH = 400;
+
 void EditorSceneTabs::_notification(int in_what) {
 	switch (in_what) {
 		case NOTIFICATION_THEME_CHANGED: {
@@ -454,6 +457,8 @@ EditorSceneTabs::EditorSceneTabs() {
 	scene_tabs->set_drag_to_rearrange_enabled(true);
 	scene_tabs->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
 	scene_tabs->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	// The bar asks for the width of its tabs up to this, then scrolls.
+	scene_tabs->set_custom_maximum_size(Size2(TABS_MAX_WIDTH * EDSCALE, -1));
 	tabbar_container->add_child(scene_tabs);
 
 	scene_tabs->connect("tab_changed", member_callable(this, &EditorSceneTabs::_scene_tab_changed));

@@ -18,6 +18,7 @@
 #include "editor/import/fbx_importer_manager.h"
 #include "editor/import/spatial/scene_import_settings.h"
 #include "editor/run/editor_run_bar.h"
+#include "editor/scene/editor_scene_tabs.h"
 #include "editor/scene/spatial/entity_spatial_editor_viewport.h"
 #include "editor/settings/editor_build_profile.h"
 #include "editor/settings/editor_command_palette.h"
@@ -27,12 +28,14 @@
 #include "editor/settings/editor_settings_dialog.h"
 #include "editor/settings/project_settings_editor.h"
 #include "editor/themes/editor_scale.h"
+#include "editor/widgets/editor_panel_menu.h"
 #include "editor/widgets/editor_search_chip.h"
 #include "editor/widgets/editor_switcher.h"
 #include "editor/widgets/editor_title_bar.h" // IWYU pragma: keep. `make_spacer` takes it as an `Entity`.
 #include "editor/widgets/progress_dialog.h"
 #include "scene/ui/control.h"
 #include "scene/ui/dialogs.h"
+#include "scene/ui/panel_container.h"
 #include "systems/display/display_system.h"
 
 #ifndef ANDROID_ENABLED
@@ -133,6 +136,15 @@ Control *make_spacer(Entity *in_parent) {
 	spacer->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
 	return spacer;
 }
+
+// A floating card on the header. Its padding still drags the window.
+PanelContainer *make_header_card(Entity *in_parent, Control *in_content) {
+	PanelContainer *card = make_child(in_parent, heap_new(PanelContainer));
+	card->set_theme_type_variation("HeaderCard");
+	card->set_mouse_filter(Control::MOUSE_FILTER_PASS);
+	card->add_child(in_content);
+	return card;
+}
 } // namespace
 
 void EditorNodeBuilder::create_tool_dialogs() {
@@ -205,8 +217,10 @@ void EditorNodeBuilder::create_menu_bar() {
 	}
 #endif
 
-	// Keeps the menus clear of the window buttons (left side) and gives the menu row its padding.
-	node.left_menu_spacer = make_spacer(node.title_bar);
+	node.header_left = heap_new(HBoxContainer);
+	make_header_card(node.title_bar, node.header_left);
+	// Keeps the menus clear of the window buttons on the left.
+	node.left_menu_spacer = make_spacer(node.header_left);
 
 	const auto open_menu = [this](const char *in_title, bool in_routes_ids, const Callable &in_before_popup = Callable()) {
 		PopupMenu *menu = heap_new(PopupMenu);
@@ -227,6 +241,44 @@ void EditorNodeBuilder::create_menu_bar() {
 	node.settings_menu = open_menu(TTRC("Settings"), true);
 	node.help_menu = open_menu(TTRC("Help"), true);
 	node._update_main_menu_type();
+	create_project_button();
+	create_title_bar_controls();
+}
+
+void EditorNodeBuilder::create_project_button() {
+	MenuButton *button = make_child(node.header_left, heap_new(MenuButton));
+	node.project_button = button;
+	button->set_flat(false);
+	button->set_theme_type_variation("HeaderPanelButton");
+	button->set_v_size_flags(Control::SIZE_SHRINK_CENTER);
+	button->set_auto_translate_mode(Entity::AUTO_TRANSLATE_MODE_DISABLED);
+	// The main menu already answers these shortcuts.
+	button->set_disable_shortcuts(true);
+
+	PopupMenu *popup = button->get_popup();
+	popup->set_auto_translate_mode(Entity::AUTO_TRANSLATE_MODE_ALWAYS);
+	popup->add_shortcut(ED_GET_SHORTCUT("editor/project_settings"), EditorNode::PROJECT_OPEN_SETTINGS);
+	popup->add_shortcut(ED_GET_SHORTCUT("editor/export"), EditorNode::PROJECT_EXPORT);
+	popup->add_separator();
+	popup->add_shortcut(ED_GET_SHORTCUT("editor/quit_to_project_list"), EditorNode::PROJECT_QUIT_TO_PROJECT_MANAGER);
+	popup->connect(SCENE_NAME(id_pressed), member_callable(&node, &EditorNode::_menu_option));
+}
+
+// The scene tabs follow the project button, and Play sits in the middle of the window.
+void EditorNodeBuilder::create_title_bar_controls() {
+	node.scene_tabs->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	node.scene_tabs->set_v_size_flags(Control::SIZE_SHRINK_CENTER);
+	node.header_left->add_child(node.scene_tabs);
+
+	// The title bar stretches the control before Play. This keeps the left card as wide as its content.
+	make_spacer(node.title_bar)->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+
+	node.project_run_bar = heap_new(EditorRunBar);
+	node.project_run_bar->set_mouse_filter(Control::MOUSE_FILTER_STOP);
+	node.project_run_bar->set_v_size_flags(Control::SIZE_SHRINK_CENTER);
+	node.title_bar->set_center_control(make_header_card(node.title_bar, node.project_run_bar));
+	node.project_run_bar->connect("play_pressed", member_callable(&node, &EditorNode::_project_run_started));
+	node.project_run_bar->connect("stop_pressed", member_callable(&node, &EditorNode::_project_run_stopped));
 }
 
 void EditorNodeBuilder::create_renderer_selector() {
@@ -272,17 +324,19 @@ void EditorNodeBuilder::fill_renderer_selector() {
 }
 
 void EditorNodeBuilder::create_header_controls() {
-	// Pushes the renderer to the right of the menu row.
+	// Pushes the right card to the edge.
 	make_spacer(node.title_bar)->set_h_size_flags(Control::SIZE_EXPAND_FILL);
 
-	node.right_menu_hb = make_child(node.title_bar, heap_new(HBoxContainer));
+	node.right_menu_hb = heap_new(HBoxContainer);
+	make_header_card(node.title_bar, node.right_menu_hb);
 	node.right_menu_hb->set_mouse_filter(Control::MOUSE_FILTER_STOP);
 	node.right_menu_hb->set_v_size_flags(Control::SIZE_SHRINK_CENTER);
 	node.right_menu_hb->add_theme_constant_override("separation", EDSCALE_RND(8));
 
 	create_renderer_selector();
-	// Keeps the renderer clear of the window buttons (right side) and gives the menu row its padding.
+	// Keeps the right card clear of the window buttons on the right.
 	node.right_menu_spacer = make_spacer(node.title_bar);
+	node.right_menu_spacer->hide();
 
 	fill_renderer_selector();
 	node._update_renderer_color();
@@ -303,35 +357,7 @@ void EditorNodeBuilder::create_header_widgets() {
 	EditorSearchChip *search_chip = make_child(node.right_menu_hb, heap_new(EditorSearchChip(ED_GET_SHORTCUT("editor/command_palette"))));
 	search_chip->connect(SCENE_NAME(pressed), member_callable(&node, &EditorNode::_open_command_palette));
 
-	node.project_run_bar = make_child(node.right_menu_hb, heap_new(EditorRunBar));
-	node.project_run_bar->set_mouse_filter(Control::MOUSE_FILTER_STOP);
-	node.project_run_bar->connect("play_pressed", member_callable(&node, &EditorNode::_project_run_started));
-	node.project_run_bar->connect("stop_pressed", member_callable(&node, &EditorNode::_project_run_stopped));
-
-	create_panel_buttons();
-}
-
-// The side panels are built with the docks below, and each listens to its button.
-Button *EditorNodeBuilder::make_panel_button(const Ref<Shortcut> &in_shortcut, const String &in_name) {
-	Button *button = make_child(node.right_menu_hb, heap_new(Button));
-	button->set_theme_type_variation("HeaderPanelButton");
-	button->set_custom_minimum_size(Size2(EDSCALE_RND(PANEL_BUTTON_SIZE), EDSCALE_RND(PANEL_BUTTON_SIZE)));
-	button->set_toggle_mode(true);
-	button->set_shortcut(in_shortcut);
-	button->set_tooltip_text(in_name);
-	button->set_accessibility_name(in_name);
-	button->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
-	return button;
-}
-
-void EditorNodeBuilder::create_panel_buttons() {
-	node.todo_button = make_panel_button(ED_SHORTCUT_AND_COMMAND("bottom_panels/toggle_todo_bottom_panel", TTRC("Toggle Todo")), TTRC("Todo"));
-	node.assistant_button = make_panel_button(ED_SHORTCUT_AND_COMMAND("editor/toggle_chat", TTRC("Toggle Chat")), TTRC("Chat"));
-
-	// The window has room for one side panel, so their buttons unpress each other.
-	Ref<ButtonGroup> side_panels;
-	side_panels.instantiate();
-	side_panels->set_allow_unpress(true);
-	node.todo_button->set_button_group(side_panels);
-	node.assistant_button->set_button_group(side_panels);
+	// The side panels are built with the docks below, and each joins this menu.
+	panel_menu = make_child(node.right_menu_hb, heap_new(EditorPanelMenu));
+	panel_menu->set_custom_minimum_size(Size2(EDSCALE_RND(PANEL_BUTTON_SIZE), EDSCALE_RND(PANEL_BUTTON_SIZE)));
 }

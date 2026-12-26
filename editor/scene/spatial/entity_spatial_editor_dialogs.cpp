@@ -9,6 +9,7 @@
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/editor_spin_slider.h"
+#include "editor/widgets/floating_view.h"
 #include "editor/widgets/tool_dock.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/dialogs.h"
@@ -80,7 +81,7 @@ void Entity3DEditor::_build_viewports(VBoxContainer *in_parent) {
 	right_panel_split->add_child(shader_split);
 
 	viewport_base = heap_new(Entity3DEditorViewportContainer);
-	shader_split->add_child(tool_dock);
+	shader_split->add_child(floating_view);
 	tool_dock->set_content(viewport_base);
 	for (uint32_t i = 0; i < VIEWPORTS_COUNT; i++) {
 		viewports[i] = heap_new(Entity3DEditorViewport(this, i));

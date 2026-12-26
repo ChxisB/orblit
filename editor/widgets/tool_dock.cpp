@@ -42,6 +42,25 @@ void ToolDock::set_side(Side in_side) {
 	queue_sort();
 }
 
+void ToolDock::set_clear_rect(const Rect2 &in_rect) {
+	if (clear_rect == in_rect) {
+		return;
+	}
+	clear_rect = in_rect;
+	queue_sort();
+}
+
+Rect2 ToolDock::_get_clear_area() const {
+	return clear_rect.has_area() ? clear_rect : Rect2(Point2(), get_size());
+}
+
+int ToolDock::get_margin(Side in_side) const {
+	const Rect2 area = _get_clear_area();
+	const Point2 beyond = get_size() - area.get_end();
+	const real_t covered[4] = { area.position.x, area.position.y, beyond.x, beyond.y };
+	return covered[in_side] + (in_side == side ? get_inset() : 0);
+}
+
 int ToolDock::get_inset() const {
 	const Size2 used = flow->get_size();
 	const real_t depth = _is_horizontal() ? used.y : used.x;
@@ -55,16 +74,15 @@ Size2 ToolDock::get_minimum_size() const {
 // The flow's other size is its wrapped depth, which it knows only after sorting at the width given
 // here. Its minimum size changes then, and that sorts the dock again with the depth.
 void ToolDock::_place_flow() {
-	const real_t gap = EDSCALE_RND(EDGE_GAP);
-	const Size2 room = get_size() - Size2(gap, gap) * 2;
+	const Rect2 room = _get_clear_area().grow(-EDSCALE_RND(EDGE_GAP));
 	const Size2 wanted = flow->get_combined_minimum_size();
-	Rect2 rect(Point2(gap, gap), room);
+	Rect2 rect = room;
 	if (_is_horizontal()) {
-		rect.size.y = MIN(wanted.y, room.y);
-		rect.position.y = side == SIDE_TOP ? gap : get_size().y - gap - rect.size.y;
+		rect.size.y = MIN(wanted.y, room.size.y);
+		rect.position.y = side == SIDE_TOP ? room.position.y : room.get_end().y - rect.size.y;
 	} else {
-		rect.size.x = MIN(wanted.x, room.x);
-		rect.position.x = side == SIDE_LEFT ? gap : get_size().x - gap - rect.size.x;
+		rect.size.x = MIN(wanted.x, room.size.x);
+		rect.position.x = side == SIDE_LEFT ? room.position.x : room.get_end().x - rect.size.x;
 	}
 	fit_child_in_rect(flow, rect);
 }

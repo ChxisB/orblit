@@ -2,7 +2,7 @@
 /*  entity_spatial_editor_viewport_transform.cpp                          */
 
 #include "core/math/math_funcs.h"
-#include "core/string/translation_system.h"
+#include "editor/animation/animation_player_editor_plugin.h"
 #include "editor/editor_data.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/scene/spatial/entity_spatial_editor_constants.h"
@@ -388,14 +388,25 @@ void Entity3DEditorViewport::commit_transform() {
 	EditorUndoRedoManager *history = EditorUndoRedoManager::get_singleton();
 	history->create_action(ACTION_NAMES[_edit.mode]);
 
-	for_each_selected_item(*editor_selection, [history](Entity3D &in_spatial, Entity3DEditorSelectedItem &in_item) {
+	static const char *const CHANNELS[4] = { "", "rotation", "position", "scale" };
+	const String channel = CHANNELS[_edit.mode];
+	AnimationPlayerEditor *animation_editor = AnimationPlayerEditor::get_singleton();
+	for_each_selected_item(*editor_selection, [history, animation_editor, &channel](Entity3D &in_spatial, Entity3DEditorSelectedItem &in_item) {
 		history->add_do_method(&in_spatial, "set_transform", in_spatial.get_local_gizmo_transform());
 		history->add_undo_method(&in_spatial, "set_transform", in_item.original_local);
+		animation_editor->note_change(&in_spatial, channel);
+		// Turning or resizing around a shared center moves things too.
+		if (!in_spatial.get_local_gizmo_transform().origin.is_equal_approx(in_item.original_local.origin)) {
+			animation_editor->note_change(&in_spatial, "position");
+		}
 	});
 
 	for (const KeyValue<Entity3D *, Transform3D> &child : _edit.children_original_globals) {
 		history->add_do_method(child.key, "set_global_transform", child.key->get_global_transform());
 		history->add_undo_method(child.key, "set_global_transform", child.value);
+		// A child that stays put has moved within its parent, so playback needs its key too.
+		animation_editor->note_change(child.key, channel);
+		animation_editor->note_change(child.key, "position");
 	}
 	history->commit_action();
 

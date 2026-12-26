@@ -72,19 +72,7 @@ void EditorRunBar::_notification(int in_what) {
 			profiler_autostart_indicator->set_button_icon(get_editor_theme_icon(CACHED_NAME("ProfilerAutostartWarning")));
 			pause_button->set_button_icon(get_editor_theme_icon(CACHED_NAME("Pause")));
 			stop_button->set_button_icon(get_editor_theme_icon(CACHED_NAME("Stop")));
-
-			if (is_movie_maker_enabled()) {
-				main_panel->add_theme_style_override(SCENE_NAME(panel), get_theme_stylebox(CACHED_NAME("LaunchPadMovieMode"), EditorStringName(EditorStyles)));
-				write_movie_button->set_theme_type_variation("RunBarButtonMovieMakerEnabled");
-
-				write_movie_panel->add_theme_style_override(SCENE_NAME(panel), get_theme_stylebox(CACHED_NAME("MovieWriterButtonPressed"), EditorStringName(EditorStyles)));
-			} else {
-				main_panel->add_theme_style_override(SCENE_NAME(panel), get_theme_stylebox(CACHED_NAME("LaunchPadNormal"), EditorStringName(EditorStyles)));
-				write_movie_button->set_theme_type_variation("RunBarButtonMovieMakerDisabled");
-
-				write_movie_panel->add_theme_style_override(SCENE_NAME(panel), get_theme_stylebox(CACHED_NAME("MovieWriterButtonNormal"), EditorStringName(EditorStyles)));
-			}
-
+			_update_movie_maker_look();
 			write_movie_button->set_button_icon(get_editor_theme_icon(CACHED_NAME("MainMovieWrite")));
 
 		} break;
@@ -132,14 +120,27 @@ void EditorRunBar::_update_play_buttons() {
 	play_menu_button->set_theme_type_variation("RunBarPlayMenuActive");
 }
 
+void EditorRunBar::_fill_movie_maker_menu(PopupMenu *in_menu) {
+	in_menu->add_check_item(TTRC("Enable Movie Maker Mode"), MOVIE_MAKER_TOGGLE);
+	in_menu->add_item(TTRC("Open Movie Maker Settings..."), MOVIE_MAKER_OPEN_SETTINGS);
+	in_menu->connect(SCENE_NAME(id_pressed), member_callable(this, &EditorRunBar::_movie_maker_item_pressed));
+	in_menu->connect("about_to_popup", member_callable(this, &EditorRunBar::_tick_movie_maker_item).bind(in_menu));
+}
+
+void EditorRunBar::_tick_movie_maker_item(PopupMenu *in_menu) {
+	in_menu->set_item_checked(in_menu->get_item_index(MOVIE_MAKER_TOGGLE), movie_maker_enabled);
+}
+
+PopupMenu *EditorRunBar::create_movie_maker_menu() {
+	PopupMenu *menu = heap_new(PopupMenu);
+	_fill_movie_maker_menu(menu);
+	return menu;
+}
+
 void EditorRunBar::_movie_maker_item_pressed(int in_id_arg) {
 	switch (in_id_arg) {
 		case MOVIE_MAKER_TOGGLE: {
-			bool new_enabled = !is_movie_maker_enabled();
-			set_movie_maker_enabled(new_enabled);
-			write_movie_button->get_popup()->set_item_checked(0, new_enabled);
-			write_movie_button->set_pressed(new_enabled);
-			_write_movie_toggled(new_enabled);
+			set_movie_maker_enabled(!is_movie_maker_enabled());
 			break;
 		}
 		case MOVIE_MAKER_OPEN_SETTINGS:
@@ -149,14 +150,12 @@ void EditorRunBar::_movie_maker_item_pressed(int in_id_arg) {
 	}
 }
 
-void EditorRunBar::_write_movie_toggled(bool in_enabled) {
-	if (in_enabled) {
-		add_theme_style_override(SCENE_NAME(panel), get_theme_stylebox(CACHED_NAME("LaunchPadMovieMode"), EditorStringName(EditorStyles)));
-		write_movie_panel->add_theme_style_override(SCENE_NAME(panel), get_theme_stylebox(CACHED_NAME("MovieWriterButtonPressed"), EditorStringName(EditorStyles)));
-	} else {
-		add_theme_style_override(SCENE_NAME(panel), get_theme_stylebox(CACHED_NAME("LaunchPadNormal"), EditorStringName(EditorStyles)));
-		write_movie_panel->add_theme_style_override(SCENE_NAME(panel), get_theme_stylebox(CACHED_NAME("MovieWriterButtonNormal"), EditorStringName(EditorStyles)));
-	}
+void EditorRunBar::_update_movie_maker_look() {
+	const bool on = movie_maker_enabled;
+	write_movie_panel->set_visible(on);
+	main_panel->add_theme_style_override(SCENE_NAME(panel), get_theme_stylebox(on ? CACHED_NAME("LaunchPadMovieMode") : CACHED_NAME("LaunchPadNormal"), EditorStringName(EditorStyles)));
+	write_movie_panel->add_theme_style_override(SCENE_NAME(panel), get_theme_stylebox(on ? CACHED_NAME("MovieWriterButtonPressed") : CACHED_NAME("MovieWriterButtonNormal"), EditorStringName(EditorStyles)));
+	write_movie_button->set_theme_type_variation(on ? "RunBarButtonMovieMakerEnabled" : "RunBarButtonMovieMakerDisabled");
 }
 
 Vector<String> EditorRunBar::_get_xr_mode_play_args(RunXRModeMenuItem in_menu_item) {
@@ -547,7 +546,7 @@ ProcessID EditorRunBar::get_current_process() const {
 
 void EditorRunBar::set_movie_maker_enabled(bool in_enabled) {
 	movie_maker_enabled = in_enabled;
-	write_movie_button->get_popup()->set_item_checked(0, in_enabled);
+	_update_movie_maker_look();
 }
 
 bool EditorRunBar::is_movie_maker_enabled() const {
@@ -698,11 +697,10 @@ EditorRunBar::EditorRunBar() {
 	write_movie_panel = heap_new(PanelContainer);
 	main_hbox->add_child(write_movie_panel);
 
+	write_movie_panel->hide();
+
 	write_movie_button = heap_new(MenuButton);
-	PopupMenu *write_movie_popup = write_movie_button->get_popup();
-	write_movie_popup->add_check_item(TTRC("Enable Movie Maker Mode"), MOVIE_MAKER_TOGGLE);
-	write_movie_popup->add_item(TTRC("Open Movie Maker Settings..."), MOVIE_MAKER_OPEN_SETTINGS);
-	write_movie_popup->connect(SCENE_NAME(id_pressed), member_callable(this, &EditorRunBar::_movie_maker_item_pressed));
+	_fill_movie_maker_menu(write_movie_button->get_popup());
 
 	write_movie_panel->add_child(write_movie_button);
 	write_movie_button->set_theme_type_variation("RunBarButtonMovieMakerDisabled");

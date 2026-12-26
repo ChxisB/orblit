@@ -12,6 +12,7 @@
 #include "editor/settings/editor_command_palette.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/shader/editor_shader_language_plugin.h"
+#include "editor/shader/shader_workbench.h"
 #include "editor/shader/text_shader_language_plugin.h"
 #include "scene/resources/shader.h"
 
@@ -108,7 +109,7 @@ ShaderEditorPlugin::ShaderEditorPlugin() {
 	shader_container = heap_new(DocumentEditorContainer(false, config_section, "shader_editor_cache.cfg"));
 	shader_container->set_handled_resource_types({ "Shader", "VisualShader", "ShaderInclude" });
 
-	shader_dock->add_child(shader_container);
+	shader_dock->add_child(heap_new(ShaderWorkbench(shader_container)));
 	shader_dock->connect("_focused", member_callable(shader_container, &DocumentEditorContainer::focus_active_editor));
 }
 

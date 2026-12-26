@@ -8,6 +8,7 @@
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "core/os/os.h"
+#include "editor/debugger/editor_debugger_speed.h"
 #include "editor/debugger/editor_expression_evaluator.h"
 #include "editor/debugger/editor_performance_profiler.h"
 #include "editor/debugger/editor_profiler.h"
@@ -20,11 +21,12 @@
 #include "editor/scene/spatial/entity_spatial_editor_viewport.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
+#include "editor/widgets/editor_board.h"
 #include "editor/widgets/editor_file_dialog.h"
 #include "scene/debugger/scene_debugger_object.h"
 #include "scene/spatial/camera_spatial.h"
+#include "scene/ui/box_container.h"
 #include "scene/ui/button.h"
-#include "scene/ui/line_edit.h"
 #include "scene/ui/option_button.h"
 #include "scene/ui/popup_menu.h"
 #include "scene/ui/rich_text_label.h"
@@ -60,8 +62,13 @@ Array viewport_camera_state() {
 } // namespace
 
 ScriptEditorDebugger::ScriptEditorDebugger() {
+	VBoxContainer *column = heap_new(VBoxContainer);
+	add_child(column);
+	_build_header(column);
 	tabs = heap_new(TabContainer);
-	add_child(tabs);
+	tabs->set_tabs_visible(false);
+	tabs->set_v_size_flags(SIZE_EXPAND_FILL);
+	column->add_child(tabs);
 	tabs->connect("tab_changed", member_callable(this, &ScriptEditorDebugger::_tab_changed));
 
 	InspectorDock::get_inspector_singleton()->connect("object_id_selected", member_callable(this, &ScriptEditorDebugger::_remote_object_selected));
@@ -78,6 +85,9 @@ ScriptEditorDebugger::ScriptEditorDebugger() {
 	_build_profiler_tabs();
 	_build_memory_tab();
 	_build_misc_tab();
+	speed = heap_new(EditorDebuggerSpeed);
+	speed->set_name(TTRC("Speed"));
+	tabs->add_child(speed);
 	scene_tree = heap_new(SceneDebuggerTree);
 
 	_update_buttons_state();
@@ -100,7 +110,9 @@ void ScriptEditorDebugger::_notification(int in_what) {
 		case NOTIFICATION_TRANSLATION_CHANGED: {
 			if (is_ready()) {
 				_retranslate_breakpoints();
+				_update_stop_places();
 				update_tabs();
+				_sync_header();
 			}
 		} break;
 
@@ -175,9 +187,9 @@ void ScriptEditorDebugger::start(Ref<RemoteDebuggerPeer> in_peer) {
 	RETURN_IF(in_peer.is_null());
 
 	performance_profiler->reset();
+	speed->reset();
 	camera_override = EditorDebuggerNode::OVERRIDE_NONE;
 	set_frame_enabled(true);
-	_set_reason_text(TTRC("Debug session started."), MESSAGE_SUCCESS);
 	_update_buttons_state();
 
 	// The same keys that stop the game from the editor stop it from its window.
@@ -214,6 +226,7 @@ void ScriptEditorDebugger::stop() {
 	profiler->set_profiling(false);
 	visual_profiler->set_enabled(false);
 	visual_profiler->set_profiling(false);
+	speed->reset();
 
 	audio_muted_on_break = false;
 	inspector->edit(nullptr);
@@ -234,7 +247,6 @@ void ScriptEditorDebugger::_close_peer() {
 void ScriptEditorDebugger::_stop_and_notify() {
 	stop();
 	emit_signal(CACHED_NAME("stopped"));
-	_set_reason_text(TTRC("Debug session closed."), MESSAGE_WARNING);
 }
 
 void ScriptEditorDebugger::_update_buttons_state() {
@@ -254,6 +266,7 @@ void ScriptEditorDebugger::_update_buttons_state() {
 	misc.set_root->set_disabled(!active || !editor_remote_tree || !editor_remote_tree->get_selected());
 
 	_refresh_thread_list();
+	_update_step_page();
 }
 
 void ScriptEditorDebugger::_refresh_thread_list() {
@@ -263,7 +276,8 @@ void ScriptEditorDebugger::_refresh_thread_list() {
 	}
 	listed.sort();
 
-	stack.threads->set_disabled(listed.is_empty());
+	// Only a game with more than one paused thread needs to pick between them.
+	stack.thread_row->set_visible(listed.size() > 1);
 	stack.threads->clear();
 	for (const ThreadDebugged &thread : listed) {
 		const int index = stack.threads->get_item_count();
@@ -294,6 +308,7 @@ void ScriptEditorDebugger::switch_to_debugger(int in_debugger_tab_idx) {
 }
 
 void ScriptEditorDebugger::_tab_changed(int in_tab) {
+	_sync_header();
 	// The Video RAM list is fetched again each time its tab is opened.
 	if (tabs->get_tab_title(in_tab) == "Video RAM") {
 		_video_mem_request();

@@ -63,11 +63,11 @@ int GraphScriptLanguage::debug_get_stack_level_count() const {
 	return GraphDebug::get_level_count();
 }
 
-// The line is the id of the step the call runs, since a graph has no lines.
+// The line is the id of a step, since a graph has no lines.
 int GraphScriptLanguage::debug_get_stack_level_line(int in_level) const {
 	const GraphCall *call = GraphDebug::get_level(in_level);
 	RETURN_VALUE_IF_NULL(call, 0);
-	return call->get_running_step().id;
+	return call->get_shown_step_id();
 }
 
 String GraphScriptLanguage::debug_get_stack_level_function(int in_level) const {
@@ -80,6 +80,15 @@ String GraphScriptLanguage::debug_get_stack_level_source(int in_level) const {
 	const GraphCall *call = GraphDebug::get_level(in_level);
 	RETURN_VALUE_IF_NULL(call, String());
 	return GraphDebug::get_source(*call);
+}
+
+// The engine asks when an error is raised, to say where in the project it came from.
+Vector<ScriptLanguage::StackInfo> GraphScriptLanguage::debug_get_current_stack_info() {
+	Vector<StackInfo> stack;
+	for (int level = 0; level < debug_get_stack_level_count(); level++) {
+		stack.push_back({ debug_get_stack_level_source(level), debug_get_stack_level_function(level), debug_get_stack_level_line(level) });
+	}
+	return stack;
 }
 
 void GraphScriptLanguage::debug_get_stack_level_locals(int in_level, List<String> *out_locals, List<Variant> *out_values, int in_max_subitems, int in_max_depth) {

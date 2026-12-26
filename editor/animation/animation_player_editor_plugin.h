@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "core/containers/pair.h"
+#include "core/containers/vector.h"
 #include "editor/animation/animation_library_editor.h"
 #include "editor/animation/animation_player_rules.h"
 #include "editor/animation/animation_track_editor.h"
@@ -10,13 +12,19 @@
 #include "editor/plugins/editor_plugin.h"
 #include "scene/animation/animation_player.h"
 #include "scene/resources/material.h"
+#include "scene/ui/check_button.h"
 #include "scene/ui/dialogs.h"
+#include "scene/ui/popup.h"
 #include "scene/ui/spin_box.h"
 #include "scene/ui/tree.h"
 
 class AnimationPlayerEditorPlugin;
+class EditorEmptyState;
 class EditorUndoRedoManager;
+class HBoxContainer;
 class ImageTexture;
+class Label;
+class VBoxContainer;
 
 class AnimationPlayerEditor : public EditorDock {
 	ORBLIT_CLASS(AnimationPlayerEditor, EditorDock);
@@ -82,6 +90,24 @@ class AnimationPlayerEditor : public EditorDock {
 	Button *pin = nullptr;
 	MenuButton *onion_skinning = nullptr;
 	Button *onion_toggle = nullptr;
+	Button *new_button = nullptr;
+	CheckButton *loop = nullptr;
+	Button *record = nullptr;
+	Button *more = nullptr;
+	PopupPanel *more_popup = nullptr;
+	HBoxContainer *empty_header = nullptr;
+	HBoxContainer *filled_header = nullptr;
+	Label *selection_note = nullptr;
+
+	// What shows while there is nothing on the timeline.
+	EditorEmptyState *empty_state = nullptr;
+	Button *empty_record = nullptr;
+	Control *starter_row = nullptr;
+	LocalVector<Button *> starter_buttons;
+
+	// While recording, what changed waits here until the mouse lets go.
+	bool recording = false;
+	Vector<Pair<ObjectID, String>> pending_changes;
 
 	// Icons that follow the theme.
 	Ref<ImageTexture> autoplay_reset_icon;
@@ -155,8 +181,13 @@ class AnimationPlayerEditor : public EditorDock {
 
 	// Building the dock.
 	void _build_dock_properties();
-	void _build_playback_row(HBoxContainer *in_row);
-	void _build_animation_row(HBoxContainer *in_row);
+	void _build_header(HBoxContainer *in_row);
+	void _build_filled_header(HBoxContainer *in_row);
+	void _build_animation_picker(HBoxContainer *in_row);
+	void _build_tool_menu();
+	void _build_more_popup();
+	void _build_empty_state();
+	void _build_starter_row();
 	void _build_onion_row(HBoxContainer *in_row);
 	void _build_name_dialog();
 	void _build_blend_editor();
@@ -244,6 +275,27 @@ class AnimationPlayerEditor : public EditorDock {
 	void _ensure_dummy_player();
 	void _pin_pressed();
 
+	// The board: what the header and the body show.
+	void _update_board();
+	void _describe_empty_state(const Entity *in_target);
+	void _sync_header();
+	void _show_more();
+	void _loop_toggled(bool in_loop);
+	[[nodiscard]] bool _can_add_animation() const;
+
+	// Recording and starters.
+	void _set_recording(bool in_recording);
+	void _record_toggled(bool in_pressed);
+	void _start_recording();
+	void _take_a_player();
+	[[nodiscard]] String _find_recordable_animation() const;
+	void _add_starter(int in_starter);
+	void _add_animation(const Ref<Animation> &in_anim, const Ref<Animation> &in_reset);
+	void _add_new_player(const Ref<Animation> &in_anim, const Ref<Animation> &in_reset);
+	void _commit_added(const String &in_library, const Ref<Animation> &in_anim, const Ref<Animation> &in_reset);
+	[[nodiscard]] Entity *_get_track_root() const;
+	void _key_pending_changes();
+
 	// Onion skinning.
 	void _onion_skinning_menu(int in_option);
 	void _toggle_onion_option(bool &io_option, int in_option);
@@ -297,6 +349,11 @@ public:
 
 	void edit(AnimationMixer *in_node_arg, AnimationPlayer *in_player, bool in_is_dummy);
 	void forward_force_draw_over_viewport(Control *in_overlay);
+
+	// Recording: the views and the inspector say what the user changed.
+	[[nodiscard]] bool is_recording() const { return recording; }
+	void note_change(Entity *in_node, const String &in_property);
+	void note_inspector_edit(const String &in_property);
 
 	AnimationPlayerEditor(AnimationPlayerEditorPlugin *in_plugin);
 };
