@@ -21,6 +21,9 @@ bool BaseMaterial3D::_is_property_hidden(const String &in_name) const {
 	const MaterialPropertyRule rules[] = {
 		{ "billboard_keep_scale", billboard_mode == BILLBOARD_DISABLED },
 		{ "grow_amount", !grow_enabled },
+		{ "wind_bend", !wind_enabled },
+		{ "wind_height", !wind_enabled },
+		{ "wind_flutter", !wind_enabled },
 		{ "point_size", !flags[FLAG_USE_POINT_SIZE] },
 		{ "proximity_fade_distance", !proximity_fade_enabled },
 		{ "msdf_pixel_range", !msdf },
@@ -199,12 +202,19 @@ void BaseMaterial3D::_bind_effect_methods() {
 	BIND_MATERIAL_VALUE(heightmap_deep_parallax_flip_tangent, "flip");
 	BIND_MATERIAL_VALUE(heightmap_deep_parallax_flip_binormal, "flip");
 	BIND_MATERIAL_VALUE(grow, "amount");
+	BIND_MATERIAL_VALUE(wind_bend, "bend");
+	BIND_MATERIAL_VALUE(wind_height, "height");
+	BIND_MATERIAL_VALUE(wind_flutter, "flutter");
+	ClassRegistry::bind_method(D_METHOD("set_wind_enabled", "enable"), &BaseMaterial3D::set_wind_enabled);
+	ClassRegistry::bind_method(D_METHOD("is_wind_enabled"), &BaseMaterial3D::is_wind_enabled);
 	BIND_MATERIAL_VALUE(emission_operator, "operator");
 	BIND_MATERIAL_VALUE(ao_light_affect, "amount");
 	BIND_MATERIAL_VALUE(alpha_scissor_threshold, "threshold");
 	BIND_MATERIAL_VALUE(alpha_hash_scale, "threshold");
 	ClassRegistry::bind_method(D_METHOD("set_grow_enabled", "enable"), &BaseMaterial3D::set_grow_enabled);
 	ClassRegistry::bind_method(D_METHOD("is_grow_enabled"), &BaseMaterial3D::is_grow_enabled);
+	ClassRegistry::bind_method(D_METHOD("set_weather_enabled", "enable"), &BaseMaterial3D::set_weather_enabled);
+	ClassRegistry::bind_method(D_METHOD("is_weather_enabled"), &BaseMaterial3D::is_weather_enabled);
 	BIND_MATERIAL_VALUE(metallic_texture_channel, "channel");
 	BIND_MATERIAL_VALUE(roughness_texture_channel, "channel");
 	BIND_MATERIAL_VALUE(ao_texture_channel, "channel");
@@ -405,9 +415,18 @@ void BaseMaterial3D::_add_geometry_properties() {
 	_add_value_property(PropertyInfo(Variant::INT, "particles_anim_v_frames", PROPERTY_HINT_RANGE, "1,128,1"), "particles_anim_v_frames");
 	_add_value_property(PropertyInfo(Variant::BOOL, "particles_anim_loop"), "particles_anim_loop");
 
+	ADD_GROUP("Weather", "weather_");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "weather_enabled"), "set_weather_enabled", "is_weather_enabled");
+
 	ADD_GROUP("Grow", "grow_");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "grow", PROPERTY_HINT_GROUP_ENABLE), "set_grow_enabled", "is_grow_enabled");
 	_add_value_property(PropertyInfo(Variant::FLOAT, "grow_amount", PROPERTY_HINT_RANGE, "-16,16,0.001,suffix:m"), "grow");
+
+	ADD_GROUP("Wind", "wind_");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "wind", PROPERTY_HINT_GROUP_ENABLE), "set_wind_enabled", "is_wind_enabled");
+	_add_value_property(PropertyInfo(Variant::FLOAT, "wind_bend", PROPERTY_HINT_RANGE, "0,4,0.001,or_greater,suffix:m"), "wind_bend");
+	_add_value_property(PropertyInfo(Variant::FLOAT, "wind_height", PROPERTY_HINT_RANGE, "0.01,50,0.01,or_greater,suffix:m"), "wind_height");
+	_add_value_property(PropertyInfo(Variant::FLOAT, "wind_flutter", PROPERTY_HINT_RANGE, "0,0.5,0.001,or_greater,suffix:m"), "wind_flutter");
 
 	ADD_GROUP("Transform", "");
 	_add_flag("fixed_size", FLAG_FIXED_SIZE);

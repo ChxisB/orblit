@@ -1,7 +1,6 @@
 /**************************************************************************/
 /*  entity_spatial_editor_state.cpp                                       */
 
-#include "core/object/callable_mp.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/scene/spatial/entity_spatial_editor_plugin.h"
@@ -14,7 +13,6 @@
 #include "scene/ui/option_button.h"
 #include "scene/ui/popup_menu.h"
 #include "scene/ui/spin_box.h"
-#include "systems/rendering/rendering_system.h"
 
 namespace {
 
@@ -132,7 +130,7 @@ void Entity3DEditor::_apply_snap_state(const Dictionary &in_state) {
 }
 
 void Entity3DEditor::_apply_view_state(const Dictionary &in_state) {
-	EntityPanelRules::ViewLayout layout;
+	EntityPanelRules::ViewLayout layout{};
 	if (in_state.has("viewport_mode") && EntityPanelRules::find_layout_for_state_code(in_state["viewport_mode"], layout)) {
 		_menu_item_pressed(_get_layout_menu_id(layout));
 	}

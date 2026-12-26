@@ -3,6 +3,7 @@ from dist.utility.scons_hints import *
 
 Import("env")
 
+env.add_source_files(env.systems_sources, "dynamic_resolution.cpp")
 env.add_source_files(env.systems_sources, "instance_uniforms.cpp")
 env.add_source_files(env.systems_sources, "renderer_canvas_cull.cpp")
 env.add_source_files(env.systems_sources, "renderer_canvas_render.cpp")

@@ -12,6 +12,15 @@
 	<tutorials>
 	</tutorials>
 	<methods>
+		<method name="add_ripple">
+			<return type="void" />
+			<param index="0" name="world_point" type="Vector3" />
+			<param index="1" name="radius" type="float" />
+			<param index="2" name="depth" type="float" />
+			<description>
+				Calls [method Water3D.add_ripple] on the water under [param world_point] whose surface is nearest to its height. A [River3D] takes no ripples.
+			</description>
+		</method>
 		<method name="get_flow_at" qualifiers="const">
 			<return type="Vector3" />
 			<param index="0" name="world_point" type="Vector3" />

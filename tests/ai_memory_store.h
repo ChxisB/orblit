@@ -6,9 +6,9 @@
 #ifdef TOOLS_ENABLED
 
 #include "core/containers/hash_map.h"
-#include "editor/ai/ai_chat_settings.h"
+#include "editor/ai/ai_link_service.h"
 
-// An in-memory store for the keys, the choice and the link, so a test never touches the editor settings.
+// An in-memory store for the link, so a test never touches the editor settings.
 class AiMemoryStore {
 	HashMap<String, String> values;
 

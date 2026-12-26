@@ -264,6 +264,7 @@ private:
 	void _call_input_pause(const StringName &in_group_arg, CallInputType in_call_type, const Ref<InputEvent> &in_input, Viewport *in_viewport);
 
 	void _project_settings_changed();
+	void _apply_quality_tier();
 
 protected:
 	void _notification(int in_notification);

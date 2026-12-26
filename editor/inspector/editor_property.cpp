@@ -18,7 +18,6 @@
 #include "scene/property_utils.h"
 #include "scene/resources/prefab.h"
 #include "scene/scene_string_names.h"
-#include "scene/ui/separator.h"
 #include "systems/display/accessibility_system.h"
 #include "systems/display/display_system.h"
 

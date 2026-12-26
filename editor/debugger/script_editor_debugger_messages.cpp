@@ -4,7 +4,6 @@
 #include "core/debugger/remote_debugger.h"
 #include "core/input/input.h"
 #include "core/io/resource.h"
-#include "core/object/callable_mp.h"
 #include "editor/debugger/editor_expression_evaluator.h"
 #include "editor/debugger/script_editor_debugger.h"
 #include "editor/editor_log.h"
@@ -43,6 +42,7 @@ namespace {
 // Anything that is not listed here is offered to the editor's debugger plugins.
 const HashMap<String, ScriptEditorDebugger::MessageHandler> &ScriptEditorDebugger::_message_handlers() {
 	static const HashMap<String, MessageHandler> handlers = {
+		{ "assistant:reply", &ScriptEditorDebugger::_msg_assistant_reply },
 		{ "debug_enter", &ScriptEditorDebugger::_msg_debug_enter },
 		{ "debug_exit", &ScriptEditorDebugger::_msg_debug_exit },
 		{ "editor_shortcut_pressed", &ScriptEditorDebugger::_msg_editor_shortcut_pressed },
@@ -75,6 +75,12 @@ const HashMap<String, ScriptEditorDebugger::MessageHandler> &ScriptEditorDebugge
 		{ "window:title", &ScriptEditorDebugger::_msg_window_title },
 	};
 	return handlers;
+}
+
+void ScriptEditorDebugger::_msg_assistant_reply(uint64_t in_thread_id, const Array &in_data_arg) {
+	RETURN_IF(in_data_arg.size() != 2 || in_data_arg[1].get_type() != Variant::DICTIONARY);
+	assistant_answered = in_data_arg[0];
+	assistant_answer = in_data_arg[1];
 }
 
 void ScriptEditorDebugger::_parse_message(const String &in_msg_arg, uint64_t in_thread_id, const Array &in_data_arg) {

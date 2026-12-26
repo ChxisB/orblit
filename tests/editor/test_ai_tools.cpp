@@ -12,12 +12,16 @@ TEST_FORCE_LINK(test_ai_tools)
 #include "core/io/json.h"
 #include "core/object/class_registry.h"
 #include "core/object/object.h"
+#include "editor/ai/ai_build_tools.h"
 #include "editor/ai/ai_catalogue.h"
+#include "editor/ai/ai_file_tools.h"
 #include "editor/ai/ai_graph_shapes.h"
 #include "editor/ai/ai_graph_tools.h"
 #include "editor/ai/ai_guide.h"
 #include "editor/ai/ai_project_tools.h"
+#include "editor/ai/ai_reference_tools.h"
 #include "editor/ai/ai_render_tools.h"
+#include "editor/ai/ai_run_tools.h"
 #include "editor/ai/ai_scene_tools.h"
 #include "scene/stage/entity.h"
 #include "tests/test_utils.h"
@@ -37,10 +41,17 @@ class Fixture {
 		hooks.open = [](const String &) { return ERR_UNAVAILABLE; };
 		hooks.create = [](const String &, const String &) { return ERR_UNAVAILABLE; };
 		hooks.save = []() { return ERR_UNAVAILABLE; };
+		hooks.get_undo_name = [this]() { return steps.is_empty() ? undo_name : steps[steps.size() - 1].label; };
+		hooks.undo = [this]() {
+			undo_last();
+			return true;
+		};
 		return hooks;
 	}
 
 public:
+	// The name undo sees when no tool made a step, as when the person did.
+	String undo_name;
 	Vector<AiStep> steps;
 	AiCatalogue catalog;
 
@@ -245,6 +256,33 @@ TEST_CASE("[Editor][AiTools] The schema lists the required arguments only") {
 	CHECK(Array(schema["required"]).size() == 1);
 }
 
+TEST_CASE("[Editor][AiTools] entity_group changes a group, and undo takes back only a tool's step") {
+	Fixture fixture;
+	fixture.undo_name = "Move Entity";
+	CHECK(fixture.call("undo").get_code() == "refused");
+
+	REQUIRE_FALSE(fixture.call("entity_add", "{\"class\": \"Entity3D\", \"name\": \"Lamp\"}").is_error());
+	REQUIRE_FALSE(fixture.call("entity_group", "{\"path\": \"Lamp\", \"group\": \"lights\", \"action\": \"add\"}").is_error());
+	CHECK(fixture.find("Lamp")->is_in_group("lights"));
+	CHECK(Array(Dictionary(fixture.call("entity_get", "{\"path\": \"Lamp\"}").get_value())["groups"]).has("lights"));
+	// A batch may hold only what one undo step can take back.
+	CHECK(fixture.call("batch", "{\"calls\": [{\"tool\": \"undo\"}]}").get_code() == "refused");
+
+	REQUIRE_FALSE(fixture.call("undo").is_error());
+	CHECK_FALSE(fixture.find("Lamp")->is_in_group("lights"));
+}
+
+TEST_CASE("[Editor][AiTools] A path cannot leave the project and a value cannot build an object") {
+	Fixture fixture;
+	CHECK(fixture.call("scene_open", "{\"scene\": \"res://../secret.oscn\"}").get_code() == "bad_argument");
+	REQUIRE_FALSE(fixture.call("entity_add", "{\"class\": \"MeshInstance3D\", \"name\": \"Wall\"}").is_error());
+	const AiResult built = fixture.call("entity_set", "{\"path\": \"Wall\", \"values\": {\"custom_aabb\": \"Object(Entity)\"}}");
+	CHECK(built.get_code() == "bad_argument");
+	const AiResult plain = fixture.call("entity_set", "{\"path\": \"Wall\", \"values\": {\"custom_aabb\": \"AABB(1, 2, 3, 4, 5, 6)\"}}");
+	REQUIRE_FALSE_MESSAGE(plain.is_error(), plain.get_message());
+	CHECK(fixture.find("Wall")->get("custom_aabb") == Variant(AABB(Vector3(1, 2, 3), Vector3(4, 5, 6))));
+}
+
 // The tools that need no scene: the project, the graph scripts and the guide. A graph script lives under a res://
 // that points at a scratch folder, so the test writes no file into the source tree.
 class ToolsFixture {
@@ -252,6 +290,11 @@ class ToolsFixture {
 	AiProjectTools project;
 	AiGraphTools graph;
 	AiRenderTools render;
+	// These are only listed here too, so their hooks are empty.
+	AiFileTools files{ AiFileHooks() };
+	AiRunTools game{ AiRunHooks() };
+	AiBuildTools build{ AiBuildHooks() };
+	AiReferenceTools reference{ AiReferenceHooks() };
 	String old_resource_path;
 
 	static Vector<String> _find_files(const String &in_extension) {
@@ -310,6 +353,10 @@ public:
 		project.add_tools(catalog);
 		graph.add_tools(catalog);
 		render.add_tools(catalog);
+		files.add_tools(catalog);
+		game.add_tools(catalog);
+		build.add_tools(catalog);
+		reference.add_tools(catalog);
 		AiGuide::add_tools(catalog);
 		const String scratch = TestUtils::get_temp_path("ai_graphs");
 		DirAccess::make_dir_recursive_absolute(scratch);
@@ -419,7 +466,7 @@ TEST_CASE("[Editor][AiTools] Every tool the guide names is in the catalog") {
 	}
 	Fixture scene;
 	ToolsFixture tools;
-	const Vector<String> prefixes = String("scene_ entity_ signal_ graph_ project_ render_").split(" ");
+	const Vector<String> prefixes = String("scene_ entity_ signal_ graph_ project_ render_ file_ resource_ game_ tests_ export_ input_map autoload class_reference undo").split(" ");
 	for (const String &topic : AiGuide::get_topics()) {
 		const Vector<String> pieces = AiGuide::get_topic_text(topic).split("`");
 		// Odd pieces sit between two backticks.
@@ -473,6 +520,45 @@ TEST_CASE("[Editor][AiTools] A graph script is written, edited, wired and saved"
 	CHECK(fixture.written.size() == 2);
 }
 
+TEST_CASE("[Editor][AiTools] A function named after an engine callback starts with the arguments the engine passes") {
+	if (!has_graph_scripts()) {
+		return;
+	}
+	ToolsFixture fixture;
+	const String named = "\"path\": \"res://callbacks.ograph\"";
+	REQUIRE_FALSE(fixture.call("graph_create", vformat("{%s, \"base_type\": \"Entity3D\"}", named)).is_error());
+
+	const AiResult added = fixture.call("graph_function", vformat("{%s, \"action\": \"add\", \"name\": \"_frame\"}", named));
+	REQUIRE_FALSE(added.is_error());
+	CHECK(Dictionary(added.get_value()).has("entry"));
+	const Dictionary read = fixture.call("graph_read", vformat("{%s, \"function\": \"_frame\"}", named)).get_value();
+	const Array steps = Dictionary(read["function"])["steps"];
+	REQUIRE(steps.size() == 1);
+	const Array outputs = Dictionary(steps[0])["outputs"];
+	CHECK(JSON::stringify(outputs).contains("\"delta\""));
+
+	const AiResult plain = fixture.call("graph_function", vformat("{%s, \"action\": \"add\", \"name\": \"run\"}", named));
+	REQUIRE_FALSE(plain.is_error());
+	CHECK_FALSE(Dictionary(plain.get_value()).has("entry"));
+}
+
+TEST_CASE("[Editor][AiTools] Plain text for a parameter picked by name is quoted") {
+	if (!has_graph_scripts()) {
+		return;
+	}
+	ToolsFixture fixture;
+	const String named = "\"path\": \"res://names.ograph\"";
+	REQUIRE_FALSE(fixture.call("graph_create", vformat("{%s, \"base_type\": \"Entity3D\"}", named)).is_error());
+	REQUIRE_FALSE(fixture.call("graph_function", vformat("{%s, \"action\": \"add\", \"name\": \"run\"}", named)).is_error());
+	REQUIRE_FALSE(fixture.call("input_map", "{\"action\": \"set\", \"name\": \"test_jump\", \"events\": [{\"key\": \"Space\"}]}").is_error());
+
+	const AiResult added = fixture.call("graph_step", vformat("{%s, \"action\": \"add\", \"kind\": \"input_action\", \"parameters\": {\"action\": \"test_jump\"}}", named));
+	REQUIRE_FALSE(added.is_error());
+	const Dictionary step = Dictionary(added.get_value())["step"];
+	CHECK(String(Dictionary(step["parameters"])["action"]) == "\"test_jump\"");
+	CHECK_FALSE(fixture.call("input_map", "{\"action\": \"remove\", \"name\": \"test_jump\"}").is_error());
+}
+
 TEST_CASE("[Editor][AiTools] An edit that asks to save tells the hook, and one that does not stays in memory") {
 	if (!has_graph_scripts()) {
 		return;
@@ -507,6 +593,31 @@ TEST_CASE("[Editor][AiTools] An edit the engine refuses leaves the graph script 
 	CHECK(refused.is_error());
 	const Dictionary function = Dictionary(Dictionary(fixture.call("graph_read", vformat("{%s, \"function\": \"run\"}", named)).get_value())["function"]);
 	CHECK(Array(function["steps"]).size() == 1);
+}
+
+TEST_CASE("[Editor][AiTools] input_map sets, lists and removes an action") {
+	ToolsFixture fixture;
+	const AiResult set = fixture.call("input_map", "{\"action\": \"set\", \"name\": \"test_jump\", \"events\": [{\"key\": \"Space\"}, {\"joy_axis\": 1, \"value\": -1}]}");
+	REQUIRE_FALSE(set.is_error());
+	CHECK(fixture.saves == 1);
+	const Array actions = Dictionary(fixture.call("input_map", "{\"action\": \"list\"}").get_value())["actions"];
+	CHECK(JSON::stringify(actions).contains("test_jump"));
+	CHECK(JSON::stringify(actions).contains("Space"));
+
+	CHECK(fixture.call("input_map", "{\"action\": \"set\", \"name\": \"test_bad\", \"events\": [{\"key\": \"NoSuchKey\"}]}").get_code() == "bad_argument");
+	CHECK(fixture.call("input_map", "{\"action\": \"remove\", \"name\": \"ui_accept\"}").get_code() == "refused");
+	REQUIRE_FALSE(fixture.call("input_map", "{\"action\": \"remove\", \"name\": \"test_jump\"}").is_error());
+	CHECK_FALSE(ProjectSettings::get_singleton()->has_setting("input/test_jump"));
+}
+
+TEST_CASE("[Editor][AiTools] autoload takes a file of the project under a name that is free") {
+	ToolsFixture fixture;
+	CHECK(fixture.call("autoload", "{\"action\": \"set\", \"name\": \"Entity\", \"path\": \"res://field.oscn\"}").get_code() == "bad_argument");
+	CHECK(fixture.call("autoload", "{\"action\": \"set\", \"name\": \"TestMusic\", \"path\": \"res://nope.oscn\"}").get_code() == "not_found");
+	REQUIRE_FALSE(fixture.call("autoload", "{\"action\": \"set\", \"name\": \"TestMusic\", \"path\": \"res://field.oscn\"}").is_error());
+	CHECK(String(ProjectSettings::get_singleton()->get_setting("globals/TestMusic")) == "*res://field.oscn");
+	REQUIRE_FALSE(fixture.call("autoload", "{\"action\": \"remove\", \"name\": \"TestMusic\"}").is_error());
+	CHECK_FALSE(ProjectSettings::get_singleton()->has_setting("globals/TestMusic"));
 }
 
 TEST_CASE("[Editor][AiTools] A graph path outside res:// or without the extension is refused") {

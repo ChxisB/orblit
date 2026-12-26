@@ -233,6 +233,10 @@ bool sc_material_feedback() {
 	return ((sc_packed_2() >> 1) & 1U) != 0;
 }
 
+bool sc_multimesh_culled() {
+	return ((sc_packed_2() >> 2) & 1U) != 0;
+}
+
 layout(constant_id = 3) const bool sc_emulate_point_size = false;
 
 #ifdef POINT_SIZE_USED
@@ -443,5 +447,11 @@ layout(set = 2, binding = 0, std430) restrict readonly buffer Transforms {
 	vec4 data[];
 }
 transforms;
+
+// The instances a GPU culled multimesh draws, in draw order.
+layout(set = 2, binding = 1, std430) restrict readonly buffer VisibleInstances {
+	uint data[];
+}
+visible_instances;
 
 /* Set 3 User Material */

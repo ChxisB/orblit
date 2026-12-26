@@ -57,9 +57,10 @@ inline real_t halves(real_t t, real_t b, real_t c, real_t d) {
 	return SECOND(t * 2 - d, b + half, half, d);
 }
 
-template <Curve IN, Curve OUT, Curve IN_OUT = halves<IN, OUT>>
+// Windows headers define IN and OUT as empty macros, so the parameters need longer names.
+template <Curve EASE_IN, Curve EASE_OUT, Curve EASE_IN_OUT = halves<EASE_IN, EASE_OUT>>
 constexpr Family family() {
-	return { { IN, OUT, IN_OUT, halves<OUT, IN> } };
+	return { { EASE_IN, EASE_OUT, EASE_IN_OUT, halves<EASE_OUT, EASE_IN> } };
 }
 
 inline real_t linear(real_t t, real_t b, real_t c, real_t d) {

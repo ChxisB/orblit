@@ -11,6 +11,9 @@
 struct WaterReading {
 	bool over_water = false;
 	float height = 0.0f;
+	// How much of the height is ripples. A body floats on the rest, or its own splash would dig
+	// a hole under it, to fall into and splash again.
+	float ripple = 0.0f;
 	Vector3 flow;
 };
 
@@ -19,6 +22,8 @@ struct WaterReading {
 class WaterSurface {
 public:
 	virtual WaterReading read(const Vector3 &in_world_point) const = 0;
+	// Pushes the surface down in a round patch, so rings spread. Only water that ripples takes it.
+	virtual void add_ripple(const Vector3 &in_world_point, float in_radius, float in_depth) {}
 	virtual ~WaterSurface() = default;
 };
 
@@ -29,9 +34,13 @@ class WaterSystem final : public Object {
 
 	static inline WaterSystem *singleton = nullptr;
 
-	LocalVector<const WaterSurface *> surfaces;
+	LocalVector<WaterSurface *> surfaces;
 
-	WaterReading read_highest(const Vector3 &in_world_point) const;
+	struct Nearest {
+		WaterSurface *surface = nullptr;
+		WaterReading reading;
+	};
+	Nearest nearest_to(const Vector3 &in_world_point) const;
 
 protected:
 	static void register_members();
@@ -39,13 +48,19 @@ protected:
 public:
 	static WaterSystem *get_singleton() { return singleton; }
 
-	void add_surface(const WaterSurface *in_surface);
-	void remove_surface(const WaterSurface *in_surface);
+	void add_surface(WaterSurface *in_surface);
+	void remove_surface(WaterSurface *in_surface);
 	int get_surface_count() const { return surfaces.size(); }
 
+	// The one read behind the three answers below, for a caller that wants more than one.
+	WaterReading read_highest(const Vector3 &in_world_point) const;
+	// The water whose height is nearest the point's, so a boat under a raised pond stays out of it.
+	WaterReading read_nearest(const Vector3 &in_world_point) const { return nearest_to(in_world_point).reading; }
 	bool is_over_water(const Vector3 &in_world_point) const;
 	float get_height_at(const Vector3 &in_world_point) const;
 	Vector3 get_flow_at(const Vector3 &in_world_point) const;
+	// Ripples the water under the point that is nearest to its height.
+	void add_ripple(const Vector3 &in_world_point, float in_radius, float in_depth);
 
 	WaterSystem();
 	~WaterSystem();

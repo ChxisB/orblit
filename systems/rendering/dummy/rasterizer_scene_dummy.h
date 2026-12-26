@@ -29,6 +29,7 @@ public:
 		virtual void reset_motion_vectors() override {}
 		virtual void set_pivot_data(float in_sorting_offset, bool in_use_aabb_center) override {}
 		virtual void set_lod_bias(float in_lod_bias) override {}
+		virtual void set_extra_cull_margin(float in_margin) override {}
 		virtual void set_layer_mask(uint32_t in_layer_mask) override {}
 		virtual void set_fade_range(bool in_enable_near, float in_near_begin, float in_near_end, bool in_enable_far, float in_far_begin, float in_far_end) override {}
 		virtual void set_parent_fade_alpha(float in_alpha) override {}

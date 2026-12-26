@@ -701,6 +701,7 @@ void copy_state_to_geometry(RenderGeometryInstance &out_target, Inst &in_source)
 	out_target.set_layer_mask(in_source.layer_mask);
 	out_target.set_pivot_data(in_source.sorting_offset, in_source.use_aabb_center);
 	out_target.set_lod_bias(in_source.lod_bias);
+	out_target.set_extra_cull_margin(in_source.extra_margin);
 	out_target.set_transparency(in_source.transparency);
 	out_target.set_use_baked_light(in_source.baked_light);
 	out_target.set_use_dynamic_gi(in_source.dynamic_gi);
@@ -1601,6 +1602,7 @@ bool sync_geometry(const RendererSceneCull &in_cull, Inst *in_inst) {
 
 	RETURN_VALUE_IF_NULL(geom->geometry_instance, false);
 	geom->geometry_instance->set_transform(in_inst->transform, in_inst->aabb, in_inst->transformed_aabb);
+	geom->geometry_instance->set_extra_cull_margin(in_inst->extra_margin);
 	if (in_inst->teleported) {
 		geom->geometry_instance->reset_motion_vectors();
 	}

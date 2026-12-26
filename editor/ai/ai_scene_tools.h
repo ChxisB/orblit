@@ -17,6 +17,9 @@ struct AiSceneHooks {
 	std::function<Error(const String &in_scene_arg)> open;
 	std::function<Error(const String &in_scene_arg, const String &in_class)> create;
 	std::function<Error()> save;
+	// The name of the step undo would take back. Empty when there is none.
+	std::function<String()> get_undo_name;
+	std::function<bool()> undo;
 };
 
 // Where a new entity goes: under a parent, at a place among its siblings, with the entities the scene owns.
@@ -39,7 +42,6 @@ class AiSceneTools {
 
 	// The entity at a path. A failure says what is wrong with the path or the scene.
 	Entity *_find(const String &in_path, AiResult &out_failure) const;
-	static Dictionary _describe_property(const PropertyInfo &in_info, const Variant &in_value);
 	static Array _describe_signals(Entity *in_root, Entity *in_entity);
 
 	AiResult _outline(const AiArgs &) const;
@@ -55,6 +57,8 @@ class AiSceneTools {
 	AiResult _duplicate(const AiArgs &in_args) const;
 	AiResult _instance(const AiArgs &in_args) const;
 	AiResult _set_script(const AiArgs &in_args) const;
+	AiResult _group(const AiArgs &in_args) const;
+	AiResult _undo(const AiArgs &) const;
 	AiResult _connect(const AiArgs &in_args, bool in_connect) const;
 	AiResult _classes(const AiArgs &) const;
 

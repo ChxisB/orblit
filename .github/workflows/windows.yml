@@ -12,6 +12,7 @@ env:
     dev_mode=yes
     module_text_system_fallback_enabled=yes
     debug_symbols=no
+    --keep-going
   SCONS_CACHE_MSVC_CONFIG: true
   PYTHONIOENCODING: utf8
 

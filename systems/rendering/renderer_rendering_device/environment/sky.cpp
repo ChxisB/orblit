@@ -1403,13 +1403,16 @@ void SkyRD::update_res_buffers(Ref<RenderSceneBuffersRD> in_render_buffers, RID 
 
 	Sky *sky = get_sky(RendererSceneRenderRD::get_singleton()->environment_get_sky(in_env));
 
+	// The full pass reads the alpha these passes write, and the Mobile color format has two bits of it.
+	const RenderingDevice::DataFormat res_format = RenderingDevice::DATA_FORMAT_R16G16B16A16_SFLOAT;
+
 	if (shader_data->uses_quarter_res) {
 		PipelineCacheRD *pipeline = &shader_data->pipelines[is_multiview ? SKY_VERSION_QUARTER_RES_MULTIVIEW : SKY_VERSION_QUARTER_RES];
 
 		// Grab texture and framebuffer from cache, create if needed...
 		uint32_t usage_bits = RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT;
 		Size2i quarter_size = sky->screen_size / 4;
-		RID texture = in_render_buffers->create_texture(RB_SCOPE_SKY, RB_QUARTER_TEXTURE, texture_format, usage_bits, RenderingDevice::TEXTURE_SAMPLES_1, quarter_size);
+		RID texture = in_render_buffers->create_texture(RB_SCOPE_SKY, RB_QUARTER_TEXTURE, res_format, usage_bits, RenderingDevice::TEXTURE_SAMPLES_1, quarter_size);
 		RID framebuffer = FramebufferCacheRD::get_singleton()->get_cache_multiview(sky_scene_state.view_count, texture);
 
 		RID texture_uniform_set = sky->get_textures(SKY_TEXTURE_SET_QUARTER_RES, sky_shader.get_default_shader_rd(is_multiview), is_multiview, in_render_buffers);
@@ -1425,7 +1428,7 @@ void SkyRD::update_res_buffers(Ref<RenderSceneBuffersRD> in_render_buffers, RID 
 		// Grab texture and framebuffer from cache, create if needed...
 		uint32_t usage_bits = RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT;
 		Size2i half_size = sky->screen_size / 2;
-		RID texture = in_render_buffers->create_texture(RB_SCOPE_SKY, RB_HALF_TEXTURE, texture_format, usage_bits, RenderingDevice::TEXTURE_SAMPLES_1, half_size);
+		RID texture = in_render_buffers->create_texture(RB_SCOPE_SKY, RB_HALF_TEXTURE, res_format, usage_bits, RenderingDevice::TEXTURE_SAMPLES_1, half_size);
 		RID framebuffer = FramebufferCacheRD::get_singleton()->get_cache_multiview(sky_scene_state.view_count, texture);
 
 		RID texture_uniform_set = sky->get_textures(SKY_TEXTURE_SET_HALF_RES, sky_shader.get_default_shader_rd(is_multiview), is_multiview, in_render_buffers);

@@ -4849,6 +4849,28 @@ float Viewport::get_scaling_3d_scale() const {
 	return scaling_3d_scale;
 }
 
+void Viewport::set_scaling_3d_target_fps(int in_target_fps) {
+	ERR_MAIN_THREAD_GUARD;
+	scaling_3d_target_fps = MAX(in_target_fps, 0);
+	RS::get_singleton()->viewport_set_dynamic_resolution(viewport, scaling_3d_target_fps, scaling_3d_min_scale);
+}
+
+int Viewport::get_scaling_3d_target_fps() const {
+	ERR_READ_THREAD_GUARD_V(0);
+	return scaling_3d_target_fps;
+}
+
+void Viewport::set_scaling_3d_min_scale(float in_min_scale) {
+	ERR_MAIN_THREAD_GUARD;
+	scaling_3d_min_scale = CLAMP(in_min_scale, 0.1, 2.0);
+	RS::get_singleton()->viewport_set_dynamic_resolution(viewport, scaling_3d_target_fps, scaling_3d_min_scale);
+}
+
+float Viewport::get_scaling_3d_min_scale() const {
+	ERR_READ_THREAD_GUARD_V(0);
+	return scaling_3d_min_scale;
+}
+
 void Viewport::set_fsr_sharpness(float in_fsr_sharpness) {
 	ERR_MAIN_THREAD_GUARD;
 	if (fsr_sharpness == in_fsr_sharpness) {
@@ -5088,6 +5110,10 @@ void Viewport::register_members() {
 	ClassRegistry::bind_method(D_METHOD("is_using_xr"), &Viewport::is_using_xr);
 #endif // XR_DISABLED
 
+	ClassRegistry::bind_method(D_METHOD("set_scaling_3d_target_fps", "target_fps"), &Viewport::set_scaling_3d_target_fps);
+	ClassRegistry::bind_method(D_METHOD("get_scaling_3d_target_fps"), &Viewport::get_scaling_3d_target_fps);
+	ClassRegistry::bind_method(D_METHOD("set_scaling_3d_min_scale", "min_scale"), &Viewport::set_scaling_3d_min_scale);
+	ClassRegistry::bind_method(D_METHOD("get_scaling_3d_min_scale"), &Viewport::get_scaling_3d_min_scale);
 	ClassRegistry::bind_method(D_METHOD("set_scaling_3d_mode", "scaling_3d_mode"), &Viewport::set_scaling_3d_mode);
 	ClassRegistry::bind_method(D_METHOD("get_scaling_3d_mode"), &Viewport::get_scaling_3d_mode);
 
@@ -5139,6 +5165,8 @@ void Viewport::register_members() {
 	ADD_GROUP("Scaling 3D", "");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "scaling_3d_mode", PROPERTY_HINT_ENUM, "Nearest (Fastest):5,Bilinear (Fastest):0,FSR 1.0 (Fast):1,FSR 2.2 (Slow):2,MetalFX (Spatial - Fast):3,MetalFX (Temporal - Slow):4"), "set_scaling_3d_mode", "get_scaling_3d_mode");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "scaling_3d_scale", PROPERTY_HINT_RANGE, "0.1,2.0,0.0001"), "set_scaling_3d_scale", "get_scaling_3d_scale");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "scaling_3d_target_fps", PROPERTY_HINT_RANGE, "0,240,1,or_greater"), "set_scaling_3d_target_fps", "get_scaling_3d_target_fps");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "scaling_3d_min_scale", PROPERTY_HINT_RANGE, "0.1,1.0,0.01"), "set_scaling_3d_min_scale", "get_scaling_3d_min_scale");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "texture_mipmap_bias", PROPERTY_HINT_RANGE, "-2,2,0.001"), "set_texture_mipmap_bias", "get_texture_mipmap_bias");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "anisotropic_filtering_level", PROPERTY_HINT_ENUM, String::utf8("Disabled (Fastest),2× (Faster),4× (Fast),8× (Average),16x (Slow)")), "set_anisotropic_filtering_level", "get_anisotropic_filtering_level");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "fsr_sharpness", PROPERTY_HINT_RANGE, "0,2,0.01"), "set_fsr_sharpness", "get_fsr_sharpness");

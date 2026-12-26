@@ -7,6 +7,7 @@
 #include "../network_session.h"
 #include "../network_transport.h"
 
+#include "core/config/project_settings.h"
 #include "core/os/os.h"
 #include "tests/signal_watcher.h"
 #include "tests/test_macros.h"
@@ -163,6 +164,7 @@ TEST_CASE("[NetworkLobby] Changes come in a fixed order") {
 TEST_CASE("[NetworkSession] Transports are found by name") {
 	CHECK_EQ(NetworkTransport::find_class("ENet"), StringName("ENetTransport"));
 	CHECK_EQ(NetworkTransport::find_class("WebSocket"), StringName("WebSocketTransport"));
+	CHECK_EQ(NetworkTransport::find_class("Photon"), StringName("PhotonTransport"));
 	CHECK(NetworkTransport::find_class("").is_empty());
 	CHECK(NetworkTransport::find_class("Nope").is_empty());
 	// A class that is not a transport is not one by its name alone.
@@ -171,6 +173,23 @@ TEST_CASE("[NetworkSession] Transports are found by name") {
 	const Vector<String> names = NetworkSession::get_transports();
 	CHECK(names.has("ENet"));
 	CHECK(names.has("WebSocket"));
+}
+
+TEST_CASE("[NetworkSession] The project picks the first transport") {
+	ProjectSettings *settings = ProjectSettings::get_singleton();
+	const Variant old_transport = settings->get_setting("network/session/transport");
+	const auto transport_of_new_session = [settings](const String &in_setting) {
+		settings->set_setting("network/session/transport", in_setting);
+		NetworkSession *session = heap_new(NetworkSession);
+		const String transport = session->get_transport();
+		heap_delete(session);
+		return transport;
+	};
+	CHECK_EQ(transport_of_new_session("WebSocket"), "WebSocket");
+	MUTE_ERROR_PRINTING;
+	CHECK_EQ(transport_of_new_session("Nope"), "ENet");
+	UNMUTE_ERROR_PRINTING;
+	settings->set_setting("network/session/transport", old_transport);
 }
 
 TEST_CASE("[NetworkSession] Settings are checked") {
@@ -187,6 +206,8 @@ TEST_CASE("[NetworkSession] Settings are checked") {
 	CHECK_EQ(session->host(PORT, NetworkLobby::MAX_PLAYERS + 1, "Ana"), ERR_INVALID_PARAMETER);
 	CHECK_EQ(session->join("", PORT, "Ana"), ERR_INVALID_PARAMETER);
 	CHECK_EQ(session->join("127.0.0.1", 0, "Ana"), ERR_INVALID_PARAMETER);
+	CHECK_EQ(session->host_room("den", 4, "Ana"), ERR_UNAVAILABLE);
+	CHECK_EQ(session->join_room("den", "Ana"), ERR_UNAVAILABLE);
 	CHECK_EQ(session->set_ready(true), ERR_UNCONFIGURED);
 	CHECK_EQ(session->start(), ERR_UNAUTHORIZED);
 	CHECK_EQ(session->get_local_id(), 0);
@@ -330,6 +351,27 @@ TEST_CASE("[NetworkSession] A client learns that the host left") {
 	CHECK(client->get_player_ids().is_empty());
 
 	SIGNAL_UNWATCH(client, "failed");
+	heap_delete(client);
+	heap_delete(host);
+}
+
+TEST_CASE("[NetworkSession] A host can leave when a player joins or leaves") {
+	NetworkSession *host = heap_new(NetworkSession);
+	NetworkSession *client = heap_new(NetworkSession);
+	REQUIRE_EQ(host->host(PORT, 4, "Ana"), OK);
+	host->connect("player_joined", Callable(host, "leave").unbind(2), Object::CONNECT_ONE_SHOT);
+	REQUIRE_EQ(client->join("127.0.0.1", PORT, "Bo"), OK);
+	REQUIRE(wait_until(host, client, [&]() { return host->get_state() == NetworkSession::STATE_IDLE; }));
+	client->leave();
+
+	REQUIRE_EQ(host->host(PORT, 4, "Ana"), OK);
+	REQUIRE_EQ(client->join("127.0.0.1", PORT, "Bo"), OK);
+	REQUIRE(wait_until(host, client, [&]() { return client->get_state() == NetworkSession::STATE_LOBBY; }));
+	host->connect("player_left", Callable(host, "leave").unbind(1), Object::CONNECT_ONE_SHOT);
+	client->leave();
+	REQUIRE(wait_until(host, client, [&]() { return host->get_state() == NetworkSession::STATE_IDLE; }));
+	CHECK(host->get_player_ids().is_empty());
+
 	heap_delete(client);
 	heap_delete(host);
 }

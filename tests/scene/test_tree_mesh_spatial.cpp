@@ -11,6 +11,7 @@ TEST_FORCE_LINK(test_tree_mesh_spatial)
 #include "scene/resources/mesh.h"
 #include "scene/resources/spatial/tree_mesh_spatial.h"
 #include "tests/signal_watcher.h"
+#include "tests/test_tools.h"
 
 namespace TestTreeMesh3D {
 
@@ -94,7 +95,8 @@ TEST_CASE("[TreeMesh3D] Leaves are quads on the last level, and can be switched 
 	// Only the 3 branches of the last level carry leaves. A quad has 4 vertices.
 	Ref<ArrayMesh> mesh = tree->build_mesh();
 	REQUIRE(mesh->get_surface_count() == 2);
-	CHECK(vertex_count(mesh, LEAVES) == 3 * 5 * 4);
+	// The far levels add 8 and 4 larger quads after the 15 near ones.
+	CHECK(vertex_count(mesh, LEAVES) == (15 + 8 + 4) * 4);
 	CHECK(PackedInt32Array(mesh->surface_get_arrays(LEAVES)[Mesh::ARRAY_INDEX]).size() == 3 * 5 * 6);
 
 	tree->set_leaves_enabled(false);
@@ -196,6 +198,105 @@ TEST_CASE("[TreeMesh3D] Settings are clamped to what the generator can build") {
 	CHECK(tree->get_growth() == 1.0f);
 	tree->set_trunk_height(-1.0f);
 	CHECK(tree->get_trunk_height() > 0.0f);
+}
+
+TEST_CASE("[TreeMesh3D] Far trees draw fewer triangles of the same vertices") {
+	Ref<TreeMesh3D> tree = heap_new(TreeMesh3D);
+	const Ref<ArrayMesh> mesh = tree->build_mesh();
+	for (int surface = 0; surface < mesh->get_surface_count(); surface++) {
+		const PackedInt32Array full = mesh->surface_get_arrays(surface)[Mesh::ARRAY_INDEX];
+		const Dictionary lods = mesh->surface_get_lods(surface);
+		REQUIRE(lods.size() == 2);
+		const Array errors = lods.keys();
+		CHECK(float(errors[0]) > 0.0f);
+		CHECK(float(errors[1]) > float(errors[0]));
+		const PackedInt32Array finer = lods[errors[0]];
+		const PackedInt32Array coarser = lods[errors[1]];
+		CHECK(finer.size() < full.size());
+		CHECK(coarser.size() < finer.size());
+		for (const int32_t index : coarser) {
+			REQUIRE(index >= 0);
+			REQUIRE(index < vertex_count(mesh, surface));
+		}
+	}
+}
+
+TEST_CASE("[TreeMesh3D] The nearer level halves the rings and the farther one drops the twigs") {
+	// A trunk, 2 branches and 4 twigs, each 2 segments of 3 sides.
+	const Ref<ArrayMesh> mesh = bare_tree(2, 2)->build_mesh();
+	const Dictionary lods = mesh->surface_get_lods(TRUNK);
+	const Array errors = lods.keys();
+	CHECK(PackedInt32Array(mesh->surface_get_arrays(TRUNK)[Mesh::ARRAY_INDEX]).size() == 7 * 2 * 3 * 6);
+	CHECK(PackedInt32Array(lods[errors[0]]).size() == 7 * 1 * 3 * 6);
+	CHECK(PackedInt32Array(lods[errors[1]]).size() == 3 * 1 * 3 * 6);
+}
+
+float covered_area(const PackedVector3Array &in_vertices, const PackedInt32Array &in_indices) {
+	float area = 0.0f;
+	for (int i = 0; i < in_indices.size(); i += 3) {
+		const Vector3 first = in_vertices[in_indices[i]];
+		area += (in_vertices[in_indices[i + 1]] - first).cross(in_vertices[in_indices[i + 2]] - first).length() * 0.5f;
+	}
+	return area;
+}
+
+TEST_CASE("[TreeMesh3D] Fewer, larger leaves cover as much as all of them") {
+	Ref<TreeMesh3D> tree = heap_new(TreeMesh3D);
+	const Ref<ArrayMesh> mesh = tree->build_mesh();
+	const Array leaves = mesh->surface_get_arrays(LEAVES);
+	const PackedVector3Array vertices = leaves[Mesh::ARRAY_VERTEX];
+	const float full = covered_area(vertices, leaves[Mesh::ARRAY_INDEX]);
+	const Dictionary lods = mesh->surface_get_lods(LEAVES);
+	for (const Variant &error : lods.keys()) {
+		const PackedInt32Array indices = lods[error];
+		CHECK(covered_area(vertices, indices) == doctest::Approx(full).epsilon(0.01));
+	}
+}
+
+TEST_CASE("[TreeMesh3D] Far triangles face out like near ones") {
+	Ref<TreeMesh3D> tree = heap_new(TreeMesh3D);
+	const Ref<ArrayMesh> mesh = tree->build_mesh();
+	for (int surface = 0; surface < mesh->get_surface_count(); surface++) {
+		const Array arrays = mesh->surface_get_arrays(surface);
+		const PackedVector3Array vertices = arrays[Mesh::ARRAY_VERTEX];
+		const PackedVector3Array normals = arrays[Mesh::ARRAY_NORMAL];
+		const Dictionary lods = mesh->surface_get_lods(surface);
+		for (const Variant &error : lods.keys()) {
+			const PackedInt32Array indices = lods[error];
+			for (int i = 0; i < indices.size(); i += 3) {
+				const Plane face(vertices[indices[i]], vertices[indices[i + 1]], vertices[indices[i + 2]]);
+				REQUIRE(face.normal.dot(normals[indices[i]]) > 0.0f);
+			}
+		}
+	}
+}
+
+TEST_CASE("[TreeMesh3D] A tree with nothing to thin has no levels and prints nothing") {
+	Ref<TreeMesh3D> tree = bare_tree(0, 1);
+	tree->set_length_segments(1);
+	tree->set_leaves_per_branch(1);
+	ErrorDetector errors;
+	const Ref<ArrayMesh> mesh = tree->build_mesh();
+	CHECK_FALSE(errors.has_error);
+	CHECK(mesh->surface_get_lods(TRUNK).is_empty());
+	CHECK(mesh->surface_get_lods(LEAVES).is_empty());
+}
+
+TEST_CASE("[TreeMesh3D] No level strips a sparse twig bare") {
+	Ref<TreeMesh3D> tree = bare_tree(2, 2);
+	tree->set_leaves_per_branch(1);
+	CHECK(tree->build_mesh()->surface_get_lods(LEAVES).is_empty());
+	tree->set_leaves_per_branch(2);
+	CHECK(tree->build_mesh()->surface_get_lods(LEAVES).size() == 1);
+}
+
+TEST_CASE("[TreeMesh3D] Skipping rings of a straight trunk costs nothing when no side goes") {
+	ErrorDetector errors;
+	const Ref<ArrayMesh> mesh = bare_tree(0, 1)->build_mesh();
+	CHECK_FALSE(errors.has_error);
+	const Array costs = mesh->surface_get_lods(TRUNK).keys();
+	REQUIRE(costs.size() == 1);
+	CHECK(float(costs[0]) < 0.01f);
 }
 
 TEST_CASE("[TreeMesh3D] A change emits changed") {

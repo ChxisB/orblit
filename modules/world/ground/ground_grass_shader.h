@@ -226,7 +226,7 @@ void fragment() {
 )GLSL";
 
 inline String get_code() {
-	return String(CODE).replace("// ground lookup", GroundShader::LOOKUP);
+	return String(CODE).replace("// ground lookup", GroundShader::get_lookup());
 }
 
 } // namespace GroundGrassShader

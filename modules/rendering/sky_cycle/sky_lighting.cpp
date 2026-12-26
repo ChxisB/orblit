@@ -20,6 +20,11 @@ constexpr real_t FOG_SUN_SCATTER_PER_HAZE = 0.1;
 // Moonlight reads cool against the warm lamps of a night scene.
 const Color MOON_LIGHT(0.6, 0.7, 1.0);
 
+// The share of the direct light a full overcast stops, and how bright it leaves
+// the gray of the air against the color it had.
+constexpr real_t OVERCAST_SHADE = 0.85;
+constexpr real_t OVERCAST_AIR = 0.8;
+
 real_t above_horizon(real_t in_height_arg) {
 	return Math::smoothstep(-HORIZON_BAND, HORIZON_BAND, in_height_arg);
 }
@@ -36,15 +41,18 @@ SkyLightingState SkyLighting::solve(const SkyScatterState &in_scatter, const Sky
 	if (peak > CMP_EPSILON) {
 		state.sun_color = Color(light.x / peak, light.y / peak, light.z / peak);
 	}
-	state.sun_energy = in_options.sun_energy * peak * above_horizon(in_solution.sun.y);
+	const real_t unshaded = 1.0 - OVERCAST_SHADE * in_options.overcast;
+	state.sun_energy = in_options.sun_energy * peak * above_horizon(in_solution.sun.y) * unshaded;
 
 	state.moon_color = MOON_LIGHT;
-	state.moon_energy = in_options.moon_energy * in_solution.moon_illumination * above_horizon(in_solution.moon.y) * in_scatter.night_amount;
+	state.moon_energy = in_options.moon_energy * in_solution.moon_illumination * above_horizon(in_solution.moon.y) * in_scatter.night_amount * unshaded;
 
 	state.ambient_sky_contribution = in_scatter.day_amount;
 	state.exposure = Math::lerp(NIGHT_EXPOSURE, real_t(1), in_scatter.day_amount);
 
-	state.fog_color = Color(in_scatter.horizon_color.x, in_scatter.horizon_color.y, in_scatter.horizon_color.z);
+	const Color air(in_scatter.horizon_color.x, in_scatter.horizon_color.y, in_scatter.horizon_color.z);
+	const real_t gray = air.get_luminance() * OVERCAST_AIR;
+	state.fog_color = air.lerp(Color(gray, gray, gray), in_options.overcast);
 	state.fog_sun_scatter = MIN(in_options.haze * FOG_SUN_SCATTER_PER_HAZE, real_t(1));
 	state.fog_aerial_perspective = MIN(in_options.haze, real_t(1));
 	return state;
