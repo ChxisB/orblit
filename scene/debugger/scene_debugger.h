@@ -88,6 +88,7 @@ private:
 	static Error _msg_runtime_node_select_set_avoid_locked(const Array &in_args);
 	static Error _msg_runtime_node_select_set_prefer_group(const Array &in_args);
 	static Error _msg_rq_screenshot(const Array &in_args);
+	static Error _msg_assistant(const Array &in_args);
 	static Error _msg_report_window_focused(const Array &in_args);
 
 #ifndef PLANAR_DISABLED

@@ -16,8 +16,6 @@
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/create_dialog.h"
 #include "editor/widgets/editor_file_dialog.h"
-#include "scene/planar/entity_planar.h"
-#include "scene/resources/prefab.h"
 #include "scene/resources/style_box_flat.h"
 #include "scene/ui/label.h"
 #include "scene/ui/menu_button.h"

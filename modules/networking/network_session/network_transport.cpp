@@ -30,16 +30,28 @@ bool NetworkTransport::is_available() const {
 	return ClassRegistry::class_exists(get_peer_class());
 }
 
+Ref<MultiplayerPeer> NetworkTransport::create_host(int in_port_arg, int in_max_players, Error &out_error_arg) const {
+	return open_peer("create_server", Array{ in_port_arg, in_max_players }, out_error_arg);
+}
+
+Ref<MultiplayerPeer> NetworkTransport::create_client(const String &in_address, int in_port_arg, Error &out_error_arg) const {
+	return open_peer("create_client", Array{ in_address, in_port_arg }, out_error_arg);
+}
+
+Ref<MultiplayerPeer> NetworkTransport::create_room(const String &in_room, int in_max_players, Error &out_error_arg) const {
+	return open_peer("create_room", Array{ in_room, in_max_players }, out_error_arg);
+}
+
+Ref<MultiplayerPeer> NetworkTransport::join_room(const String &in_room, Error &out_error_arg) const {
+	return open_peer("join_room", Array{ in_room }, out_error_arg);
+}
+
 StringName ENetTransport::get_peer_class() const {
 	return "ENetMultiplayerPeer";
 }
 
-Ref<MultiplayerPeer> ENetTransport::create_host(int in_port_arg, int in_max_players, Error &out_error_arg) const {
-	return open_peer("create_server", Array{ in_port_arg, in_max_players }, out_error_arg);
-}
-
-Ref<MultiplayerPeer> ENetTransport::create_client(const String &in_address, int in_port_arg, Error &out_error_arg) const {
-	return open_peer("create_client", Array{ in_address, in_port_arg }, out_error_arg);
+StringName PhotonTransport::get_peer_class() const {
+	return "PhotonMultiplayerPeer";
 }
 
 StringName WebSocketTransport::get_peer_class() const {

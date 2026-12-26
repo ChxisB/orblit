@@ -6,6 +6,7 @@
 #include "core/config/project_settings.h"
 #include "core/version.h"
 #include "scene/resources/texture.h"
+#include "scene/resources/world_wind.h"
 
 #include "modules/modules_enabled.gen.h" // IWYU pragma: keep. For texture_streaming.
 
@@ -200,6 +201,29 @@ constexpr const char *UV2_WEIGHTS = R"(	uv2_power_normal /= dot(uv2_power_normal
 constexpr const char *GROW = R"(
 	// Grow: Enabled
 	VERTEX += NORMAL * grow;
+)";
+constexpr const char *WIND_UNIFORMS = R"(
+uniform float wind_bend : hint_range(0.0, 4.0, 0.001);
+uniform float wind_height : hint_range(0.01, 50.0, 0.01);
+uniform float wind_flutter : hint_range(0.0, 0.5, 0.001);
+)";
+// Bend is the lean at full height in a wind of 10 meters per second.
+// shortcut: the slow lean writes no motion vectors. Add them if temporal
+// filters smear swaying trunks.
+constexpr const char *WIND = R"(
+	// Wind: Enabled
+	float wind_lean = clamp(VERTEX.y / wind_height, 0.0, 1.0);
+	float wind_beat = sin(TIME * 13.0 + dot(VERTEX, vec3(3.1, 2.3, 2.7)));
+	vec3 wind_push = world_wind_at(MODEL_MATRIX[3].xyz) * (0.1 * wind_bend * wind_lean * wind_lean);
+	wind_push += wind_beat * wind_flutter * wind_lean * min(length(orblit_wind.xyz) * 0.1, 1.0);
+)";
+// The push is in the world, so it goes back through the basis that places the vertex.
+constexpr const char *WIND_MODEL_BASIS = R"(	mat3 wind_basis = mat3(MODEL_MATRIX);
+)";
+constexpr const char *WIND_BILLBOARD_BASIS = R"(	mat3 wind_basis = mat3(INV_VIEW_MATRIX * MODELVIEW_MATRIX);
+)";
+constexpr const char *WIND_APPLY = R"(	vec3 wind_size = vec3(dot(wind_basis[0], wind_basis[0]), dot(wind_basis[1], wind_basis[1]), dot(wind_basis[2], wind_basis[2]));
+	VERTEX += (wind_push * wind_basis) / wind_size;
 )";
 constexpr const char *Z_CLIP = R"(
 	Z_CLIP_SCALE = z_clip_scale;
@@ -783,6 +807,9 @@ void BaseMaterialShaderWriter::_write_uv_uniforms() {
 	code += UV_UNIFORMS;
 	_add_if(_has_flag(BaseMaterial3D::FLAG_USE_Z_CLIP_SCALE), "uniform float z_clip_scale : hint_range(0.01, 1.0, 0.01);\n");
 	_add_if(_has_flag(BaseMaterial3D::FLAG_USE_FOV_OVERRIDE), "uniform float fov_override : hint_range(1.0, 179.0, 0.1);\n");
+	// Declares the function that vertex() calls, so it comes first.
+	_add_if(material.is_wind_enabled(), WorldWind::SHADER_FUNCTION);
+	_add_if(material.is_wind_enabled(), WIND_UNIFORMS);
 }
 
 void BaseMaterialShaderWriter::_write_vertex() {
@@ -803,6 +830,7 @@ void BaseMaterialShaderWriter::_write_vertex() {
 	_write_triplanar_basis();
 	_write_triplanar_positions();
 	_add_if(material.is_grow_enabled(), GROW);
+	_write_wind();
 	_add_if(_has_flag(BaseMaterial3D::FLAG_USE_Z_CLIP_SCALE), Z_CLIP);
 	_add_if(_has_flag(BaseMaterial3D::FLAG_USE_FOV_OVERRIDE), FOV_OVERRIDE);
 	code += "}\n";
@@ -830,6 +858,15 @@ void BaseMaterialShaderWriter::_write_billboard() {
 	_add_if(_has_flag(BaseMaterial3D::FLAG_BILLBOARD_KEEP_SCALE), BILLBOARD_KEEP_SCALE);
 	_add_if(particles, "\n");
 	code += "	MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);\n";
+}
+
+void BaseMaterialShaderWriter::_write_wind() {
+	if (!material.is_wind_enabled()) {
+		return;
+	}
+	code += WIND;
+	code += material.get_billboard_mode() == BaseMaterial3D::BILLBOARD_DISABLED ? WIND_MODEL_BASIS : WIND_BILLBOARD_BASIS;
+	code += WIND_APPLY;
 }
 
 // Triplanar mapping has no mesh tangents to use, so it makes them in world or

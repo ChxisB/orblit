@@ -5,9 +5,15 @@
 
 #include "editor/ai/ai_call_log.h"
 #include "editor/ai/ai_catalogue.h"
-#include "editor/ai/ai_chat_settings.h"
 #include "editor/ai/ai_live_link.h"
 #include "editor/ai/ai_mcp_server.h"
+
+// Where the person's choice is kept. An empty value takes the entry away. The editor wires it to the user's settings,
+// and a test wires a map.
+struct AiStore {
+	std::function<String(const String &in_key)> get;
+	std::function<Error(const String &in_key, const String &in_value)> set;
+};
 
 // What the editor gives the link: the name it reports, where its record goes, where the person's choice to have it on
 // is kept, and the clock the log reads.

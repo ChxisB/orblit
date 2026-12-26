@@ -268,11 +268,12 @@ void VisualShaderNode::set_input_port_connected(int in_port_arg, bool in_connect
 
 namespace {
 
-// Port connection tables count links per port. A port counts as connected while its value is positive.
+// A port counts as connected while its value is positive. One table holds flags and the other link
+// counts, so both are read as numbers.
 template <class ConnectionMap>
 bool has_positive_entry(const ConnectionMap &in_map) {
 	for (const auto &entry : in_map) {
-		if (entry.value > 0) {
+		if (int(entry.value) > 0) {
 			return true;
 		}
 	}

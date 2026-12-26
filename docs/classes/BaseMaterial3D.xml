@@ -493,6 +493,19 @@
 		<member name="vertex_color_use_as_albedo" type="bool" setter="set_flag" getter="get_flag" default="false">
 			If [code]true[/code], the vertex color is used as albedo color.
 		</member>
+		<member name="wind" type="bool" setter="set_wind_enabled" getter="is_wind_enabled" default="false">
+			If [code]true[/code], vertices bend and flutter in the wind of a [Wind3D]. The mesh bends from its origin upward, so its base should sit at [code]y = 0[/code].
+			Set [member GeometryInstance3D.extra_cull_margin] to at least the furthest lean, so a bent mesh is not culled while still in view. In meters that is about [code]wind_bend * speed / 10 * (1 + gustiness) + 2 * wind_flutter[/code], with the [Wind3D]'s speed and gustiness.
+		</member>
+		<member name="wind_bend" type="float" setter="set_wind_bend" getter="get_wind_bend" default="0.3">
+			How far a point at [member wind_height] leans in a wind of 10 meters per second.
+		</member>
+		<member name="wind_flutter" type="float" setter="set_wind_flutter" getter="get_wind_flutter" default="0.02">
+			How far leaves and tips shake quickly while the wind blows.
+		</member>
+		<member name="wind_height" type="float" setter="set_wind_height" getter="get_wind_height" default="4.0">
+			The height in the mesh's own units where the lean is full. Lower vertices lean less.
+		</member>
 		<member name="z_clip_scale" type="float" setter="set_z_clip_scale" getter="get_z_clip_scale" default="1.0">
 			Scales the object being rendered towards the camera to avoid clipping into things like walls. This is intended to be used for objects that are fixed with respect to the camera like player arms, tools, etc. Lighting and shadows will continue to work correctly when this setting is adjusted, but screen-space effects like SSAO and SSR may break with lower scales. Therefore, try to keep this setting as close to [code]1.0[/code] as possible.
 		</member>

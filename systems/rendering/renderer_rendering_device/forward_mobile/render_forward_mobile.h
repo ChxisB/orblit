@@ -5,6 +5,7 @@
 
 #include "core/containers/paged_allocator.h"
 #include "systems/rendering/multi_uma_buffer.h"
+#include "systems/rendering/renderer_rendering_device/effects/multimesh_cull.h"
 #include "systems/rendering/renderer_rendering_device/forward_mobile/scene_shader_forward_mobile.h"
 #include "systems/rendering/renderer_rendering_device/renderer_scene_render_rendering_device.h"
 
@@ -114,6 +115,9 @@ private:
 		uint32_t element_offset = 0;
 		uint32_t subpass = 0;
 		bool use_material_feedback = false;
+		// Which view of a culled multimesh these draws read. A run of 0 reads none.
+		uint32_t cull_slot = 0;
+		uint64_t cull_run = 0;
 
 		RenderListParameters(GeometryInstanceSurfaceDataCache **in_elements, RenderElementInfo *in_element_info, int in_element_count, bool in_reverse_cull, PassMode in_pass_mode, RID in_render_pass_uniform_set, SceneShaderForwardMobile::ShaderSpecialization in_base_specialization, bool in_force_wireframe = false, const Vector2 &in_uv_offset = Vector2(), float in_lod_distance_multiplier = 0.0, float in_screen_mesh_lod_threshold = 0.0, uint32_t in_view_count = 1, uint32_t in_element_offset = 0, bool in_use_material_feedback = false) {
 			elements = in_elements;
@@ -293,6 +297,7 @@ private:
 			RID framebuffer;
 			Rect2i rect;
 			bool clear_depth;
+			uint32_t cull_slot;
 		};
 
 		LocalVector<ShadowPass> shadow_passes;
@@ -542,6 +547,8 @@ protected:
 		RendererRD::ForwardID decals[MAX_RDL_CULL];
 
 		GeometryInstanceSurfaceDataCache *surface_caches = nullptr;
+		// Allocated the first time the GPU culls this multimesh.
+		RendererRD::MultiMeshCull::Views *cull_views = nullptr;
 
 		// do we use this?
 		SelfList<GeometryInstanceForwardMobile> dirty_list_element;
@@ -563,6 +570,19 @@ protected:
 
 		virtual void set_softshadow_projector_pairing(bool in_softshadow, bool in_projector) override;
 	};
+
+	/* GPU culling of multimesh instances */
+
+	// Null when the GPU does not cull multimeshes.
+	RendererRD::MultiMeshCull *multimesh_cull = nullptr;
+
+	[[nodiscard]] static bool _is_gpu_culled(const GeometryInstanceForwardMobile *p_instance);
+	[[nodiscard]] RendererRD::MultiMeshCull::Request _build_cull_request(const GeometryInstanceForwardMobile *p_instance, const RendererRD::MultiMeshCull::CullView &p_view) const;
+	void _queue_multimesh_culling(RenderListType p_render_list, uint32_t p_from, uint32_t p_count, const RendererRD::MultiMeshCull::CullView &p_view);
+	// These two queue work and return what its draws need to read it, or 0.
+	[[nodiscard]] uint64_t _cull_camera_multimeshes(const RenderSceneDataRD &p_scene_data);
+	[[nodiscard]] uint32_t _queue_shadow_culling(uint32_t p_from, uint32_t p_count, const Vector<Plane> &p_planes);
+	[[nodiscard]] const RendererRD::MultiMeshCull::View *_find_culled_view(const GeometryInstanceForwardMobile *p_instance, const SceneShaderForwardMobile::ShaderData *p_shader, const RenderListParameters &p_params, uint32_t p_command) const;
 
 	virtual uint32_t get_max_lights_total() override;
 	virtual uint32_t get_max_lights_per_mesh() override;

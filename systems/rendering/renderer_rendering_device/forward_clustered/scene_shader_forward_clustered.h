@@ -103,6 +103,7 @@ public:
 				uint32_t cluster_has_area_light : 1;
 				uint32_t use_lightmap_specular : 1;
 				uint32_t material_feedback : 1;
+				uint32_t multimesh_culled : 1;
 			};
 		};
 
@@ -242,6 +243,7 @@ public:
 		bool uses_fragment_time = false;
 		bool writes_modelview_or_projection = false;
 		bool uses_world_coordinates = false;
+		bool skips_vertex_transform = false;
 		bool uses_screen_texture_mipmaps = false;
 		bool uses_z_clip_scale = false;
 		RenderingSystemEnums::CullMode cull_mode = RenderingSystemEnums::CULL_MODE_DISABLED;

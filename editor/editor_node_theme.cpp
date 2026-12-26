@@ -21,7 +21,6 @@
 #include "scene/theme/theme_db.h"
 #include "scene/ui/menu_button.h"
 #include "scene/ui/popup_menu.h"
-#include "scene/ui/split_container.h"
 #include "scene/ui/tab_container.h"
 #include "systems/display/display_system.h"
 

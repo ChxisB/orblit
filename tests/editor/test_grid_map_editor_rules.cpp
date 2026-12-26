@@ -129,10 +129,10 @@ TEST_CASE("[Editor][GridMapEditorRules] The cursor text names the cell, and the 
 	CHECK(get_cursor_text(cursor, false, { Vector3(), Vector3() }) == "(1, -2, 3)");
 
 	const String single = get_cursor_text(cursor, true, { Vector3(4, 5, 6), Vector3(4, 5, 6) });
-	CHECK(single == String::utf8(u8"(1, -2, 3)  \u2317  (4, 5, 6)"));
+	CHECK(single == String::utf8("(1, -2, 3)  \u2317  (4, 5, 6)"));
 
 	const String range = get_cursor_text(cursor, true, { Vector3(4, 5, 6), Vector3(7, 8, 9) });
-	CHECK(range == String::utf8(u8"(1, -2, 3)  \u2317  (4, 5, 6) \u2192 (7, 8, 9)"));
+	CHECK(range == String::utf8("(1, -2, 3)  \u2317  (4, 5, 6) \u2192 (7, 8, 9)"));
 }
 
 TEST_CASE("[Editor][GridMapEditorRules] Category paths make a tree with every prefix as a node") {

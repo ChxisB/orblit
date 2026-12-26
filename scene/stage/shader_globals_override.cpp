@@ -4,6 +4,7 @@
 #include "shader_globals_override.h"
 
 #include "core/object/class_registry.h"
+#include "scene/resources/world_wind.h"
 #include "scene/stage/stage.h"
 #include "systems/rendering/rendering_system.h"
 
@@ -69,6 +70,10 @@ void ShaderGlobalsOverride::_get_property_list(List<PropertyInfo> *in_list_arg) 
 	Vector<StringName> variables;
 	variables = RS::get_singleton()->global_shader_parameter_get_list();
 	for (int i = 0; i < variables.size(); i++) {
+		// The engine writes these every frame, so a scene value would only fight it.
+		if (WorldWind::is_shader_value(variables[i])) {
+			continue;
+		}
 		PropertyInfo pinfo;
 		pinfo.name = "params/" + variables[i];
 		pinfo.usage = PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_CHECKABLE;

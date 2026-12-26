@@ -23,6 +23,7 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingSystem);
 #include "scene/resources/material.h"
 #include "scene/resources/mesh.h"
 #include "scene/resources/prefab.h"
+#include "scene/resources/quality_profile.h"
 #include "scene/resources/world_planar.h"
 #include "scene/stage/entity.h"
 #include "scene/stage/multiplayer_api.h"
@@ -2013,6 +2014,19 @@ void Stage::set_disable_node_threading(bool in_disable) {
 	node_threading_disabled = in_disable;
 }
 
+// The editor keeps the project's own settings, so a level looks the same to its
+// author on any machine.
+void Stage::_apply_quality_tier() {
+	const int tier = DEFINE_PROJECT_SETTING_BASIC(PropertyInfo(Variant::INT, "rendering/quality/tier", PROPERTY_HINT_ENUM, "Off,Automatic,Potato,Low,Medium,High,Ultra"), 0);
+	if (Engine::get_singleton()->is_editor_hint() || Engine::get_singleton()->is_project_manager_hint()) {
+		return;
+	}
+	const Ref<QualityProfile> profile = QualityProfile::from_project_setting(tier);
+	if (profile.is_valid()) {
+		profile->apply(root);
+	}
+}
+
 Stage::Stage() {
 	if (singleton == nullptr) {
 		singleton = this;
@@ -2183,6 +2197,8 @@ Stage::Stage() {
 #if !defined(PHYSICS_PLANAR_DISABLED) || !defined(PHYSICS_SPATIAL_DISABLED)
 	root->set_physics_object_picking(DEFINE_PROJECT_SETTING("physics/common/enable_object_picking", true));
 #endif // !defined(PHYSICS_PLANAR_DISABLED) || !defined(PHYSICS_SPATIAL_DISABLED)
+
+	_apply_quality_tier();
 
 	root->connect("close_requested", member_callable(this, &Stage::_main_window_close));
 	root->connect("go_back_requested", member_callable(this, &Stage::_main_window_go_back));

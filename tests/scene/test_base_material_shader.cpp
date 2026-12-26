@@ -46,6 +46,7 @@ static Ref<BaseMaterial3D> with_every_feature(bool in_orm, bool in_triplanar) {
 	material->set_heightmap_deep_parallax(true);
 	material->set_proximity_fade_enabled(true);
 	material->set_grow_enabled(true);
+	material->set_wind_enabled(true);
 	return material;
 }
 
@@ -72,6 +73,18 @@ TEST_CASE("[Stage][BaseMaterial3D] Per vertex ORM and a premultiplied detail lay
 	standard->set_feature(BaseMaterial3D::FEATURE_DETAIL, true);
 	standard->set_detail_blend_mode(BaseMaterial3D::BLEND_MODE_PREMULT_ALPHA);
 	CHECK(declares(standard, "texture_detail_albedo"));
+}
+
+TEST_CASE("[Stage][BaseMaterial3D] Only a material with wind reads the wind") {
+	const Ref<StandardMaterial3D> material(heap_new(StandardMaterial3D));
+	CHECK_FALSE(declares(material, "wind_bend"));
+
+	material->set_wind_enabled(true);
+	CHECK(declares(material, "wind_bend"));
+	CHECK(material->get_wind_bend() == doctest::Approx(0.3f));
+
+	material->set_wind_height(0.0f);
+	CHECK(material->get_wind_height() > 0.0f);
 }
 
 } // namespace TestBaseMaterialShader

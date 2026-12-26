@@ -2777,6 +2777,7 @@ void RenderingSystem::register_members() {
 
 	ClassRegistry::bind_method(D_METHOD("viewport_set_scaling_3d_mode", "viewport", "scaling_3d_mode"), &RenderingSystem::viewport_set_scaling_3d_mode);
 	ClassRegistry::bind_method(D_METHOD("viewport_set_scaling_3d_scale", "viewport", "scale"), &RenderingSystem::viewport_set_scaling_3d_scale);
+	ClassRegistry::bind_method(D_METHOD("viewport_set_dynamic_resolution", "viewport", "target_fps", "min_scale"), &RenderingSystem::viewport_set_dynamic_resolution);
 	ClassRegistry::bind_method(D_METHOD("viewport_set_fsr_sharpness", "viewport", "sharpness"), &RenderingSystem::viewport_set_fsr_sharpness);
 	ClassRegistry::bind_method(D_METHOD("viewport_set_texture_mipmap_bias", "viewport", "mipmap_bias"), &RenderingSystem::viewport_set_texture_mipmap_bias);
 	ClassRegistry::bind_method(D_METHOD("viewport_set_anisotropic_filtering_level", "viewport", "anisotropic_filtering_level"), &RenderingSystem::viewport_set_anisotropic_filtering_level);
@@ -3677,6 +3678,7 @@ void RenderingSystem::init() {
 	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::INT, "rendering/textures/light_projectors/filter", PROPERTY_HINT_ENUM, "Nearest (Fast),Linear (Fast),Nearest Mipmap (Fast),Linear Mipmap (Fast),Nearest Mipmap Anisotropic (Average),Linear Mipmap Anisotropic (Average)"), RenderingSystemEnums::LIGHT_PROJECTOR_FILTER_LINEAR_MIPMAPS);
 
 	DEFINE_PROJECT_SETTING_RESTART(PropertyInfo(Variant::INT, "rendering/occlusion_culling/occlusion_rays_per_thread", PROPERTY_HINT_RANGE, "1,2048,1,or_greater"), 512);
+	DEFINE_PROJECT_SETTING_RESTART("rendering/culling/gpu_multimesh_culling", true);
 
 	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::INT, "rendering/environment/glow/upscale_mode", PROPERTY_HINT_ENUM, "Linear (Fast),Bicubic (Slow)"), 1);
 	DEFINE_PROJECT_SETTING("rendering/environment/glow/upscale_mode.mobile", 0);

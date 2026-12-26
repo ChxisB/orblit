@@ -225,7 +225,13 @@
 		<constant name="RENDER_STREAMING_TEXTURE_MEM_USED" value="49" enum="Monitor">
 			The amount of memory used by texture streaming (in bytes). This represents the current VRAM usage of streamed textures at their currently loaded mipmap levels.
 		</constant>
-		<constant name="MONITOR_MAX" value="50" enum="Monitor">
+		<constant name="RENDER_STREAMING_TEXTURE_LOADS" value="50" enum="Monitor">
+			The number of streamed texture reloads since the program started.
+		</constant>
+		<constant name="RENDER_STREAMING_TEXTURE_MISSES" value="51" enum="Monitor">
+			The number of streamed textures drawn blurrier than the view asks for. A number that stays high means the memory budget is too small or loading is too slow.
+		</constant>
+		<constant name="MONITOR_MAX" value="52" enum="Monitor">
 			Represents the size of the [enum Monitor] enum.
 		</constant>
 		<constant name="MONITOR_TYPE_QUANTITY" value="0" enum="MonitorType">

@@ -17,6 +17,7 @@
 #include "scene/resources/material.h"
 #include "scene/resources/prefab.h"
 #include "scene/resources/texture.h"
+#include "scene/resources/world_wind.h"
 #include "scene/spatial/camera_spatial.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
@@ -544,6 +545,34 @@ TEST_CASE("[Stage][Water3D] A moving lake lifts a point the way the table says")
 	heap_delete(lake);
 }
 
+TEST_CASE("[Stage][Water3D] The waves run with the world's wind and return when it drops") {
+	Water3D *lake = heap_new(Water3D);
+	Stage::get_singleton()->get_root()->add_child(lake);
+	// Paused water keeps still, but still turns with the wind.
+	lake->set_time_scale(0.0f);
+	CHECK(lake->is_internal_frame_enabled());
+	lake->set_time(5.0);
+	const Vector3 point(2, 0, 3);
+	const float own = lake->get_height_at(point);
+
+	WorldWind::State blowing;
+	blowing.velocity = Vector3(0, 0, 8);
+	WorldWind::set_state(blowing);
+	lake->notification(Entity::NOTIFICATION_INTERNAL_FRAME);
+	lake->set_time(5.0);
+	WaterWaveSettings turned;
+	turned.direction = Math::PI / 2;
+	const WaterWaves along(turned, lake->get_wave_count());
+	CHECK(lake->get_height_at(point) == doctest::Approx(along.height_at(Vector2(2, 3), 5.0)));
+	CHECK(lake->get_wind_direction() == doctest::Approx(0.0f));
+
+	WorldWind::set_state(WorldWind::State());
+	lake->notification(Entity::NOTIFICATION_INTERNAL_FRAME);
+	lake->set_time(5.0);
+	CHECK(lake->get_height_at(point) == doctest::Approx(own));
+	heap_delete(lake);
+}
+
 TEST_CASE("[Stage][River3D] A new river has a strip and the lookup follows its flow") {
 	River3D *river = heap_new(River3D);
 	river->set_flow_speed(2.0f);
@@ -725,18 +754,17 @@ TEST_CASE("[Stage][Water3D] A ripple moves the height lookup and reaches the sha
 	heap_delete(water);
 }
 
-TEST_CASE("[Stage][Water3D] Still water works each frame only while it ripples") {
+TEST_CASE("[Stage][Water3D] Still water stops its ripples once they calm") {
 	Water3D *water = heap_new(Water3D);
 	water->set_time_scale(0.0f);
 	Stage::get_singleton()->get_root()->add_child(water);
-	CHECK_FALSE(water->is_internal_frame_enabled());
+	const Ref<ShaderMaterial> material = water->get_material_override();
 	water->add_ripple(Vector3(), 1.0f, 0.05f);
-	CHECK(water->is_internal_frame_enabled());
-	for (int i = 0; i < 3600 && water->is_internal_frame_enabled(); i++) {
+	Stage::get_singleton()->process(1.0 / 60.0);
+	CHECK(float(material->get_shader_parameter("ripple_span")) > 0.0f);
+	for (int i = 0; i < 3600 && float(material->get_shader_parameter("ripple_span")) > 0.0f; i++) {
 		Stage::get_singleton()->process(1.0 / 60.0);
 	}
-	CHECK_FALSE(water->is_internal_frame_enabled());
-	const Ref<ShaderMaterial> material = water->get_material_override();
 	CHECK_EQ(float(material->get_shader_parameter("ripple_span")), 0.0f);
 	Stage::get_singleton()->process(0.0);
 	Stage::get_singleton()->get_root()->remove_child(water);

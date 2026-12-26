@@ -11,6 +11,7 @@
 #include "scene/resources/mesh.h"
 #include "scene/resources/shader.h"
 #include "scene/resources/spatial/primitive_meshes.h"
+#include "scene/resources/world_wind.h"
 #include "scene/spatial/camera_spatial.h"
 #include "scene/stage/viewport.h"
 
@@ -90,7 +91,10 @@ void Water3D::rebuild_grid() {
 }
 
 void Water3D::rebuild_waves() {
-	waves = ocean ? WaterWaves::ocean(wave_settings, terms, sea_cell()) : WaterWaves(wave_settings, terms);
+	WaterWaveSettings running = wave_settings;
+	running.direction = heading();
+	running_direction = running.direction;
+	waves = ocean ? WaterWaves::ocean(running, terms, sea_cell()) : WaterWaves(running, terms);
 	if (ocean) {
 		// Thin bounds pair only with lamps and probes near the surface.
 		// shortcut: the sea is one instance, so Mobile and Compatibility light all of it with
@@ -102,6 +106,23 @@ void Water3D::rebuild_waves() {
 		set_custom_aabb(AABB(Vector3(-SEA_REACH, -crest, -SEA_REACH), Vector3(SEA_REACH, crest, SEA_REACH) * 2.0f));
 	}
 	write_waves();
+}
+
+// Waves run along the world's wind while one blows, and along their own heading when none does.
+float Water3D::heading() const {
+	const Vector3 wind = WorldWind::get_state().velocity;
+	if (!is_inside_stage() || (Math::is_zero_approx(wind.x) && Math::is_zero_approx(wind.z))) {
+		return wave_settings.direction;
+	}
+	const Vector3 local = get_global_transform().basis.inverse().xform(wind);
+	return Math::atan2(local.z, local.x);
+}
+
+// shortcut: a turning wind turns the whole wave field at once. Blend two sets if that shows.
+void Water3D::follow_wind() {
+	if (Math::abs(Math::angle_difference(running_direction, heading())) > Math::deg_to_rad(0.5f)) {
+		rebuild_waves();
+	}
 }
 
 void Water3D::write_waves() {
@@ -149,15 +170,10 @@ void Water3D::write(const StringName &in_name, const Variant &in_value) {
 	layer_material->set_shader_parameter(in_name, in_value);
 }
 
-void Water3D::update_frame_processing() {
-	set_internal_frame_enabled(is_inside_stage() && (time_scale != 0.0f || ripples.is_awake()));
-}
-
 // A change of size or kind drops the ripples, which lie on the old water.
 void Water3D::reset_ripples() {
 	ripples.reset(ripple_area, ocean ? Rect2() : Rect2(size * -0.5f, size));
 	write("ripple_span", 0.0f);
-	update_frame_processing();
 }
 
 // Ripples run on the frame's time, not the waves' clock, so they keep pace with what made them.
@@ -170,7 +186,6 @@ void Water3D::step_ripples() {
 	const bool stepped = ripples.advance(get_frame_delta());
 	if (!ripples.is_awake()) {
 		write("ripple_span", 0.0f);
-		update_frame_processing();
 	} else if (stepped || ripples_pushed || origin != ripples.get_origin()) {
 		upload_ripples();
 	}
@@ -230,7 +245,6 @@ void Water3D::_notification(int in_what) {
 			if (WaterSystem *system = WaterSystem::get_singleton()) {
 				system->add_surface(this);
 			}
-			update_frame_processing();
 			follow_layer_mask();
 		} break;
 
@@ -241,7 +255,10 @@ void Water3D::_notification(int in_what) {
 		} break;
 
 		case NOTIFICATION_INTERNAL_FRAME: {
-			set_time(time + get_frame_delta() * time_scale);
+			follow_wind();
+			if (time_scale != 0.0f) {
+				set_time(time + get_frame_delta() * time_scale);
+			}
 			step_ripples();
 			follow_layer_mask();
 		} break;
@@ -249,8 +266,6 @@ void Water3D::_notification(int in_what) {
 }
 
 // A camera that leaves the water out must not see its fog either.
-// shortcut: stopped water follows a new mask only as it enters the stage. Make the setter
-// virtual if that matters.
 void Water3D::follow_layer_mask() {
 	if (layer->get_layer_mask() != get_layer_mask()) {
 		layer->set_layer_mask(get_layer_mask());
@@ -370,7 +385,6 @@ void Water3D::set_color_steps(int in_steps) {
 
 void Water3D::set_time_scale(float in_scale) {
 	time_scale = in_scale;
-	update_frame_processing();
 }
 
 void Water3D::set_time(double in_seconds) {
@@ -413,7 +427,6 @@ void Water3D::add_ripple(const Vector3 &in_world_point, float in_radius, float i
 	ripples.push(Vector2(local.x, local.z), in_radius / scale.x, in_depth / scale.y);
 	if (ripples.is_awake()) {
 		ripples_pushed = true;
-		update_frame_processing();
 	}
 }
 
@@ -533,4 +546,5 @@ Water3D::Water3D() {
 	write("depth_is_signed", OS::get_singleton()->get_current_rendering_method() == "gl_compatibility" ? 1.0f : 0.0f);
 	write_look();
 	set_time(0.0);
+	set_internal_frame_enabled(true);
 }
