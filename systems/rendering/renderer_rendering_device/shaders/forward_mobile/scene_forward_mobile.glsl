@@ -281,6 +281,12 @@ void vertex_shader(in vec3 vertex,
 	vec4 color_highp = color_attrib;
 #endif
 
+	// The place of this instance in its multimesh. Culling skips some.
+	uint draw_instance_id = INSTANCE_INDEX;
+	if (sc_multimesh_culled()) {
+		draw_instance_id = visible_instances.data[INSTANCE_INDEX];
+	}
+
 	mat4 inv_view_matrix = transpose(mat4(in_inv_view_matrix[0],
 			in_inv_view_matrix[1],
 			in_inv_view_matrix[2],
@@ -350,7 +356,7 @@ void vertex_shader(in vec3 vertex,
 
 #else
 		uint stride = multimesh_stride();
-		uint offset = stride * (INSTANCE_INDEX + multimesh_offset);
+		uint offset = stride * (draw_instance_id + multimesh_offset);
 
 		if (sc_multimesh_format_2d()) {
 			matrix = mat4(transforms.data[offset + 0], transforms.data[offset + 1], vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0));

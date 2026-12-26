@@ -46,7 +46,11 @@ class RenderingSystemDefault : public RenderingSystem {
 
 	//for printing
 	bool print_gpu_profile = false;
-	HashMap<String, float> print_gpu_profile_task_time;
+	struct PassCost {
+		double gpu_msec = 0.0;
+		double cpu_msec = 0.0;
+	};
+	HashMap<String, PassCost> print_gpu_profile_task_time;
 	uint64_t print_frame_profile_ticks_from = 0;
 	uint32_t print_frame_profile_frame_count = 0;
 

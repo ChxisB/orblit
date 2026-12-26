@@ -62,6 +62,10 @@ void RenderGeometryInstanceBase::set_lod_bias(float in_lod_bias) {
 	lod_bias = in_lod_bias;
 }
 
+void RenderGeometryInstanceBase::set_extra_cull_margin(float in_margin) {
+	extra_cull_margin = in_margin;
+}
+
 void RenderGeometryInstanceBase::set_layer_mask(uint32_t in_layer_mask) {
 	layer_mask = in_layer_mask;
 }
