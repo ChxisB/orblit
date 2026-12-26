@@ -4,7 +4,6 @@
 #include "core/debugger/remote_debugger.h"
 #include "core/input/input.h"
 #include "core/io/resource.h"
-#include "core/object/callable_mp.h"
 #include "editor/debugger/editor_expression_evaluator.h"
 #include "editor/debugger/script_editor_debugger.h"
 #include "editor/editor_log.h"
