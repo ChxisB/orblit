@@ -331,7 +331,8 @@ void CurveEdit::_drag_tangent(const Vector2 &in_at, bool in_keep_other) {
 
 	// The cursor can leave the plot, so the hovered handle does not follow it.
 	hovered_tangent_index = selected_tangent_index;
-	(curve.ptr()->*SIDES[selected_tangent_index].set_tangent)(selected_index, tangent);
+	const Side &dragged = SIDES[selected_tangent_index];
+	(curve.ptr()->*dragged.set_tangent)(selected_index, tangent);
 
 	// The other side follows unless it is linear. Shift gives it back its old angle.
 	const TangentIndex other = selected_tangent_index == TANGENT_LEFT ? TANGENT_RIGHT : TANGENT_LEFT;

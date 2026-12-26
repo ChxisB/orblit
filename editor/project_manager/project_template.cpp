@@ -280,6 +280,7 @@ const Recipe *get_recipes(int &out_count) {
 		{ { "drone_yard_touch", TTRC("Drone yard for touch"), TTRC("The same yard with sticks and buttons on screen."), "VirtualJoystick", ProjectTemplates::TONE_INFO, "drone-yard-touch" }, nullptr, nullptr },
 		{ { "quay_clash", TTRC("Quay clash"), TTRC("An arena shooter for up to eight players, with bots."), "NetworkSession", ProjectTemplates::TONE_INFO, "quay-clash" }, nullptr, nullptr },
 		{ { "apex_garage", TTRC("Apex Garage"), TTRC("Look over 24 cars in an underground garage."), "VehicleBody3D", ProjectTemplates::TONE_ACCENT, "apex-garage" }, nullptr, nullptr },
+		{ { "turndown", TTRC("Turndown"), TTRC("A night shift in a hotel with eight rooms to make up."), "SpotLight3D", ProjectTemplates::TONE_INFO, "turndown" }, nullptr, nullptr },
 		{ { ProjectTemplates::SAMPLE_ID, TTRC("Lantern Cove"), TTRC("A harbour at dusk to look around."), "Camera", ProjectTemplates::TONE_WARNING }, LanternCove::build, nullptr },
 	};
 	out_count = sizeof(recipes) / sizeof(recipes[0]);
