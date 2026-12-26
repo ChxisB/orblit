@@ -1,28 +1,32 @@
 /**************************************************************************/
-/*  test_ground_clipmap.h                                                 */
+/*  test_clipmap_mesh.cpp                                                 */
 
-#pragma once
-
-#include "../ground_clipmap.h"
-
-#include "core/math/random_number_generator.h"
 #include "tests/test_macros.h"
 
-namespace TestGroundClipmap {
+TEST_FORCE_LINK(test_clipmap_mesh)
 
-// Mirrors place() in the ground shader. Change both together.
+#ifndef SPATIAL_DISABLED
+
+#include "core/math/random_number_generator.h"
+#include "core/math/vector2.h"
+#include "core/math/vector2i.h"
+#include "scene/resources/spatial/clipmap_mesh.h"
+
+namespace TestClipmapMesh {
+
+// Mirrors clipmap_place() in SHADER_FUNCTIONS. Change both together.
 static Vector2 place(const Vector2i &in_index, int in_level, const Vector2 &in_camera, float in_spacing) {
 	const float cell = in_spacing * float(1 << in_level);
 	const Vector2 center = (in_camera / (2.0f * cell)).floor() * 2.0f * cell;
 	Vector2 shift;
-	if (in_level > 0 && MAX(Math::abs(in_index.x), Math::abs(in_index.y)) == GroundClipmap::CELLS / 4) {
+	if (in_level > 0 && MAX(Math::abs(in_index.x), Math::abs(in_index.y)) == ClipmapMesh::CELLS / 4) {
 		shift = ((in_camera / cell).floor() * cell - center) / cell;
 		shift = Vector2(Math::round(shift.x), Math::round(shift.y));
 	}
 	return center + (Vector2(in_index) + shift) * cell;
 }
 
-static Vector2 corner(const GroundClipmap::Mesh &in_mesh, int in_index, const Vector2 &in_camera, float in_spacing) {
+static Vector2 corner(const ClipmapMesh::Mesh &in_mesh, int in_index, const Vector2 &in_camera, float in_spacing) {
 	const Vector3 vertex = in_mesh.vertices[in_mesh.indices[in_index]];
 	return place(Vector2i(int(vertex.x), int(vertex.z)), int(vertex.y), in_camera, in_spacing);
 }
@@ -32,23 +36,23 @@ static float area(const Vector2 &in_a_arg, const Vector2 &in_b_arg, const Vector
 	return (in_b_arg - in_a_arg).cross(in_c - in_a_arg);
 }
 
-TEST_CASE("[Ground][Clipmap] The mesh has the expected counts and every index is in range") {
-	const GroundClipmap::Mesh mesh = GroundClipmap::build();
-	const int cells = GroundClipmap::CELLS;
+TEST_CASE("[ClipmapMesh] The mesh has the expected counts and every index is in range") {
+	const ClipmapMesh::Mesh mesh = ClipmapMesh::build();
+	const int cells = ClipmapMesh::CELLS;
 	const int ring_cells = cells * cells - (cells / 2) * (cells / 2);
 	const int ring_vertices = (cells + 1) * (cells + 1) - (cells / 2 - 1) * (cells / 2 - 1);
-	CHECK(mesh.indices.size() == (cells * cells + (GroundClipmap::LEVELS - 1) * ring_cells) * 6);
-	CHECK(mesh.vertices.size() == (cells + 1) * (cells + 1) + (GroundClipmap::LEVELS - 1) * ring_vertices);
+	CHECK(mesh.indices.size() == (cells * cells + (ClipmapMesh::LEVELS - 1) * ring_cells) * 6);
+	CHECK(mesh.vertices.size() == (cells + 1) * (cells + 1) + (ClipmapMesh::LEVELS - 1) * ring_vertices);
 	for (const int index : mesh.indices) {
 		CHECK((index >= 0 && index < mesh.vertices.size()));
 	}
 	for (const Vector3 &vertex : mesh.vertices) {
-		CHECK((vertex.y >= 0 && vertex.y < GroundClipmap::LEVELS));
+		CHECK((vertex.y >= 0 && vertex.y < ClipmapMesh::LEVELS));
 		CHECK((Math::abs(vertex.x) <= cells / 2 && Math::abs(vertex.z) <= cells / 2));
 	}
 }
 
-static int count_covering(const GroundClipmap::Mesh &in_mesh, const Vector2 &in_camera, float in_spacing, const Vector2 &in_point) {
+static int count_covering(const ClipmapMesh::Mesh &in_mesh, const Vector2 &in_camera, float in_spacing, const Vector2 &in_point) {
 	int covering = 0;
 	for (int i = 0; i < in_mesh.indices.size(); i += 3) {
 		const Vector2 a = corner(in_mesh, i, in_camera, in_spacing);
@@ -64,8 +68,8 @@ static int count_covering(const GroundClipmap::Mesh &in_mesh, const Vector2 &in_
 	return covering;
 }
 
-TEST_CASE("[Ground][Clipmap] Every point near the camera lies in exactly one front facing triangle") {
-	const GroundClipmap::Mesh mesh = GroundClipmap::build();
+TEST_CASE("[ClipmapMesh] Every point near the camera lies in exactly one front facing triangle") {
+	const ClipmapMesh::Mesh mesh = ClipmapMesh::build();
 	Ref<RandomNumberGenerator> random;
 	random.instantiate();
 	random->set_seed(7);
@@ -83,8 +87,8 @@ TEST_CASE("[Ground][Clipmap] Every point near the camera lies in exactly one fro
 	}
 }
 
-TEST_CASE("[Ground][Clipmap] Only the hole corner of a ring points backwards, once for each ring") {
-	const GroundClipmap::Mesh mesh = GroundClipmap::build();
+TEST_CASE("[ClipmapMesh] Only the hole corner of a ring points backwards, once for each ring") {
+	const ClipmapMesh::Mesh mesh = ClipmapMesh::build();
 	// The hole corner of a ring can move onto the opposite corner of its own
 	// cell. The flipped triangle then repeats its neighbor and culling hides
 	// it. This camera gives every ring the shift of one cell in both axes.
@@ -98,7 +102,9 @@ TEST_CASE("[Ground][Clipmap] Only the hole corner of a ring points backwards, on
 			flipped++;
 		}
 	}
-	CHECK(flipped == GroundClipmap::LEVELS - 1);
+	CHECK(flipped == ClipmapMesh::LEVELS - 1);
 }
 
-} // namespace TestGroundClipmap
+} // namespace TestClipmapMesh
+
+#endif // SPATIAL_DISABLED

@@ -8,19 +8,32 @@
 		The entity makes its own mesh and material. Do not set [member MeshInstance3D.mesh] or [member GeometryInstance3D.material_override], because the entity writes both.
 		The waves are Gerstner waves. The table of waves is made once from the wave properties, so changing a property costs a small array write and no allocation. The renderer sets how many waves are summed: 8 on Forward+, 4 on Mobile and 3 on Compatibility. The wave table and the shader use the same count, so [method get_height_at] and the picture agree on every tier.
 		Water reads the depth of the screen and the colour of the screen, so it needs a renderer that gives both. The entity casts no shadows.
-		In a game the entity moves its clock each frame and writes one shader value. With [member time_scale] at [code]0[/code] the frame work is off and the water holds still. In the editor the water stays still.
+		From below, the surface shows what is above it in a circle overhead and mirrors the water outside it. It writes depth, so nothing transparent behind it draws over it.
+		With [member underwater] on, a camera inside the water sees its colour thicken with distance, and light webs on what stands in it. A camera at the surface sees a waterline. It costs nothing while the camera is out of the water. It counts the water as having no floor, and reads the entity as level.
+		In a game the entity moves its clock each frame and writes one shader value. With [member time_scale] at [code]0[/code] the waves hold still, and frame work runs only while ripples do. In the editor the water stays still.
+		[method add_ripple] pushes the surface down, and rings run out from the push, turn back at the shore and die away. They live in a square of [member ripple_area] meters round what the camera looks at, on a grid of 128 by 128 cells. Light and foam show them per pixel. The grid moves only as finely as [member cell_size]. [method get_height_at] counts them, so what floats on the water bobs with them. A live grid steps on the CPU and writes one texture a frame. A calm one costs nothing.
 		Set [member style] to [constant STYLE_LOW_POLY] for faceted water. The faces are the cells of the grid, so a coarse [member cell_size] gives large facets, and a short [member wavelength] on a coarse grid looks jagged by design.
-		The mesh has at most 256 cells on a side, however large [member size] is. A wide sea needs a larger [member cell_size].
+		The mesh of a lake has at most 256 cells on a side, however large [member size] is. For a sea to the horizon, set [member ocean]. Its mesh follows the camera, with cells of [member cell_size] near it, at least 1 meter, and coarser ones far away. Waves too short for the cells fade out. [method get_height_at] leaves out what the near cells cannot draw, so it matches the surface near the camera.
+		An ocean has no [member MeshInstance3D.mesh]. A click in the editor does not select it, and baked navigation and lighting leave it out. Mobile and Compatibility light it with eight lamps at most.
 		While the entity is in the stage, it is also known to [WaterSystem].
 	</description>
 	<tutorials>
 	</tutorials>
 	<methods>
+		<method name="add_ripple">
+			<return type="void" />
+			<param index="0" name="world_point" type="Vector3" />
+			<param index="1" name="radius" type="float" />
+			<param index="2" name="depth" type="float" />
+			<description>
+				Pushes the surface down by [param depth] meters in a round patch of [param radius] meters at the X and Z of [param world_point], and leaves foam there. The Y of [param world_point] is ignored. A negative [param depth] pushes up. A push off a lake or outside the live square does nothing. Call it once for a splash, or each frame for a wake.
+			</description>
+		</method>
 		<method name="get_height_at" qualifiers="const">
 			<return type="float" />
 			<param index="0" name="world_point" type="Vector3" />
 			<description>
-				Returns the world Y of the surface at the X and Z of [param world_point], at the time the shader draws now. Returns [code]NaN[/code] outside [member size]. The entity is read as level.
+				Returns the world Y of the surface at the X and Z of [param world_point], at the time the shader draws now. Returns [code]NaN[/code] outside [member size], unless [member ocean] is on. The entity is read as level.
 			</description>
 		</method>
 		<method name="get_time" qualifiers="const">
@@ -44,6 +57,9 @@
 		</method>
 	</methods>
 	<members>
+		<member name="caustics" type="float" setter="set_caustics" getter="get_caustics" default="1.0">
+			How strongly a moving web of light plays on a shallow bed seen through the water. It fades out with depth past [member clarity]. [code]0[/code] draws none, and the low poly style draws none.
+		</member>
 		<member name="cell_size" type="float" setter="set_cell_size" getter="get_cell_size" default="1.0">
 			The width of one grid cell in meters. A smaller cell shows shorter waves and costs more vertices. It cannot go below [code]0.1[/code].
 		</member>
@@ -53,14 +69,29 @@
 		<member name="color_steps" type="int" setter="set_color_steps" getter="get_color_steps" default="4">
 			How many bands the depth color has when [member style] is [constant STYLE_LOW_POLY]. It cannot go below [code]2[/code]. The smooth style ignores it.
 		</member>
+		<member name="crest_foam" type="float" setter="set_crest_foam" getter="get_crest_foam" default="0.5">
+			How much the steepest crests break into white foam, from [code]0[/code] to [code]1[/code]. Waves whose [member wave_height] is under [code]0.045[/code] of [member wavelength] never break, so calm water stays clear.
+		</member>
+		<member name="crest_light" type="float" setter="set_crest_light" getter="get_crest_light" default="1.0">
+			How strongly light shows through the thin tops of waves. It is seen most when the sun is low and beyond the water.
+		</member>
 		<member name="deep_color" type="Color" setter="set_deep_color" getter="get_deep_color" default="Color(0.02, 0.12, 0.25, 1)">
 			The colour of deep water.
 		</member>
 		<member name="foam_depth" type="float" setter="set_foam_depth" getter="get_foam_depth" default="0.35">
 			The depth in meters under which foam shows at the shore.
 		</member>
+		<member name="ocean" type="bool" setter="set_ocean" getter="is_ocean" default="false">
+			Draws a sea to the horizon and ignores [member size]. [member wave_height] is then the significant wave height and [member wavelength] the peak of a spectrum of 32 waves, 16 on Mobile and 8 on Compatibility.
+		</member>
+		<member name="reflections" type="bool" setter="set_reflections" getter="has_reflections" default="true">
+			The water reflects what is on the screen, such as a jetty or the far shore. What is off the screen reflects the sky, and inside a [ReflectionProbe] the probe is used instead. Forward+ searches in 16 steps and Mobile in 8. The Compatibility renderer draws no screen reflections.
+		</member>
 		<member name="refraction" type="float" setter="set_refraction" getter="get_refraction" default="0.05">
 			How far the picture under the water bends, as a fraction of the screen. [code]0[/code] turns bending off.
+		</member>
+		<member name="ripple_area" type="float" setter="set_ripple_area" getter="get_ripple_area" default="32.0">
+			The side in meters of the square that can ripple, round what the camera looks at. A larger square gives coarser ripples. It is at least [code]4[/code], and [code]0[/code] turns ripples off.
 		</member>
 		<member name="shallow_color" type="Color" setter="set_shallow_color" getter="get_shallow_color" default="Color(0.2, 0.55, 0.6, 1)">
 			The colour of shallow water.
@@ -75,7 +106,10 @@
 			How the water is shaded. Low poly shades every face of the grid flat, bands the depth color in [member color_steps] steps and gives the foam a hard edge. The waves, [method get_height_at] and [WaterSystem] are the same in both styles.
 		</member>
 		<member name="time_scale" type="float" setter="set_time_scale" getter="get_time_scale" default="1.0">
-			How fast the clock runs. [code]0[/code] stops the clock and turns off the work each frame.
+			How fast the clock of the waves runs. [code]0[/code] stops it, and then the entity works each frame only while it ripples. Ripples run on the frame's own time.
+		</member>
+		<member name="underwater" type="bool" setter="set_underwater" getter="has_underwater" default="true">
+			Tints and fogs what a camera sees from inside the water, and splits its view at the surface. The distance seen grows with [member clarity].
 		</member>
 		<member name="wave_height" type="float" setter="set_wave_height" getter="get_wave_height" default="0.5">
 			The height of the largest wave in meters. [code]0[/code] makes a flat sheet. A negative value becomes [code]0[/code].

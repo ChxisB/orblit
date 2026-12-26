@@ -3,6 +3,7 @@ from dist.utility.scons_hints import *
 
 Import("env")
 
+env.add_source_files(env.scene_sources, "clipmap_mesh.cpp")
 env.add_source_files(env.scene_sources, "fog_material.cpp")
 env.add_source_files(env.scene_sources, "glyph_outline.cpp")
 env.add_source_files(env.scene_sources, "importer_mesh*.cpp")

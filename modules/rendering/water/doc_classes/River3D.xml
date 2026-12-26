@@ -10,6 +10,7 @@
 		The width is the same along the whole river. The bake does not look at other bodies, so water does not stop at rocks.
 		While the entity is in the stage, [WaterSystem] reads the river for height and flow. The strip is level across, and the height is the Y of the curve point in the entity frame. The flow is multiplied by [member flow_speed].
 		Set [member style] to [constant STYLE_LOW_POLY] for faceted water. The faces are the quads of the strip, so a bend shows as steps and a larger [member sample_step] gives longer faces. The ripples are off in that style.
+		From below, the surface shows what is above it in a circle overhead and mirrors the water outside it.
 		The river has no mesh of its own to edit. Do not set [member MeshInstance3D.mesh] or [member GeometryInstance3D.material_override], because the entity writes both.
 	</description>
 	<tutorials>
@@ -35,6 +36,9 @@
 		</method>
 	</methods>
 	<members>
+		<member name="caustics" type="float" setter="set_caustics" getter="get_caustics" default="1.0">
+			How strongly a moving web of light plays on a shallow bed seen through the water. It fades out with depth past [member clarity]. [code]0[/code] draws none, and the low poly style draws none.
+		</member>
 		<member name="clarity" type="float" setter="set_clarity" getter="get_clarity" default="2.5">
 			The depth in meters at which the water is [member deep_color]. It cannot go below [code]0.1[/code].
 		</member>
@@ -49,6 +53,9 @@
 		</member>
 		<member name="flow_speed" type="float" setter="set_flow_speed" getter="get_flow_speed" default="1.0">
 			The speed of the current in meters per second in the middle of a straight run. It changes the shader and the answer of [method WaterSystem.get_flow_at].
+		</member>
+		<member name="reflections" type="bool" setter="set_reflections" getter="has_reflections" default="true">
+			The water reflects what is on the screen, such as a bank or a bridge. What is off the screen reflects the sky, and inside a [ReflectionProbe] the probe is used instead. Forward+ searches in 16 steps and Mobile in 8. The Compatibility renderer draws no screen reflections.
 		</member>
 		<member name="sample_step" type="float" setter="set_sample_step" getter="get_sample_step" default="1.0">
 			The distance in meters between samples. A smaller step follows tight bends better and costs more. It cannot go below [code]0.1[/code].

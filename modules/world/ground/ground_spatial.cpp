@@ -4,7 +4,6 @@
 #include "ground_spatial.h"
 
 #include "cover_texel.h"
-#include "ground_clipmap.h"
 #include "ground_shader.h"
 
 #include "core/containers/hash_set.h"
@@ -228,7 +227,7 @@ void Ground3D::_import_tile(const Import &in_import, const Vector2i &in_coord) {
 }
 
 void Ground3D::_build_surface() {
-	const GroundClipmap::Mesh clipmap = GroundClipmap::build();
+	const ClipmapMesh::Mesh clipmap = ClipmapMesh::build();
 	Array arrays;
 	arrays.resize(Mesh::ARRAY_MAX);
 	arrays[Mesh::ARRAY_VERTEX] = clipmap.vertices;
@@ -239,7 +238,7 @@ void Ground3D::_build_surface() {
 
 	Ref<Shader> shader;
 	shader.instantiate();
-	shader->set_code(GroundShader::CODE);
+	shader->set_code(GroundShader::code());
 	material.instantiate();
 	material->set_shader(shader);
 
@@ -261,7 +260,7 @@ void Ground3D::_sync_material() {
 	material->set_shader_parameter("regions", atlas.get_regions());
 	material->set_shader_parameter("tile_size", tile_size);
 	material->set_shader_parameter("vertex_spacing", vertex_spacing);
-	material->set_shader_parameter("ring_cells", GroundClipmap::CELLS);
+	material->set_shader_parameter("ring_cells", ClipmapMesh::CELLS);
 	material->set_shader_parameter("region_half", GroundAtlas::REGION_HALF);
 	_sync_palette();
 }
