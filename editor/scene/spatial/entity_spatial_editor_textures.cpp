@@ -99,11 +99,12 @@ void Entity3DEditor::_build_textures_popup() {
 
 	textures_budget_slider = heap_new(EditorSpinSlider);
 	textures_budget_slider->set_h_size_flags(SIZE_EXPAND_FILL);
-	textures_budget_slider->set_min(1);
+	textures_budget_slider->set_min(0);
 	textures_budget_slider->set_max(8192); // 8 GB.
 	textures_budget_slider->set_label(TTRC("Memory Budget:"));
 	textures_budget_slider->set_step(1);
 	textures_budget_slider->set_suffix(" MiB");
+	textures_budget_slider->set_tooltip_text(TTRC("0 sizes the budget from this computer's memory."));
 	textures_budget_slider->connect(SCENE_NAME(value_changed), member_callable(this, &Entity3DEditor::_textures_budget_changed), CONNECT_DEFERRED);
 	budget_box->add_child(textures_budget_slider);
 	content->add_margin_child(TTRC("Memory Budget:"), budget_box);
@@ -216,7 +217,9 @@ void Entity3DEditor::_textures_apply_settings() {
 	streaming->set_min_lod_override(int(textures_min_lod_slider->get_value()));
 	streaming->set_max_lod_override(int(textures_max_lod_slider->get_value()));
 	const int budget_mb = textures_budget_slider->get_value();
-	streaming->set_memory_budget_mb_override(textures_budget_enable->is_pressed() ? budget_mb : 0);
+	// A slider at 0 sets no override, so the project's own budget stays in charge.
+	const uint32_t enabled_budget = budget_mb > 0 ? uint32_t(budget_mb) : UINT32_MAX;
+	streaming->set_memory_budget_mb_override(textures_budget_enable->is_pressed() ? enabled_budget : 0);
 }
 
 #endif // MODULE_TEXTURE_STREAMING_ENABLED

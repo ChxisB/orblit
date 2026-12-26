@@ -103,6 +103,8 @@ void Performance::register_members() {
 #endif // NAVIGATION_SPATIAL_DISABLED
 #ifdef MODULE_TEXTURE_STREAMING_ENABLED
 	BIND_ENUM_VALUE(RENDER_STREAMING_TEXTURE_MEM_USED);
+	BIND_ENUM_VALUE(RENDER_STREAMING_TEXTURE_LOADS);
+	BIND_ENUM_VALUE(RENDER_STREAMING_TEXTURE_MISSES);
 #endif
 	BIND_ENUM_VALUE(MONITOR_MAX);
 
@@ -189,6 +191,8 @@ String Performance::get_monitor_name(Monitor in_monitor) const {
 #endif // NAVIGATION_SPATIAL_DISABLED
 #ifdef MODULE_TEXTURE_STREAMING_ENABLED
 		PNAME("video/streaming_texture_mem_used"),
+		PNAME("video/streaming_texture_loads"),
+		PNAME("video/streaming_texture_misses"),
 #endif
 	};
 	static_assert(std_size(names) == MONITOR_MAX);
@@ -326,6 +330,14 @@ double Performance::get_monitor(Monitor in_monitor) const {
 			TextureStreaming *texture_streaming = TextureStreaming::get_singleton();
 			return texture_streaming ? texture_streaming->get_memory_budget_bytes_used() : 0;
 		}
+		case RENDER_STREAMING_TEXTURE_LOADS: {
+			TextureStreaming *texture_streaming = TextureStreaming::get_singleton();
+			return texture_streaming ? texture_streaming->get_load_count() : 0;
+		}
+		case RENDER_STREAMING_TEXTURE_MISSES: {
+			TextureStreaming *texture_streaming = TextureStreaming::get_singleton();
+			return texture_streaming ? texture_streaming->get_miss_count() : 0;
+		}
 #endif // MODULE_TEXTURE_STREAMING_ENABLED
 		default: {
 		}
@@ -391,6 +403,8 @@ Performance::MonitorType Performance::get_monitor_type(Monitor in_monitor) const
 #endif // SPATIAL_DISABLED
 #ifdef MODULE_TEXTURE_STREAMING_ENABLED
 		MONITOR_TYPE_MEMORY,
+		MONITOR_TYPE_QUANTITY,
+		MONITOR_TYPE_QUANTITY,
 #endif // MODULE_TEXTURE_STREAMING_ENABLED
 	};
 	static_assert((sizeof(types) / sizeof(MonitorType)) == MONITOR_MAX);
