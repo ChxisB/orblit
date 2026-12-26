@@ -53,7 +53,8 @@ def _add_objects(env, sources, files, allow_gen):
 
 def _scu_pattern(env, files):
     """The merged sources that stand in for wildcard `files`, or "" to build them as they are."""
-    if not env["scu_build"] or not isinstance(files, str) or "*." not in files:
+    # Only a whole folder is swapped. `name*.cpp` would build every other file twice.
+    if not env["scu_build"] or not isinstance(files, str) or not os.path.basename(files).startswith("*."):
         return ""
     folder = os.path.dirname(files)
     folder = folder + "/" if folder else ""

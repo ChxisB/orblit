@@ -9,15 +9,17 @@
 #include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
-#include "core/string/translation_system.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
-#include "editor/inspector/editor_properties_array_dict.h"
 #include "editor/inspector/editor_properties_vector.h"
+#include "editor/inspector/editor_property_array.h"
+#include "editor/inspector/editor_property_dictionary.h"
+#include "editor/inspector/editor_property_localizable_string.h"
 #include "editor/inspector/editor_property_rules.h"
 #include "editor/script/syntax_highlighters.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
+#include "editor/translations/editor_locale_dialog.h"
 #include "editor/widgets/create_dialog.h"
 #include "editor/widgets/editor_color_capsule.h"
 #include "editor/widgets/editor_file_dialog.h"
@@ -33,8 +35,6 @@
 #include "scene/ui/option_button.h"
 #include "scene/ui/text_edit.h"
 #include "systems/audio/audio_system.h"
-
-#include "modules/modules_enabled.gen.h"
 
 namespace {
 

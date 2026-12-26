@@ -9,9 +9,10 @@
 
 // IWYU pragma: always_keep
 
-// Ensure that C++ standard is at least C++17.
+// Ensure that C++ standard is at least C++23.
 // If on MSVC, also ensures that the `Zc:__cplusplus` flag is present.
-static_assert(__cplusplus >= 201703L, "Minimum of C++17 required.");
+// Compilers report a value between C++20 and C++23 while C++23 is new to them.
+static_assert(__cplusplus > 202002L, "Minimum of C++23 required.");
 
 // IWYU pragma: begin_exports
 

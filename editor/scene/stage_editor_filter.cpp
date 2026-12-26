@@ -3,7 +3,6 @@
 
 #include "core/object/callable_mp.h"
 #include "editor/editor_data.h"
-#include "editor/editor_string_names.h"
 #include "editor/scene/stage_editor.h"
 #include "editor/scene/stage_rules.h"
 #include "scene/stage/entity.h"
