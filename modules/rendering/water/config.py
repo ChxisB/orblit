@@ -7,7 +7,7 @@ def configure(env):
 
 
 def get_doc_classes():
-    return ["Water3D", "River3D", "WaterSystem"]
+    return ["Buoyancy3D", "Water3D", "River3D", "WaterSystem"]
 
 
 def get_doc_path():
