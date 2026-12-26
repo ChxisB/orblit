@@ -74,7 +74,8 @@ Ref<Resource> EditorResourcePicker::_get_dropped_resource(const Variant &p_data)
 
 bool EditorResourcePicker::_is_drop_valid(const Dictionary &p_data) const {
 	// A picker never accepts its own value back.
-	if (ObjectID(p_data.get("source_picker", ObjectID())) == get_instance_id()) {
+	const ObjectID source_picker = p_data.get("source_picker", ObjectID());
+	if (source_picker == get_instance_id()) {
 		return false;
 	}
 	if (base_type.is_empty()) {

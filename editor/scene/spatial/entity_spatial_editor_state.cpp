@@ -132,7 +132,7 @@ void Entity3DEditor::_apply_snap_state(const Dictionary &in_state) {
 }
 
 void Entity3DEditor::_apply_view_state(const Dictionary &in_state) {
-	EntityPanelRules::ViewLayout layout;
+	EntityPanelRules::ViewLayout layout{};
 	if (in_state.has("viewport_mode") && EntityPanelRules::find_layout_for_state_code(in_state["viewport_mode"], layout)) {
 		_menu_item_pressed(_get_layout_menu_id(layout));
 	}
