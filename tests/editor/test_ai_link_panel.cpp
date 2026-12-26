@@ -42,8 +42,6 @@ TEST_CASE("[Stage][Editor][AiLink] A click on the link switch turns the link on 
 	AiClientConfig clients(folder.path_join("home"), folder.path_join("settings"), "orblit", folder.path_join("project"));
 
 	AiLinkPanel *panel = heap_new(AiLinkPanel(service, clients));
-	int changes = 0;
-	panel->set_on_changed([&changes]() { changes++; });
 	Stage::get_singleton()->get_root()->add_child(panel);
 	panel->set_position(Point2(0, 0));
 	panel->set_size(Size2(320, 400));
@@ -60,7 +58,6 @@ TEST_CASE("[Stage][Editor][AiLink] A click on the link switch turns the link on 
 		CHECK(service.is_on());
 		CHECK(on_switch->is_pressed());
 		CHECK(panel->get_state() == AiLinkState::LISTENING);
-		CHECK(changes > 0);
 
 		click(switch_at);
 		CHECK_FALSE(service.is_on());
@@ -68,7 +65,7 @@ TEST_CASE("[Stage][Editor][AiLink] A click on the link switch turns the link on 
 		CHECK(panel->get_state() == AiLinkState::OFF);
 	}
 
-	SUBCASE("a call lights the dot, and a link that is off ignores the glow") {
+	SUBCASE("a call shows as work, and a link that is off ignores the glow") {
 		click(switch_at);
 		service.get_log().add("echo", true);
 		CHECK(panel->get_state() == AiLinkState::CALLING);
@@ -79,11 +76,20 @@ TEST_CASE("[Stage][Editor][AiLink] A click on the link switch turns the link on 
 		CHECK(panel->get_state() == AiLinkState::LISTENING);
 	}
 
+	SUBCASE("showing the panel catches up with what changed while it was hidden") {
+		panel->hide();
+		CHECK(service.set_on(true) == OK);
+		CHECK_FALSE(on_switch->is_pressed());
+		panel->show();
+		CHECK(on_switch->is_pressed());
+		CHECK(service.set_on(false) == OK);
+	}
+
 	SUBCASE("every state has its own words") {
-		const AiLinkState all[] = { AiLinkState::OFF, AiLinkState::LISTENING, AiLinkState::CALLING, AiLinkState::WAITING };
-		for (int i = 0; i < 4; i++) {
+		const AiLinkState all[] = { AiLinkState::OFF, AiLinkState::LISTENING, AiLinkState::CALLING };
+		for (int i = 0; i < 3; i++) {
 			CHECK_FALSE(AiLinkPanel::get_state_words(all[i]).is_empty());
-			for (int j = i + 1; j < 4; j++) {
+			for (int j = i + 1; j < 3; j++) {
 				CHECK(AiLinkPanel::get_state_words(all[i]) != AiLinkPanel::get_state_words(all[j]));
 			}
 		}

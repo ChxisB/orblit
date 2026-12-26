@@ -3,7 +3,6 @@
 
 #include "core/object/callable_mp.h"
 #include "core/os/keyboard.h"
-#include "editor/ai/ai_chat_dock.h"
 #include "editor/ai/ai_editor_host.h"
 #include "editor/ai/ai_link_panel.h"
 #include "editor/docks/editor_dock_manager.h"
@@ -38,6 +37,7 @@
 #include "scene/ui/margin_container.h"
 #include "scene/ui/menu_button.h"
 #include "scene/ui/panel.h"
+#include "scene/ui/scroll_container.h"
 #include "scene/ui/split_container.h"
 
 namespace {
@@ -337,7 +337,11 @@ void EditorNodeBuilder::create_side_islands() {
 	AiLinkPanel *link_panel = heap_new(AiLinkPanel(host->get_link(), host->get_clients()));
 
 	add_side_island(heap_new(TodoDock), node.todo_button);
-	add_side_island(heap_new(AiChatDock(host->get_catalogue(), host->get_keys(), host->get_choice(), link_panel)), node.assistant_button);
+	ScrollContainer *link_scroll = heap_new(ScrollContainer);
+	link_scroll->set_horizontal_scroll_mode(ScrollContainer::SCROLL_MODE_DISABLED);
+	link_panel->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	link_scroll->add_child(link_panel);
+	add_side_island(link_scroll, node.assistant_button);
 
 	node.center_split->connect(SCENE_NAME(resized), member_callable(&node, &EditorNode::_vp_resized));
 }
