@@ -205,6 +205,8 @@ void BaseMaterial3D::_bind_effect_methods() {
 	BIND_MATERIAL_VALUE(alpha_hash_scale, "threshold");
 	ClassRegistry::bind_method(D_METHOD("set_grow_enabled", "enable"), &BaseMaterial3D::set_grow_enabled);
 	ClassRegistry::bind_method(D_METHOD("is_grow_enabled"), &BaseMaterial3D::is_grow_enabled);
+	ClassRegistry::bind_method(D_METHOD("set_weather_enabled", "enable"), &BaseMaterial3D::set_weather_enabled);
+	ClassRegistry::bind_method(D_METHOD("is_weather_enabled"), &BaseMaterial3D::is_weather_enabled);
 	BIND_MATERIAL_VALUE(metallic_texture_channel, "channel");
 	BIND_MATERIAL_VALUE(roughness_texture_channel, "channel");
 	BIND_MATERIAL_VALUE(ao_texture_channel, "channel");
@@ -404,6 +406,9 @@ void BaseMaterial3D::_add_geometry_properties() {
 	_add_value_property(PropertyInfo(Variant::INT, "particles_anim_h_frames", PROPERTY_HINT_RANGE, "1,128,1"), "particles_anim_h_frames");
 	_add_value_property(PropertyInfo(Variant::INT, "particles_anim_v_frames", PROPERTY_HINT_RANGE, "1,128,1"), "particles_anim_v_frames");
 	_add_value_property(PropertyInfo(Variant::BOOL, "particles_anim_loop"), "particles_anim_loop");
+
+	ADD_GROUP("Weather", "weather_");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "weather_enabled"), "set_weather_enabled", "is_weather_enabled");
 
 	ADD_GROUP("Grow", "grow_");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "grow", PROPERTY_HINT_GROUP_ENABLE), "set_grow_enabled", "is_grow_enabled");

@@ -5,6 +5,7 @@
 
 #include "../sky_cycle.h"
 #include "../sky_shader.h"
+#include "test_sky_helpers.h"
 
 #include "core/config/engine.h"
 #include "core/io/image.h"
@@ -17,50 +18,9 @@
 #include "scene/resources/sky.h"
 #include "scene/spatial/light_spatial.h"
 #include "scene/stage/stage.h"
-#include "scene/stage/window.h"
 #include "tests/test_macros.h"
 
 namespace TestSkyCycle {
-
-// A sky at the equator on the March equinox, with its clock and its clouds stopped.
-static SkyCycle *make_equinox_sky(double in_hours) {
-	SkyCycle *sky = heap_new(SkyCycle);
-	sky->set_day_length(0.0);
-	sky->set_cloud_wind(Vector2());
-	sky->set_year(2000);
-	sky->set_month(3);
-	sky->set_day(20);
-	sky->set_time_of_day(in_hours);
-	sky->set_latitude(0.0);
-	sky->set_longitude(0.0);
-	return sky;
-}
-
-static void enter_stage(SkyCycle *in_sky) {
-	Stage::get_singleton()->get_root()->add_child(in_sky);
-}
-
-static void leave_stage(SkyCycle *in_sky) {
-	Stage::get_singleton()->get_root()->remove_child(in_sky);
-	heap_delete(in_sky);
-}
-
-static Ref<ShaderMaterial> get_sky_material(const SkyCycle *in_sky) {
-	Ref<Environment> environment = in_sky->get_environment();
-	REQUIRE(environment.is_valid());
-	REQUIRE(environment->get_sky().is_valid());
-	return environment->get_sky()->get_material();
-}
-
-static DirectionalLight3D *get_light(const SkyCycle *in_sky, const char *in_name_arg) {
-	for (int i = 0; i < in_sky->get_child_count(true); i++) {
-		Entity *child = in_sky->get_child(i, true);
-		if (child->get_name() == StringName(in_name_arg)) {
-			return Object::cast_to<DirectionalLight3D>(child);
-		}
-	}
-	return nullptr;
-}
 
 TEST_CASE("[Sky][SkyCycle] Properties round trip and clamp") {
 	SkyCycle *sky = heap_new(SkyCycle);
@@ -262,7 +222,7 @@ TEST_CASE("[Sky][SkyCycle][Stage] A ready entity builds a sky, a shader material
 	// A shader that fails to compile lists no uniforms.
 	List<PropertyInfo> uniforms;
 	material->get_shader()->get_shader_uniform_list(&uniforms);
-	CHECK(uniforms.size() == 26);
+	CHECK(uniforms.size() == 27);
 	leave_stage(sky);
 }
 
@@ -644,6 +604,19 @@ TEST_CASE("[Sky][SkyCycle] The cloud properties round trip and clamp") {
 	heap_delete(copy);
 }
 
+TEST_CASE("[Sky][SkyShader] The OpenGL renderer gets sRGB colors and no half resolution pass") {
+	const String opengl = SkyShader::get_code(true, true);
+	CHECK(opengl.contains("#define CLOUDS"));
+	CHECK(opengl.contains("#define SRGB_COLORS"));
+	CHECK_FALSE(opengl.contains("use_half_res_pass"));
+	CHECK_FALSE(opengl.contains("#define HALF_RES_CLOUDS"));
+	CHECK(SkyShader::get_code(false, true).contains("#define SRGB_COLORS"));
+
+	const String other = SkyShader::get_code(true, false);
+	CHECK(other.contains("use_half_res_pass"));
+	CHECK_FALSE(other.contains("#define SRGB_COLORS"));
+}
+
 TEST_CASE("[Sky][SkyCycle][Stage] Clouds on give the shader its cloud code and the material its uniforms") {
 	SkyCycle *sky = make_equinox_sky(12.0);
 	sky->set_cloud_coverage(0.8);
@@ -652,7 +625,7 @@ TEST_CASE("[Sky][SkyCycle][Stage] Clouds on give the shader its cloud code and t
 	Ref<ShaderMaterial> material = get_sky_material(sky);
 
 	CHECK(material->get_shader()->get_code().contains("use_half_res_pass"));
-	CHECK(count_uniforms(material) == 26);
+	CHECK(count_uniforms(material) == 27);
 	CHECK(real_t(material->get_shader_parameter("cloud_coverage")) == doctest::Approx(0.8));
 	CHECK(real_t(material->get_shader_parameter("cloud_altitude")) == doctest::Approx(2000.0));
 	Ref<Texture2D> noise = material->get_shader_parameter("cloud_noise");
@@ -668,7 +641,7 @@ TEST_CASE("[Sky][SkyCycle][Stage] Clouds off leave no cloud code, no half resolu
 	Ref<ShaderMaterial> material = get_sky_material(sky);
 
 	CHECK_FALSE(material->get_shader()->get_code().contains("use_half_res_pass"));
-	CHECK(count_uniforms(material) == 20);
+	CHECK(count_uniforms(material) == 21);
 	CHECK(material->get_shader_parameter("cloud_noise").get_type() == Variant::NIL);
 	CHECK(material->get_shader_parameter("cloud_coverage").get_type() == Variant::NIL);
 	CHECK(material->get_shader_parameter("cloud_offset").get_type() == Variant::NIL);
@@ -680,11 +653,11 @@ TEST_CASE("[Sky][SkyCycle][Stage] Clouds switch on and off while the sky is runn
 	sky->set_clouds_enabled(false);
 	enter_stage(sky);
 	Ref<ShaderMaterial> material = get_sky_material(sky);
-	REQUIRE(count_uniforms(material) == 20);
+	REQUIRE(count_uniforms(material) == 21);
 
 	sky->set_clouds_enabled(true);
 	CHECK(material->get_shader()->get_code().contains("use_half_res_pass"));
-	CHECK(count_uniforms(material) == 26);
+	CHECK(count_uniforms(material) == 27);
 	CHECK(material->get_shader_parameter("cloud_noise").get_type() == Variant::OBJECT);
 
 	// The dummy renderer keeps the uniforms of an earlier compile, so only the code shows the swap.

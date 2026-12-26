@@ -5,6 +5,7 @@
 
 #include "../cover_texel.h"
 #include "../ground_brush.h"
+#include "../ground_shader.h"
 #include "../ground_spatial.h"
 #include "../ground_stroke.h"
 #include "../ground_tile.h"
@@ -174,6 +175,17 @@ TEST_CASE("[Ground][GroundTile] Saved and loaded in the binary format") {
 	}
 	CHECK(equal);
 	CHECK(loaded->get_cover(5, 6) == 0xFFFFFFFFu);
+}
+
+TEST_CASE("[Ground][GroundShader][Stage] The shader with weather compiles") {
+	Ref<Shader> shader;
+	shader.instantiate();
+	shader->set_code(GroundShader::get_code());
+
+	CHECK_FALSE(GroundShader::get_code().contains("// weather"));
+	List<PropertyInfo> uniforms;
+	shader->get_shader_uniform_list(&uniforms);
+	CHECK_FALSE(uniforms.is_empty());
 }
 
 TEST_CASE("[Ground][Ground3D] Height is exact at a texel and linear between") {

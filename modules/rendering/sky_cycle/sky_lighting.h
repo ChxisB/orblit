@@ -20,6 +20,8 @@ struct SkyLightingOptions {
 	real_t moon_energy = 0.06;
 	// The same haze the scatter used. It sets how much the fog scatters.
 	real_t haze = 1.0;
+	// 1 when cloud covers the whole sky. It stops most of the direct light.
+	real_t overcast = 0.0;
 };
 
 struct SkyLightingState {

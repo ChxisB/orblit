@@ -493,6 +493,9 @@
 		<member name="vertex_color_use_as_albedo" type="bool" setter="set_flag" getter="get_flag" default="false">
 			If [code]true[/code], the vertex color is used as albedo color.
 		</member>
+		<member name="weather_enabled" type="bool" setter="set_weather_enabled" getter="is_weather_enabled" default="false">
+			If [code]true[/code], a [SkyCycle] wets this material when it rains and lays snow on it when it snows. Wet surfaces get darker and shinier, and flat ones hold puddles. Snow settles on faces that point up. A collider above a surface near the camera keeps it dry, the same one that keeps [member SkyCycle.rain] out. Without a [SkyCycle] the material looks the same as with [code]false[/code]. [Ground3D] always reads the weather.
+		</member>
 		<member name="z_clip_scale" type="float" setter="set_z_clip_scale" getter="get_z_clip_scale" default="1.0">
 			Scales the object being rendered towards the camera to avoid clipping into things like walls. This is intended to be used for objects that are fixed with respect to the camera like player arms, tools, etc. Lighting and shadows will continue to work correctly when this setting is adjusted, but screen-space effects like SSAO and SSR may break with lower scales. Therefore, try to keep this setting as close to [code]1.0[/code] as possible.
 		</member>

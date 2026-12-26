@@ -4,16 +4,20 @@
 #include "sky_cycle.h"
 
 #include "sky_lighting.h"
+#include "sky_lightning.h"
 #include "sky_noise.h"
+#include "sky_precipitation.h"
 #include "sky_scatter.h"
 #include "sky_shader.h"
 
 #include "core/config/engine.h"
 #include "core/object/class_registry.h"
+#include "core/os/os.h"
 #include "scene/resources/environment.h"
 #include "scene/resources/image_texture.h"
 #include "scene/resources/shader.h"
 #include "scene/resources/sky.h"
+#include "scene/resources/world_weather.h"
 #include "scene/spatial/light_spatial.h"
 
 namespace {
@@ -91,12 +95,17 @@ DirectionalLight3D *SkyCycle::add_light(const StringName &in_name_arg) {
 	return light;
 }
 
+String SkyCycle::get_shader_code() const {
+	const bool opengl = OS::get_singleton()->get_current_rendering_method() == "gl_compatibility";
+	return SkyShader::get_code(clouds_enabled, opengl);
+}
+
 void SkyCycle::build_sky() {
 	sun_light = add_light(CACHED_NAME("SunLight"));
 	moon_light = add_light(CACHED_NAME("MoonLight"));
 
 	sky_shader.instantiate();
-	sky_shader->set_code(SkyShader::get_code(clouds_enabled));
+	sky_shader->set_code(get_shader_code());
 	sky_material.instantiate();
 	sky_material->set_shader(sky_shader);
 
@@ -155,6 +164,7 @@ void SkyCycle::write_uniforms(const SkyScatterState &in_state_arg) {
 	uniforms.set(CACHED_NAME("sun_disk_cos"), Math::cos(Math::deg_to_rad(sun_disk_size * 0.5)));
 	uniforms.set(CACHED_NAME("moon_disk_cos"), Math::cos(Math::deg_to_rad(moon_disk_size * 0.5)));
 	uniforms.set(CACHED_NAME("ground_color"), ground_color);
+	uniforms.set(CACHED_NAME("overcast"), overcast);
 	uniforms.set(CACHED_NAME("moon_texture"), moon_texture);
 	write_stars(in_state_arg, moon_glow);
 	write_clouds();
@@ -180,6 +190,7 @@ void SkyCycle::write_lighting(const SkyScatterState &in_state_arg) {
 	options.sun_energy = sun_energy;
 	options.moon_energy = moon_energy;
 	options.haze = haze;
+	options.overcast = overcast;
 	const SkyLightingState lighting = SkyLighting::solve(in_state_arg, solution, options);
 
 	apply_light(sun_light, solution.sun, lighting.sun_color, lighting.sun_energy);
@@ -199,6 +210,58 @@ void SkyCycle::write_lighting(const SkyScatterState &in_state_arg) {
 	active_environment->set_fog_sun_scatter(lighting.fog_sun_scatter);
 	active_environment->set_fog_aerial_perspective(lighting.fog_aerial_perspective);
 	active_environment->set_fog_sky_affect(0.0);
+	write_precipitation(lighting.fog_color);
+	write_lightning();
+}
+
+// Only a sky in the stage writes the world, and only one of them at a time.
+void SkyCycle::write_surface() {
+	if (!is_inside_stage()) {
+		return;
+	}
+	const ObjectID sky = get_instance_id();
+	WorldWeather::claim(sky);
+	if (WorldWeather::is_writer(sky)) {
+		WorldWeather::set_surface(wetness, snow_cover);
+	}
+}
+
+// Most skies never rain, so the drops are made when there is first something to show.
+void SkyCycle::write_precipitation(const Color &in_light) {
+	write_surface();
+	if (!precipitation) {
+		// Wet or snowy ground needs the roof grid as much as falling rain does.
+		if (rain <= 0.0 && snow <= 0.0 && wetness <= 0.0 && snow_cover <= 0.0) {
+			return;
+		}
+		precipitation = heap_new(SkyPrecipitation);
+		precipitation->set_name(CACHED_NAME("Precipitation"));
+		add_child(precipitation, false, INTERNAL_MODE_FRONT);
+	}
+	precipitation->set_weather(get_weather_values(), in_light);
+}
+
+void SkyCycle::make_bolts() {
+	if (!bolts) {
+		bolts = heap_new(SkyLightning);
+		bolts->set_name(CACHED_NAME("Lightning"));
+		add_child(bolts, false, INTERNAL_MODE_FRONT);
+	}
+}
+
+void SkyCycle::write_lightning() {
+	if (lightning > 0.0) {
+		make_bolts();
+	}
+	if (bolts) {
+		bolts->set_weather(lightning, cloud_altitude);
+	}
+}
+
+void SkyCycle::strike_lightning(const Vector3 &in_at) {
+	make_bolts();
+	bolts->set_weather(lightning, cloud_altitude);
+	bolts->strike(in_at);
 }
 
 void SkyCycle::write_clouds() {
@@ -228,7 +291,7 @@ void SkyCycle::drift_clouds(double in_seconds) {
 
 bool SkyCycle::needs_frame() const {
 	const bool drifting = clouds_enabled && cloud_wind != Vector2();
-	return (day_length > 0.0 || drifting) && !Engine::get_singleton()->is_editor_hint();
+	return (day_length > 0.0 || drifting || weather_change.is_running()) && !Engine::get_singleton()->is_editor_hint();
 }
 
 void SkyCycle::update_frame_processing() {
@@ -239,6 +302,11 @@ void SkyCycle::_notification(int in_what) {
 	switch (in_what) {
 		case NOTIFICATION_ENTER_STAGE: {
 			update_frame_processing();
+			write_surface();
+		} break;
+
+		case NOTIFICATION_EXIT_STAGE: {
+			WorldWeather::release(get_instance_id());
 		} break;
 
 		case NOTIFICATION_START: {
@@ -506,7 +574,7 @@ void SkyCycle::set_clouds_enabled(bool in_enabled) {
 	clouds_enabled = in_enabled;
 	// The shader without clouds has no half resolution pass, so the code is swapped, not only switched.
 	if (sky_shader.is_valid()) {
-		sky_shader->set_code(SkyShader::get_code(clouds_enabled));
+		sky_shader->set_code(get_shader_code());
 	}
 	update_frame_processing();
 	update_sky();
@@ -566,17 +634,139 @@ real_t SkyCycle::get_cirrus_coverage() const {
 	return cirrus_coverage;
 }
 
+void SkyCycle::set_overcast(real_t in_overcast) {
+	RETURN_IF(!Math::is_finite(in_overcast));
+	overcast = CLAMP(in_overcast, real_t(0), real_t(1));
+	update_sky();
+}
+
+real_t SkyCycle::get_overcast() const {
+	return overcast;
+}
+
+void SkyCycle::set_rain(real_t in_rain) {
+	RETURN_IF(!Math::is_finite(in_rain));
+	rain = CLAMP(in_rain, real_t(0), real_t(1));
+	update_sky();
+}
+
+real_t SkyCycle::get_rain() const {
+	return rain;
+}
+
+void SkyCycle::set_snow(real_t in_snow) {
+	RETURN_IF(!Math::is_finite(in_snow));
+	snow = CLAMP(in_snow, real_t(0), real_t(1));
+	update_sky();
+}
+
+real_t SkyCycle::get_snow() const {
+	return snow;
+}
+
+void SkyCycle::set_wetness(real_t in_wetness) {
+	RETURN_IF(!Math::is_finite(in_wetness));
+	wetness = CLAMP(in_wetness, real_t(0), real_t(1));
+	update_sky();
+}
+
+real_t SkyCycle::get_wetness() const {
+	return wetness;
+}
+
+void SkyCycle::set_snow_cover(real_t in_cover) {
+	RETURN_IF(!Math::is_finite(in_cover));
+	snow_cover = CLAMP(in_cover, real_t(0), real_t(1));
+	update_sky();
+}
+
+real_t SkyCycle::get_snow_cover() const {
+	return snow_cover;
+}
+
+void SkyCycle::set_lightning(real_t in_per_minute) {
+	RETURN_IF(!Math::is_finite(in_per_minute));
+	lightning = CLAMP(in_per_minute, real_t(0), real_t(60));
+	update_sky();
+}
+
+real_t SkyCycle::get_lightning() const {
+	return lightning;
+}
+
+SkyWeatherValues SkyCycle::get_weather_values() const {
+	SkyWeatherValues values;
+	values.cloud_coverage = cloud_coverage;
+	values.cloud_density = cloud_density;
+	values.cirrus_coverage = cirrus_coverage;
+	values.cloud_wind = cloud_wind;
+	values.haze = haze;
+	values.fog_density = fog_density;
+	values.overcast = overcast;
+	values.rain = rain;
+	values.snow = snow;
+	values.wetness = wetness;
+	values.snow_cover = snow_cover;
+	values.lightning = lightning;
+	return values;
+}
+
+// The values come from a `SkyWeather`, so they are in range already. Writing them
+// together solves the sky once, not once for each.
+void SkyCycle::apply_weather(const SkyWeatherValues &in_values) {
+	cloud_coverage = in_values.cloud_coverage;
+	cloud_density = in_values.cloud_density;
+	cirrus_coverage = in_values.cirrus_coverage;
+	cloud_wind = in_values.cloud_wind;
+	haze = in_values.haze;
+	fog_density = in_values.fog_density;
+	overcast = in_values.overcast;
+	rain = in_values.rain;
+	snow = in_values.snow;
+	wetness = in_values.wetness;
+	snow_cover = in_values.snow_cover;
+	lightning = in_values.lightning;
+	update_frame_processing();
+	update_sky();
+}
+
+void SkyCycle::change_weather(const Ref<SkyWeather> &in_weather, double in_seconds) {
+	RETURN_IF(in_weather.is_null() || !Math::is_finite(in_seconds));
+	// Time already waiting belongs to the sky before this change.
+	apply_pending_time();
+	weather_change.from = get_weather_values();
+	weather_change.to = in_weather->get_values();
+	weather_change.done = 0.0;
+	weather_change.length = Engine::get_singleton()->is_editor_hint() ? 0.0 : MAX(in_seconds, 0.0);
+	if (weather_change.is_running()) {
+		update_frame_processing();
+	} else {
+		apply_weather(weather_change.to);
+	}
+}
+
+void SkyCycle::advance_weather(double in_seconds) {
+	if (weather_change.is_running()) {
+		weather_change.advance(in_seconds);
+		apply_weather(weather_change.get_values());
+	}
+}
+
 void SkyCycle::advance_clock(double in_seconds) {
 	if (!Math::is_finite(in_seconds)) {
 		return;
 	}
 	pending_seconds += in_seconds;
-	if (Math::abs(pending_seconds) < WRITE_STEP) {
-		return;
+	if (Math::abs(pending_seconds) >= (weather_change.is_running() ? WEATHER_STEP : WRITE_STEP)) {
+		apply_pending_time();
 	}
+}
+
+void SkyCycle::apply_pending_time() {
 	const double seconds = pending_seconds;
 	pending_seconds = 0.0;
 
+	advance_weather(seconds);
 	drift_clouds(seconds);
 	if (day_length <= 0.0) {
 		return;
@@ -681,6 +871,21 @@ void SkyCycle::register_members() {
 	ClassRegistry::bind_method(D_METHOD("set_cirrus_coverage", "coverage"), &SkyCycle::set_cirrus_coverage);
 	ClassRegistry::bind_method(D_METHOD("get_cirrus_coverage"), &SkyCycle::get_cirrus_coverage);
 
+	ClassRegistry::bind_method(D_METHOD("set_overcast", "overcast"), &SkyCycle::set_overcast);
+	ClassRegistry::bind_method(D_METHOD("get_overcast"), &SkyCycle::get_overcast);
+	ClassRegistry::bind_method(D_METHOD("set_rain", "rain"), &SkyCycle::set_rain);
+	ClassRegistry::bind_method(D_METHOD("get_rain"), &SkyCycle::get_rain);
+	ClassRegistry::bind_method(D_METHOD("set_snow", "snow"), &SkyCycle::set_snow);
+	ClassRegistry::bind_method(D_METHOD("get_snow"), &SkyCycle::get_snow);
+	ClassRegistry::bind_method(D_METHOD("set_wetness", "wetness"), &SkyCycle::set_wetness);
+	ClassRegistry::bind_method(D_METHOD("get_wetness"), &SkyCycle::get_wetness);
+	ClassRegistry::bind_method(D_METHOD("set_snow_cover", "cover"), &SkyCycle::set_snow_cover);
+	ClassRegistry::bind_method(D_METHOD("get_snow_cover"), &SkyCycle::get_snow_cover);
+	ClassRegistry::bind_method(D_METHOD("set_lightning", "per_minute"), &SkyCycle::set_lightning);
+	ClassRegistry::bind_method(D_METHOD("get_lightning"), &SkyCycle::get_lightning);
+	ClassRegistry::bind_method(D_METHOD("strike_lightning", "position"), &SkyCycle::strike_lightning);
+	ClassRegistry::bind_method(D_METHOD("change_weather", "weather", "seconds"), &SkyCycle::change_weather);
+
 	ClassRegistry::bind_method(D_METHOD("advance_clock", "seconds"), &SkyCycle::advance_clock);
 	ClassRegistry::bind_method(D_METHOD("get_sun_direction"), &SkyCycle::get_sun_direction);
 	ClassRegistry::bind_method(D_METHOD("get_moon_direction"), &SkyCycle::get_moon_direction);
@@ -724,6 +929,17 @@ void SkyCycle::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cloud_altitude", PROPERTY_HINT_RANGE, "100,6000,1,suffix:m"), "set_cloud_altitude", "get_cloud_altitude");
 	ADD_PROPERTY(PropertyInfo(Variant::VECTOR2, "cloud_wind", PROPERTY_HINT_NONE, "suffix:m/s"), "set_cloud_wind", "get_cloud_wind");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cirrus_coverage", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_cirrus_coverage", "get_cirrus_coverage");
+
+	ADD_GROUP("Weather", "");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "overcast", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_overcast", "get_overcast");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "rain", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_rain", "get_rain");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "snow", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_snow", "get_snow");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "wetness", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_wetness", "get_wetness");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "snow_cover", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_snow_cover", "get_snow_cover");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "lightning", PROPERTY_HINT_RANGE, "0,60,0.1,suffix:/min"), "set_lightning", "get_lightning");
+
+	ADD_SIGNAL(MethodInfo("lightning_struck", PropertyInfo(Variant::VECTOR3, "position")));
+	ADD_SIGNAL(MethodInfo("thunder", PropertyInfo(Variant::FLOAT, "distance", PROPERTY_HINT_NONE, "suffix:m")));
 
 	ADD_GROUP("Lighting", "");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sun_energy", PROPERTY_HINT_RANGE, "0,16,0.01,or_greater"), "set_sun_energy", "get_sun_energy");

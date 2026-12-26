@@ -2,7 +2,6 @@
 /*  base_material_3d.cpp                                                  */
 
 #include "core/math/math_funcs_binary.h"
-#include "core/object/class_registry.h"
 #include "scene/resources/base_material_shader.h"
 #include "scene/resources/material.h"
 #include "scene/resources/texture.h"
@@ -60,6 +59,7 @@ BaseMaterial3D::MaterialKey BaseMaterial3D::_compute_key() const {
 	choices.add(distance_fade, DISTANCE_FADE_MAX);
 	choices.add(deep_parallax, 2);
 	choices.add(grow_enabled, 2);
+	choices.add(weather_enabled, 2);
 	choices.add(proximity_fade_enabled, 2);
 	choices.add(stencil_mode, STENCIL_MODE_MAX);
 	choices.add(stencil_flags, 1 << STENCIL_FLAG_NUM_BITS);

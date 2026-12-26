@@ -235,6 +235,11 @@ void BaseMaterial3D::set_grow_enabled(bool in_enable) {
 	notify_property_list_changed();
 }
 
+void BaseMaterial3D::set_weather_enabled(bool in_enable) {
+	weather_enabled = in_enable;
+	_queue_shader_change();
+}
+
 void BaseMaterial3D::set_proximity_fade_enabled(bool in_enable) {
 	proximity_fade_enabled = in_enable;
 	_queue_shader_change();

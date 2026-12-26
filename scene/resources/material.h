@@ -449,6 +449,7 @@ private:
 
 	// Vertex effects and projection.
 	bool grow_enabled = false;
+	bool weather_enabled = false;
 	float grow = 0.0f;
 	float point_size = 0.0f;
 	float z_clip_scale = 1.0f;
@@ -689,6 +690,8 @@ public:
 	// Vertex effects and projection.
 	void set_grow_enabled(bool in_enable);
 	bool is_grow_enabled() const { return grow_enabled; }
+	void set_weather_enabled(bool in_enable);
+	bool is_weather_enabled() const { return weather_enabled; }
 	void set_grow(float in_grow);
 	float get_grow() const { return grow; }
 	void set_point_size(float in_point_size);
