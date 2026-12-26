@@ -5,6 +5,7 @@
 
 #include "core/string/ustring.h"
 #include "scene/resources/spatial/clipmap_mesh.h"
+#include "scene/resources/world_weather.h"
 
 // The vertex shader places every vertex of the ground mesh. A vertex is stored
 // as (cell x, level, cell z). The shader snaps each level to the camera, so
@@ -93,6 +94,7 @@ float surface_height(ivec2 index, int level, vec2 camera, out bool present) {
 	return 0.5 * (low + high);
 }
 
+// weather functions
 void vertex() {
 	ivec2 index = ivec2(round(VERTEX.xz));
 	int level = int(VERTEX.y + 0.5);
@@ -255,14 +257,19 @@ void fragment() {
 	ALBEDO = albedo * (tint / total);
 	ROUGHNESS = rough;
 	NORMAL_MAP = normal * 0.5 + 0.5;
+// weather surface
 	if (hole) {
 		discard;
 	}
 }
 )GLSL";
 
-inline String code() {
-	return String(CODE).replace("%CLIPMAP%", ClipmapMesh::SHADER_FUNCTIONS);
+// Terrain is outdoors, so it always gets wet and takes snow.
+inline String get_code() {
+	return String(CODE)
+			.replace("%CLIPMAP%", ClipmapMesh::SHADER_FUNCTIONS)
+			.replace("// weather functions", WorldWeather::SHADER_FUNCTIONS)
+			.replace("// weather surface", String(WorldWeather::SHADER_SURFACE) + WorldWeather::SHADER_FLATTEN_NORMALS);
 }
 
 } // namespace GroundShader

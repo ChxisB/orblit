@@ -5,6 +5,7 @@
 
 TEST_FORCE_LINK(test_base_material_shader)
 
+#include "scene/resources/base_material_shader.h"
 #include "scene/resources/material.h"
 #include "systems/rendering/rendering_system.h"
 
@@ -47,6 +48,7 @@ static Ref<BaseMaterial3D> with_every_feature(bool in_orm, bool in_triplanar) {
 	material->set_proximity_fade_enabled(true);
 	material->set_grow_enabled(true);
 	material->set_wind_enabled(true);
+	material->set_weather_enabled(true);
 	return material;
 }
 
@@ -85,6 +87,18 @@ TEST_CASE("[Stage][BaseMaterial3D] Only a material with wind reads the wind") {
 
 	material->set_wind_height(0.0f);
 	CHECK(material->get_wind_height() > 0.0f);
+}
+
+TEST_CASE("[Stage][BaseMaterial3D] Only a weathered material reads the world weather") {
+	const Ref<StandardMaterial3D> material(heap_new(StandardMaterial3D));
+	// The headless renderer keeps no shader code, so ask the writer for it.
+	CHECK_FALSE(BaseMaterialShaderWriter(**material, false).write().contains("orblit_surface_weather"));
+	const RID dry = material->get_shader_rid();
+
+	material->set_weather_enabled(true);
+	CHECK(BaseMaterialShaderWriter(**material, false).write().contains("orblit_surface_weather"));
+	CHECK(material->get_shader_rid() != dry);
+	CHECK(declares(material, "roughness"));
 }
 
 } // namespace TestBaseMaterialShader

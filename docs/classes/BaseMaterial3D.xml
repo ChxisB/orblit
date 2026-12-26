@@ -493,6 +493,9 @@
 		<member name="vertex_color_use_as_albedo" type="bool" setter="set_flag" getter="get_flag" default="false">
 			If [code]true[/code], the vertex color is used as albedo color.
 		</member>
+		<member name="weather_enabled" type="bool" setter="set_weather_enabled" getter="is_weather_enabled" default="false">
+			If [code]true[/code], a [SkyCycle] wets this material when it rains and lays snow on it when it snows. Wet surfaces get darker and shinier, and flat ones hold puddles. Snow settles on faces that point up. A collider above a surface near the camera keeps it dry, the same one that keeps [member SkyCycle.rain] out. Without a [SkyCycle] the material looks the same as with [code]false[/code]. [Ground3D] always reads the weather.
+		</member>
 		<member name="wind" type="bool" setter="set_wind_enabled" getter="is_wind_enabled" default="false">
 			If [code]true[/code], vertices bend and flutter in the wind of a [Wind3D]. The mesh bends from its origin upward, so its base should sit at [code]y = 0[/code].
 			Set [member GeometryInstance3D.extra_cull_margin] to at least the furthest lean, so a bent mesh is not culled while still in view. In meters that is about [code]wind_bend * speed / 10 * (1 + gustiness) + 2 * wind_flutter[/code], with the [Wind3D]'s speed and gustiness.

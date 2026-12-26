@@ -20,7 +20,15 @@
 			<return type="void" />
 			<param index="0" name="seconds" type="float" />
 			<description>
-				Moves the clouds on by [param seconds] of real time with [member cloud_wind]. Moves the clock on too, so a day passes in [member day_length] seconds. A negative value moves both back. The clock does nothing while [member day_length] is [code]0[/code]. Nothing moves if [param seconds] is not finite. The sky moves on at most twice a second, because each move makes the engine draw its reflections again. Calls that add up to less than half a second wait, and take effect together with the call that crosses it.
+				Moves the clouds on by [param seconds] of real time with [member cloud_wind]. Moves the clock on too, so a day passes in [member day_length] seconds. A negative value moves both back. The clock does nothing while [member day_length] is [code]0[/code]. Nothing moves if [param seconds] is not finite. The sky moves on at most twice a second, because each move makes the engine draw its reflections again. Calls that add up to less than half a second wait, and take effect together with the call that crosses it. While a change from [method change_weather] runs, the sky moves on up to ten times a second.
+			</description>
+		</method>
+		<method name="change_weather">
+			<return type="void" />
+			<param index="0" name="weather" type="SkyWeather" />
+			<param index="1" name="seconds" type="float" />
+			<description>
+				Blends the cloud, haze, fog, overcast, rain and snow values of the sky to [param weather] over [param seconds]. The blend moves ten times a second, and overwrites values set by hand until it ends. With [param seconds] at [code]0[/code], and in the editor, the weather applies at once. Calling it again starts from the weather the sky has then.
 			</description>
 		</method>
 		<method name="get_moon_direction" qualifiers="const">
@@ -45,6 +53,13 @@
 			<return type="bool" />
 			<description>
 				Returns [code]true[/code] while the sun is above the horizon.
+			</description>
+		</method>
+		<method name="strike_lightning">
+			<return type="void" />
+			<param index="0" name="position" type="Vector3" />
+			<description>
+				Strikes [param position] now. A bolt comes down from the cloud, the world and the sky flash, [signal lightning_struck] is emitted and [signal thunder] follows. It does nothing in the editor, outside the tree or when [param position] is not finite. [member lightning] does not have to be above [code]0[/code].
 			</description>
 		</method>
 	</methods>
@@ -91,6 +106,9 @@
 		<member name="latitude" type="float" setter="set_latitude" getter="get_latitude" default="45.0">
 			The latitude in degrees, north positive. It is clamped from [code]-90[/code] to [code]90[/code].
 		</member>
+		<member name="lightning" type="float" setter="set_lightning" getter="get_lightning" default="0.0">
+			How many times a minute lightning strikes, on average. Strikes come at random, from [code]150[/code] to [code]2000[/code] meters around the camera of the sky's viewport, and take the highest collider there. A strike does not damage anything. Connect [signal lightning_struck] to do that. Nothing is made while it is [code]0[/code], and nothing strikes in the editor. It is clamped from [code]0[/code] to [code]60[/code].
+		</member>
 		<member name="longitude" type="float" setter="set_longitude" getter="get_longitude" default="0.0">
 			The longitude in degrees, east positive. It wraps into the range from [code]-180[/code] up to [code]180[/code].
 		</member>
@@ -111,6 +129,18 @@
 		</member>
 		<member name="north_offset" type="float" setter="set_north_offset" getter="get_north_offset" default="0.0">
 			The angle in degrees that turns the whole sky about the up axis. At [code]90[/code] the direction that was north lies along [code]-X[/code].
+		</member>
+		<member name="overcast" type="float" setter="set_overcast" getter="get_overcast" default="0.0">
+			How much the cloud covers the whole sky, from [code]0[/code] to [code]1[/code]. It grays the sky and the fog, hides the sun, the moon and the stars, and dims their light. At [code]1[/code] it leaves 15% of the direct light. Values outside the range are clamped.
+		</member>
+		<member name="rain" type="float" setter="set_rain" getter="get_rain" default="0.0">
+			How hard it rains, from [code]0[/code] to [code]1[/code]. The drops fall in a box around the camera and lean with [member cloud_wind]. They splash on colliders near the camera. A collider up to 500 m above keeps rain out of a place, except a [CharacterBody3D] or a [RigidBody3D]. Colliders are looked for within 16 m of the camera of the sky's viewport. In the editor the drops stand still and nothing keeps them out. At [code]0[/code] nothing is made or drawn. Values outside the range are clamped.
+		</member>
+		<member name="snow" type="float" setter="set_snow" getter="get_snow" default="0.0">
+			How hard it snows, from [code]0[/code] to [code]1[/code]. Flakes drift with [member cloud_wind] and are kept out by the same colliders as [member rain]. At [code]0[/code] nothing is made or drawn. Values outside the range are clamped.
+		</member>
+		<member name="snow_cover" type="float" setter="set_snow_cover" getter="get_snow_cover" default="0.0">
+			How much snow lies on the world, from [code]0[/code] to [code]1[/code]. It shows on [Ground3D] and on materials with [member BaseMaterial3D.weather_enabled]. It does not build up from [member snow] on its own. Set it, or change to a weather that has it. Values outside the range are clamped.
 		</member>
 		<member name="star_brightness" type="float" setter="set_star_brightness" getter="get_star_brightness" default="1.0">
 			How bright the stars are. A negative value becomes [code]0[/code].
@@ -139,8 +169,25 @@
 		<member name="utc_offset" type="float" setter="set_utc_offset" getter="get_utc_offset" default="0.0">
 			The hours that local time is ahead of UTC. It is clamped from [code]-14[/code] to [code]14[/code].
 		</member>
+		<member name="wetness" type="float" setter="set_wetness" getter="get_wetness" default="0.0">
+			How wet the world is, from [code]0[/code] to [code]1[/code]. It shows on [Ground3D] and on materials with [member BaseMaterial3D.weather_enabled]. It does not build up from [member rain] on its own. Set it, or change to a weather that has it. Undersides stay dry. With more than one [SkyCycle] in the tree, the first one to enter writes this and [member snow_cover] until it leaves. Values outside the range are clamped.
+		</member>
 		<member name="year" type="int" setter="set_year" getter="get_year" default="2024">
 			The year, from [code]1[/code] to [code]9999[/code].
 		</member>
 	</members>
+	<signals>
+		<signal name="lightning_struck">
+			<param index="0" name="position" type="Vector3" />
+			<description>
+				Emitted when lightning strikes [param position], at the moment of the flash.
+			</description>
+		</signal>
+		<signal name="thunder">
+			<param index="0" name="distance" type="float" />
+			<description>
+				Emitted when the sound of a strike reaches the camera, at [code]343[/code] meters a second. [param distance] is how far off the strike was, in meters. The sky makes no sound of its own, so play one here and make it quieter and duller as [param distance] grows.
+			</description>
+		</signal>
+	</signals>
 </class>

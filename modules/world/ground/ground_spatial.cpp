@@ -238,7 +238,7 @@ void Ground3D::_build_surface() {
 
 	Ref<Shader> shader;
 	shader.instantiate();
-	shader->set_code(GroundShader::code());
+	shader->set_code(GroundShader::get_code());
 	material.instantiate();
 	material->set_shader(shader);
 

@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SkyWeather" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../docs/class.xsd">
+	<brief_description>
+		A weather that a [SkyCycle] can change to.
+	</brief_description>
+	<description>
+		A [SkyWeather] holds how much cloud, wind, haze, fog, rain and snow a sky has. Give it to [method SkyCycle.change_weather] to blend the sky to it over time.
+		[member preset] fills every value. Changing a value by hand makes the preset [constant PRESET_CUSTOM].
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="cirrus_coverage" type="float" setter="set_cirrus_coverage" getter="get_cirrus_coverage" default="0.3">
+			How much of the sky the thin high cloud covers, from [code]0[/code] to [code]1[/code].
+		</member>
+		<member name="cloud_coverage" type="float" setter="set_cloud_coverage" getter="get_cloud_coverage" default="0.5">
+			How much of the sky the cumulus covers, from [code]0[/code] to [code]1[/code].
+		</member>
+		<member name="cloud_density" type="float" setter="set_cloud_density" getter="get_cloud_density" default="1.0">
+			How thick the cumulus is. A larger value makes it darker and more solid.
+		</member>
+		<member name="cloud_wind" type="Vector2" setter="set_cloud_wind" getter="get_cloud_wind" default="Vector2(6, 2)">
+			The wind that carries the clouds, in meters a second. X is along world X and Y is along world Z.
+		</member>
+		<member name="fog_density" type="float" setter="set_fog_density" getter="get_fog_density" default="0.0003">
+			The density of the fog of the [Environment].
+		</member>
+		<member name="haze" type="float" setter="set_haze" getter="get_haze" default="1.0">
+			How hazy the air is. [code]1[/code] is a clear day.
+		</member>
+		<member name="lightning" type="float" setter="set_lightning" getter="get_lightning" default="0.0">
+			How many times a minute lightning strikes, from [code]0[/code] to [code]60[/code]. See [member SkyCycle.lightning].
+		</member>
+		<member name="overcast" type="float" setter="set_overcast" getter="get_overcast" default="0.0">
+			How much the cloud covers the whole sky, from [code]0[/code] to [code]1[/code]. See [member SkyCycle.overcast].
+		</member>
+		<member name="preset" type="int" setter="set_preset" getter="get_preset" enum="SkyWeather.Preset" default="0">
+			The preset that fills the values. [constant PRESET_CUSTOM] keeps the values as they are.
+		</member>
+		<member name="rain" type="float" setter="set_rain" getter="get_rain" default="0.0">
+			How hard it rains, from [code]0[/code] to [code]1[/code]. See [member SkyCycle.rain].
+		</member>
+		<member name="snow" type="float" setter="set_snow" getter="get_snow" default="0.0">
+			How hard it snows, from [code]0[/code] to [code]1[/code]. See [member SkyCycle.snow].
+		</member>
+		<member name="snow_cover" type="float" setter="set_snow_cover" getter="get_snow_cover" default="0.0">
+			How much snow lies on the world, from [code]0[/code] to [code]1[/code]. See [member SkyCycle.snow_cover].
+		</member>
+		<member name="wetness" type="float" setter="set_wetness" getter="get_wetness" default="0.0">
+			How wet the world is, from [code]0[/code] to [code]1[/code]. See [member SkyCycle.wetness].
+		</member>
+	</members>
+	<constants>
+		<constant name="PRESET_CUSTOM" value="0" enum="Preset">
+			The values were set by hand.
+		</constant>
+		<constant name="PRESET_CLEAR" value="1" enum="Preset">
+			Almost no cloud.
+		</constant>
+		<constant name="PRESET_FAIR" value="2" enum="Preset">
+			A few clouds and a light wind.
+		</constant>
+		<constant name="PRESET_PARTLY_CLOUDY" value="3" enum="Preset">
+			Half the sky is cloud.
+		</constant>
+		<constant name="PRESET_CLOUDY" value="4" enum="Preset">
+			Mostly cloud with gaps.
+		</constant>
+		<constant name="PRESET_OVERCAST" value="5" enum="Preset">
+			A gray sky with no sun.
+		</constant>
+		<constant name="PRESET_HAZY" value="6" enum="Preset">
+			Thick warm air with little cloud.
+		</constant>
+		<constant name="PRESET_MIST" value="7" enum="Preset">
+			A light fog.
+		</constant>
+		<constant name="PRESET_FOG" value="8" enum="Preset">
+			A thick fog.
+		</constant>
+		<constant name="PRESET_WINDY" value="9" enum="Preset">
+			Broken cloud moving fast.
+		</constant>
+		<constant name="PRESET_DRIZZLE" value="10" enum="Preset">
+			Low cloud and thin rain.
+		</constant>
+		<constant name="PRESET_RAIN" value="11" enum="Preset">
+			A gray, wet day.
+		</constant>
+		<constant name="PRESET_HEAVY_RAIN" value="12" enum="Preset">
+			A dark sky and hard rain.
+		</constant>
+		<constant name="PRESET_STORM" value="13" enum="Preset">
+			A black sky and a strong wind.
+		</constant>
+		<constant name="PRESET_LIGHT_SNOW" value="14" enum="Preset">
+			Cloud and a few flakes.
+		</constant>
+		<constant name="PRESET_SNOW" value="15" enum="Preset">
+			A gray sky full of snow.
+		</constant>
+		<constant name="PRESET_BLIZZARD" value="16" enum="Preset">
+			Snow on a strong wind.
+		</constant>
+	</constants>
+</class>
