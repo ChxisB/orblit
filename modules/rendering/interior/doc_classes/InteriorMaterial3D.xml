@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="InteriorMaterial3D" inherits="Material" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../docs/class.xsd">
+	<brief_description>
+		Draws windows with rooms behind them on a flat face.
+	</brief_description>
+	<description>
+		Put this material on the flat face of a building to make its windows look deep. The rooms are drawn by the shader. There is no geometry behind the glass, so a whole street costs about the same as a painted wall. It runs on all three renderers.
+		The windows are laid out over the UV of the face. [member rooms] says how many go across and down. A [QuadMesh] or a [PlaneMesh] works as it is. The mesh needs UVs and no tangents. [member room_depth] is in meters and does not change when the face is resized or scaled.
+		Each room is lit or dark for good, chosen by its place in the grid. Set [member lit_share] to [code]0[/code] by day and raise it at night. The rooms give off their own light, so scene lights do not change them. The glass still reflects the sky and the lights.
+		There is nothing to walk into. Seen from a very shallow angle, the walls stretch.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="back_texture" type="Texture2D" setter="set_back_texture" getter="get_back_texture">
+			A picture drawn on the far wall of every room, tinted by [member wall_color]. Left empty, the wall is plain.
+		</member>
+		<member name="ceiling_color" type="Color" setter="set_ceiling_color" getter="get_ceiling_color" default="Color(0.85, 0.84, 0.8, 1)">
+			The color of each ceiling.
+		</member>
+		<member name="floor_color" type="Color" setter="set_floor_color" getter="get_floor_color" default="Color(0.35, 0.25, 0.18, 1)">
+			The color of each floor.
+		</member>
+		<member name="frame_color" type="Color" setter="set_frame_color" getter="get_frame_color" default="Color(0.12, 0.12, 0.13, 1)">
+			The color of the frame around each window. The frame is lit by the scene like any surface.
+		</member>
+		<member name="frame_width" type="float" setter="set_frame_width" getter="get_frame_width" default="0.05">
+			How much of each window the frame covers from every side, from [code]0[/code] to [code]0.5[/code].
+		</member>
+		<member name="light_color" type="Color" setter="set_light_color" getter="get_light_color" default="Color(1, 0.82, 0.55, 1)">
+			The color of the lamps in lit rooms.
+		</member>
+		<member name="light_energy" type="float" setter="set_light_energy" getter="get_light_energy" default="1.5">
+			How brightly a lit room glows.
+		</member>
+		<member name="lit_share" type="float" setter="set_lit_share" getter="get_lit_share" default="0.35">
+			The share of rooms with the lamp on, from [code]0[/code] to [code]1[/code].
+		</member>
+		<member name="room_depth" type="float" setter="set_room_depth" getter="get_room_depth" default="3.0">
+			How far each room goes back from the glass, in meters.
+		</member>
+		<member name="rooms" type="Vector2i" setter="set_rooms" getter="get_rooms" default="Vector2i(4, 3)">
+			How many windows the UV of the face holds, across and down.
+		</member>
+		<member name="unlit_energy" type="float" setter="set_unlit_energy" getter="get_unlit_energy" default="0.15">
+			How brightly a room with no lamp shows. Raise it for a bright day and lower it at night.
+		</member>
+		<member name="wall_color" type="Color" setter="set_wall_color" getter="get_wall_color" default="Color(0.72, 0.68, 0.6, 1)">
+			The color of the walls. The side walls are a little darker than the far one.
+		</member>
+	</members>
+</class>
