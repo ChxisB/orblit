@@ -180,8 +180,8 @@ void EditorToolShelf::_refresh_rows() {
 	for (const Row &row : rows) {
 		const Button *button = row.tool.buttons[0];
 		row.icon->set_texture(button->get_button_icon());
-		const Ref<Shortcut> shortcut = button->get_shortcut();
-		row.key->set_text(shortcut.is_valid() && shortcut->has_valid_event() ? shortcut->get_as_text() : String());
+		const Ref<Shortcut> bound = button->get_shortcut();
+		row.key->set_text(bound.is_valid() && bound->has_valid_event() ? bound->get_as_text() : String());
 	}
 }
 

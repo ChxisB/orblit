@@ -104,11 +104,11 @@ void FloatingView::_clear_chrome() {
 		if (!control) {
 			continue;
 		}
-		Color modulate = control->get_self_modulate();
-		cleared.push_back({ control->get_instance_id(), control->get_mouse_filter(), modulate.a });
+		Color tint = control->get_self_modulate();
+		cleared.push_back({ control->get_instance_id(), control->get_mouse_filter(), tint.a });
 		control->set_mouse_filter(MOUSE_FILTER_IGNORE);
-		modulate.a = 0;
-		control->set_self_modulate(modulate);
+		tint.a = 0;
+		control->set_self_modulate(tint);
 	}
 	Control *edge = ObjectRegistry::get_instance<Control>(ornament);
 	if (edge) {
@@ -122,9 +122,9 @@ void FloatingView::_restore_chrome() {
 		if (!control) {
 			continue;
 		}
-		Color modulate = control->get_self_modulate();
-		modulate.a = was.alpha;
-		control->set_self_modulate(modulate);
+		Color tint = control->get_self_modulate();
+		tint.a = was.alpha;
+		control->set_self_modulate(tint);
 		control->set_mouse_filter(was.mouse_filter);
 	}
 	cleared.clear();

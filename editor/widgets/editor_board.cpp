@@ -12,9 +12,9 @@
 #include "scene/ui/texture_rect.h"
 
 // Spacing runs on a grid of four.
-static constexpr int GAP = 8;
+static constexpr int BOARD_GAP = 8;
 static constexpr int NOTE_WIDTH = 360;
-static constexpr int ICON_SIZE = 20;
+static constexpr int BOARD_ICON_SIZE = 20;
 
 Button *EditorSegments::add_segment(const String &in_text) {
 	Button *segment = heap_new(Button);
@@ -69,7 +69,7 @@ String EditorCard::get_title() const {
 EditorCard::EditorCard(const String &in_title) {
 	set_theme_type_variation("BoardCard");
 	VBoxContainer *column = heap_new(VBoxContainer);
-	column->add_theme_constant_override("separation", GAP * EDSCALE);
+	column->add_theme_constant_override("separation", BOARD_GAP * EDSCALE);
 	add_child(column);
 
 	head = heap_new(HBoxContainer);
@@ -117,7 +117,7 @@ EditorEmptyState::EditorEmptyState(const StringName &in_icon, const String &in_t
 	set_v_size_flags(SIZE_EXPAND_FILL);
 
 	column = heap_new(VBoxContainer);
-	column->add_theme_constant_override("separation", GAP * EDSCALE);
+	column->add_theme_constant_override("separation", BOARD_GAP * EDSCALE);
 	add_child(column);
 
 	PanelContainer *ring = heap_new(PanelContainer);
@@ -125,7 +125,7 @@ EditorEmptyState::EditorEmptyState(const StringName &in_icon, const String &in_t
 	ring->set_h_size_flags(SIZE_SHRINK_CENTER);
 	column->add_child(ring);
 	icon = heap_new(TextureRect);
-	icon->set_custom_minimum_size(Size2(ICON_SIZE, ICON_SIZE) * EDSCALE);
+	icon->set_custom_minimum_size(Size2(BOARD_ICON_SIZE, BOARD_ICON_SIZE) * EDSCALE);
 	icon->set_expand_mode(TextureRect::EXPAND_IGNORE_SIZE);
 	icon->set_stretch_mode(TextureRect::STRETCH_KEEP_ASPECT_CENTERED);
 	ring->add_child(icon);
