@@ -14,6 +14,7 @@
 #include "scene/resources/image_texture.h"
 #include "scene/resources/shader.h"
 #include "scene/resources/sky.h"
+#include "scene/resources/world_wind.h"
 #include "scene/spatial/light_spatial.h"
 
 namespace {
@@ -220,8 +221,14 @@ void SkyCycle::drift_clouds(double in_seconds) {
 	if (!clouds_enabled || sky_material.is_null()) {
 		return;
 	}
+	// A Wind3D blows the clouds too. Their own wind applies while none does.
+	// shortcut: a sky with no cloud wind and a stopped clock runs no frames, so it does not
+	// start when a Wind3D arrives. Watch the wind if that is wanted.
+	const Vector3 world = WorldWind::get_state().velocity;
+	const Vector2 blowing(world.x, world.z);
+	const Vector2 wind = blowing.is_zero_approx() ? cloud_wind : blowing;
 	// The noise at a point of the sky moves against the offset, so the offset runs backwards to carry the clouds with the wind.
-	const Vector2 step = cloud_wind * real_t(in_seconds / SkyShader::CLOUD_TILE);
+	const Vector2 step = wind * real_t(in_seconds / SkyShader::CLOUD_TILE);
 	cloud_offset = Vector2(Math::fposmod(cloud_offset.x - step.x, real_t(1)), Math::fposmod(cloud_offset.y - step.y, real_t(1)));
 	uniforms.set(CACHED_NAME("cloud_offset"), cloud_offset);
 }

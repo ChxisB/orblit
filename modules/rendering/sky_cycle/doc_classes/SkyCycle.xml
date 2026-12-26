@@ -65,7 +65,7 @@
 			How thick the cumulus is. Thick cloud hides the sky and is dark at the base. A negative value becomes [code]0[/code].
 		</member>
 		<member name="cloud_wind" type="Vector2" setter="set_cloud_wind" getter="get_cloud_wind" default="Vector2(6, 2)">
-			How fast the clouds move, in meters a second along [code]X[/code] and [code]Z[/code]. The thin high cloud moves twice as fast. The clouds move in a game and stay still in the editor. A vector that is not finite is refused.
+			How fast the clouds move, in meters a second along [code]X[/code] and [code]Z[/code]. The thin high cloud moves twice as fast. The clouds move in a game and stay still in the editor. A vector that is not finite is refused. While a [Wind3D] blows, clouds follow it instead.
 		</member>
 		<member name="clouds_enabled" type="bool" setter="set_clouds_enabled" getter="is_clouds_enabled" default="true">
 			If [code]true[/code], the sky shows clouds. If [code]false[/code], the shader has no cloud code, the sky draws no half resolution pass, and the wind costs nothing.

@@ -15,6 +15,7 @@
 #include "scene/resources/prefab.h"
 #include "scene/resources/shader.h"
 #include "scene/resources/sky.h"
+#include "scene/resources/world_wind.h"
 #include "scene/spatial/light_spatial.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
@@ -756,6 +757,28 @@ TEST_CASE("[Sky][SkyCycle][Stage] Short steps add up and the sky moves once a st
 	const double seconds = (short_frames + 2) / 60.0;
 	const Vector2 moved = material->get_shader_parameter("cloud_offset");
 	CHECK(moved.x == doctest::Approx(1.0 - 6.0 * seconds / SkyShader::CLOUD_TILE));
+	leave_stage(sky);
+}
+
+TEST_CASE("[Sky][SkyCycle][Stage] The world's wind takes over the clouds while it blows") {
+	SkyCycle *sky = make_equinox_sky(12.0);
+	sky->set_cloud_wind(Vector2(6, 0));
+	enter_stage(sky);
+	Ref<ShaderMaterial> material = get_sky_material(sky);
+
+	WorldWind::State blowing;
+	blowing.velocity = Vector3(0, 0, 3);
+	WorldWind::set_state(blowing);
+	sky->advance_clock(10.0);
+	const Vector2 moved = material->get_shader_parameter("cloud_offset");
+	CHECK(moved.x == doctest::Approx(0.0));
+	CHECK(moved.y == doctest::Approx(1.0 - 30.0 / SkyShader::CLOUD_TILE));
+
+	WorldWind::set_state(WorldWind::State());
+	sky->advance_clock(10.0);
+	const Vector2 after = material->get_shader_parameter("cloud_offset");
+	CHECK(after.x == doctest::Approx(1.0 - 60.0 / SkyShader::CLOUD_TILE));
+	CHECK(sky->get_cloud_wind() == Vector2(6, 0));
 	leave_stage(sky);
 }
 

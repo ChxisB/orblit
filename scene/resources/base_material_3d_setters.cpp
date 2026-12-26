@@ -133,6 +133,19 @@ void BaseMaterial3D::set_grow(float in_grow) {
 	_store_uniform(grow, in_grow, CACHED_NAME("grow"));
 }
 
+void BaseMaterial3D::set_wind_bend(float in_bend) {
+	_store_uniform(wind_bend, in_bend, CACHED_NAME("wind_bend"));
+}
+
+void BaseMaterial3D::set_wind_height(float in_height) {
+	// The shader divides by it.
+	_store_uniform(wind_height, MAX(in_height, 0.001f), CACHED_NAME("wind_height"));
+}
+
+void BaseMaterial3D::set_wind_flutter(float in_flutter) {
+	_store_uniform(wind_flutter, in_flutter, CACHED_NAME("wind_flutter"));
+}
+
 void BaseMaterial3D::set_point_size(float in_point_size) {
 	_store_uniform(point_size, in_point_size, CACHED_NAME("point_size"));
 }
@@ -231,6 +244,12 @@ void BaseMaterial3D::set_heightmap_deep_parallax(bool in_enable) {
 
 void BaseMaterial3D::set_grow_enabled(bool in_enable) {
 	grow_enabled = in_enable;
+	_queue_shader_change();
+	notify_property_list_changed();
+}
+
+void BaseMaterial3D::set_wind_enabled(bool in_enable) {
+	wind_enabled = in_enable;
 	_queue_shader_change();
 	notify_property_list_changed();
 }
