@@ -4,13 +4,22 @@
 #include "ai_project_tools.h"
 
 #include "core/config/project_settings.h"
+#include "core/input/input_event.h"
+#include "core/input/input_map.h"
 #include "core/io/json.h"
+#include "core/object/class_registry.h"
+#include "core/os/keyboard.h"
 #include "editor/ai/ai_catalogue.h"
 #include "editor/ai/ai_property_json.h"
 
 namespace {
 
 constexpr int LIST_LIMIT = 200;
+constexpr int MOUSE_BUTTONS = int(MouseButton::MB_XBUTTON2) + 1;
+const char *INPUT_PREFIX = "input/";
+// The engine's own actions, which the editor and the built-in controls use.
+const char *ENGINE_ACTION_PREFIX = "ui_";
+const char *EVENT_HELP = "An event is {\"key\": \"Space\"}, {\"mouse_button\": 1}, {\"joy_button\": 0} or {\"joy_axis\": 0, \"value\": -1}.";
 
 // A key is kept in the per-user settings and never in project.orblit. A setting with the name of one is left out of
 // every answer, so a key that someone wrote into the project by hand cannot leave through a reply.
@@ -83,6 +92,107 @@ Variant _read_typed(Variant::Type in_type_arg, const Variant &in_given) {
 	return in_given;
 }
 
+// A whole number from 0 up to the limit, else -1.
+int _get_index(const Variant &in_value, int in_limit) {
+	if (in_value.get_type() != Variant::INT && in_value.get_type() != Variant::FLOAT) {
+		return -1;
+	}
+	const double number = in_value;
+	return number >= 0 && number < in_limit && number == Math::floor(number) ? int(number) : -1;
+}
+
+Ref<InputEvent> _make_key(const Variant &in_name) {
+	const Key code = in_name.get_type() == Variant::STRING ? find_keycode(in_name) : Key::NONE;
+	// A physical key stays in its place on every keyboard layout.
+	return code == Key::NONE ? Ref<InputEventKey>() : InputEventKey::create_reference(code, true);
+}
+
+Ref<InputEvent> _make_mouse_button(const Variant &in_index) {
+	const int index = _get_index(in_index, MOUSE_BUTTONS);
+	if (index < 1) {
+		return Ref<InputEvent>();
+	}
+	Ref<InputEventMouseButton> event;
+	event.instantiate();
+	event->set_button_index(MouseButton(index));
+	return event;
+}
+
+Ref<InputEvent> _make_joy_button(const Variant &in_index) {
+	const int index = _get_index(in_index, int(JoyButton::MAX));
+	return index < 0 ? Ref<InputEventJoypadButton>() : InputEventJoypadButton::create_reference(JoyButton(index));
+}
+
+Ref<InputEvent> _make_joy_axis(const Variant &in_axis, const Variant &in_value) {
+	const int axis = _get_index(in_axis, int(JoyAxis::MAX));
+	const bool direction = (in_value.get_type() == Variant::INT || in_value.get_type() == Variant::FLOAT) && Math::abs(double(in_value)) == 1.0;
+	return axis < 0 || !direction ? Ref<InputEventJoypadMotion>() : InputEventJoypadMotion::create_reference(JoyAxis(axis), in_value);
+}
+
+// Null when the JSON is not one of the four kinds of event.
+Ref<InputEvent> _make_event(const Variant &in_json) {
+	const Dictionary spec = in_json.get_type() == Variant::DICTIONARY ? Dictionary(in_json) : Dictionary();
+	Ref<InputEvent> event;
+	if (spec.has("key")) {
+		event = _make_key(spec["key"]);
+	} else if (spec.has("mouse_button")) {
+		event = _make_mouse_button(spec["mouse_button"]);
+	} else if (spec.has("joy_button")) {
+		event = _make_joy_button(spec["joy_button"]);
+	} else if (spec.has("joy_axis")) {
+		event = _make_joy_axis(spec["joy_axis"], spec.get("value", Variant()));
+	}
+	if (event.is_valid()) {
+		event->set_device(InputMap::ALL_DEVICES);
+	}
+	return event;
+}
+
+Dictionary _describe_event(const Ref<InputEvent> &in_event) {
+	Dictionary shape;
+	if (const InputEventKey *key = Object::cast_to<InputEventKey>(*in_event)) {
+		const Key code = key->get_physical_keycode() != Key::NONE ? key->get_physical_keycode_with_modifiers() : key->get_keycode_with_modifiers();
+		shape["key"] = keycode_get_string(code);
+	} else if (const InputEventMouseButton *mouse = Object::cast_to<InputEventMouseButton>(*in_event)) {
+		shape["mouse_button"] = int(mouse->get_button_index());
+	} else if (const InputEventJoypadButton *button = Object::cast_to<InputEventJoypadButton>(*in_event)) {
+		shape["joy_button"] = int(button->get_button_index());
+	} else if (const InputEventJoypadMotion *motion = Object::cast_to<InputEventJoypadMotion>(*in_event)) {
+		shape["joy_axis"] = int(motion->get_axis());
+		shape["value"] = motion->get_axis_value();
+	} else if (in_event.is_valid()) {
+		shape["class"] = in_event->get_class();
+	}
+	return shape;
+}
+
+Array _list_actions(bool in_all) {
+	List<PropertyInfo> list;
+	ProjectSettings::get_singleton()->get_property_list(&list);
+	Array actions;
+	for (const PropertyInfo &info : list) {
+		const String name = info.name.trim_prefix(INPUT_PREFIX);
+		if (!info.name.begins_with(INPUT_PREFIX) || (!in_all && name.begins_with(ENGINE_ACTION_PREFIX))) {
+			continue;
+		}
+		const Dictionary stored = ProjectSettings::get_singleton()->get_setting(info.name);
+		Array events;
+		for (const Variant &event : Array(stored.get("events", Array()))) {
+			events.push_back(_describe_event(event));
+		}
+		Dictionary action;
+		action["name"] = name;
+		action["deadzone"] = stored.get("deadzone", InputMap::DEFAULT_DEADZONE);
+		action["events"] = events;
+		actions.push_back(action);
+	}
+	return actions;
+}
+
+bool _is_action_name(const String &in_name) {
+	return !in_name.is_empty() && in_name == in_name.validate_node_name() && !in_name.contains("=") && !in_name.contains("\\");
+}
+
 Array _to_array(const Vector<String> &in_items) {
 	Array array;
 	for (const String &item : in_items) {
@@ -106,7 +216,6 @@ AiResult AiProjectTools::_info(const AiArgs &) const {
 		info["main_scene"] = main_scene;
 	}
 	info["scenes"] = _to_array(hooks.find_files("oscn"));
-	info["scripts"] = _to_array(hooks.find_files("cs"));
 	info["graph_scripts"] = _to_array(hooks.find_files("ograph"));
 	Array autoloads;
 	for (const KeyValue<StringName, ProjectSettings::AutoloadInfo> &autoload : settings->get_autoload_list()) {
@@ -149,24 +258,20 @@ AiResult AiProjectTools::_set(const AiArgs &in_args) const {
 		return _get_missing(name);
 	}
 	const Variant::Type type = setting.info.type;
-	if (!AiPropertyJson::can_set(type)) {
+	if (!AiPropertyJson::can_set(setting.info)) {
 		return AiResult::fail("bad_argument", vformat("%s is a %s and cannot be set with this tool.", name, Variant::get_type_name(type)));
 	}
 	String problem;
-	const Variant value = AiPropertyJson::from_json(type, _read_typed(type, in_args.get_raw("value")), problem);
+	const Variant value = AiPropertyJson::from_json(setting.info, _read_typed(type, in_args.get_raw("value")), problem);
 	if (!problem.is_empty()) {
 		return AiResult::fail("bad_argument", vformat("The value of %s does not fit. %s", name, problem));
 	}
 	ProjectSettings::get_singleton()->set_setting(name, value);
-	const Error saved = hooks.save_settings();
-	if (saved != OK) {
-		return AiResult::fail("io", vformat("project.orblit could not be written. %s", error_names[saved]));
-	}
 	Dictionary answer;
 	answer["name"] = name;
 	answer["value"] = AiPropertyJson::to_json(value);
 	answer["needs_restart"] = setting.needs_restart;
-	return AiResult::ok(answer);
+	return _save(answer);
 }
 
 AiResult AiProjectTools::_reset(const AiArgs &in_args) const {
@@ -179,15 +284,99 @@ AiResult AiProjectTools::_reset(const AiArgs &in_args) const {
 	if (settings->property_can_revert(name)) {
 		settings->set_setting(name, settings->property_get_revert(name));
 	}
-	const Error saved = hooks.save_settings();
-	if (saved != OK) {
-		return AiResult::fail("io", vformat("project.orblit could not be written. %s", error_names[saved]));
-	}
 	Dictionary answer;
 	answer["name"] = name;
 	answer["reset"] = true;
 	answer["needs_restart"] = setting.needs_restart;
-	return AiResult::ok(answer);
+	return _save(answer);
+}
+
+AiResult AiProjectTools::_save(const Dictionary &in_answer) const {
+	const Error saved = hooks.save_settings();
+	if (saved != OK) {
+		return AiResult::fail("io", vformat("project.orblit could not be written. %s", error_names[saved]));
+	}
+	return AiResult::ok(in_answer);
+}
+
+AiResult AiProjectTools::_set_action(const String &in_name, const AiArgs &in_args) const {
+	if (!in_args.has("events")) {
+		return AiResult::fail("bad_argument", vformat("The action set needs events. %s", EVENT_HELP));
+	}
+	Array events;
+	for (const Variant &spec : in_args.get_array("events")) {
+		const Ref<InputEvent> event = _make_event(spec);
+		if (event.is_null()) {
+			return AiResult::fail("bad_argument", vformat("%s is not an event. %s", JSON::stringify(spec), EVENT_HELP));
+		}
+		events.push_back(event);
+	}
+	const double deadzone = in_args.get_number("deadzone", InputMap::DEFAULT_DEADZONE);
+	if (deadzone < 0.0 || deadzone > 1.0) {
+		return AiResult::fail("bad_argument", "The deadzone is from 0 to 1.");
+	}
+	Dictionary action;
+	action["deadzone"] = deadzone;
+	action["events"] = events;
+	ProjectSettings::get_singleton()->set_setting(INPUT_PREFIX + in_name, action);
+	Dictionary answer;
+	answer["name"] = in_name;
+	answer["events"] = events.size();
+	return _save(answer);
+}
+
+AiResult AiProjectTools::_remove_action(const String &in_name) const {
+	if (in_name.begins_with(ENGINE_ACTION_PREFIX)) {
+		return AiResult::fail("refused", "The engine's own actions cannot be removed.");
+	}
+	if (!ProjectSettings::get_singleton()->has_setting(INPUT_PREFIX + in_name)) {
+		return AiResult::fail("not_found", vformat("There is no action %s.", in_name));
+	}
+	ProjectSettings::get_singleton()->clear(INPUT_PREFIX + in_name);
+	Dictionary answer;
+	answer["removed"] = in_name;
+	return _save(answer);
+}
+
+AiResult AiProjectTools::_input_map(const AiArgs &in_args) const {
+	const String action = in_args.get_text("action");
+	if (action == "list") {
+		Dictionary answer;
+		answer["actions"] = _list_actions(in_args.get_flag("all", false));
+		return AiResult::ok(answer);
+	}
+	const String name = in_args.get_text("name");
+	if (!_is_action_name(name)) {
+		return AiResult::fail("bad_argument", vformat("\"%s\" is not an action name. set and remove need one.", name));
+	}
+	return action == "set" ? _set_action(name, in_args) : _remove_action(name);
+}
+
+AiResult AiProjectTools::_autoload(const AiArgs &in_args) const {
+	const String name = in_args.get_text("name");
+	const String setting = "globals/" + name;
+	ProjectSettings *settings = ProjectSettings::get_singleton();
+	Dictionary answer;
+	answer["name"] = name;
+	if (in_args.get_text("action") == "remove") {
+		if (!settings->has_setting(setting)) {
+			return AiResult::fail("not_found", vformat("There is no autoload %s.", name));
+		}
+		settings->clear(setting);
+		return _save(answer);
+	}
+	if (!name.is_valid_ascii_identifier() || ClassRegistry::class_exists(name)) {
+		return AiResult::fail("bad_argument", vformat("\"%s\" cannot name an autoload. It takes letters, digits and underscores, and no class name.", name));
+	}
+	const String path = in_args.get_text("path");
+	const String kind = path.get_extension();
+	if ((kind != "oscn" && kind != "ograph") || !hooks.find_files(kind).has(path)) {
+		return AiResult::fail("not_found", "An autoload takes the path of a scene or a graph script of the project.");
+	}
+	// The star makes the engine add it to the running game under this name.
+	settings->set_setting(setting, "*" + path);
+	answer["path"] = path;
+	return _save(answer);
 }
 
 AiResult AiProjectTools::_settings(const AiArgs &in_args) const {
@@ -227,6 +416,27 @@ void AiProjectTools::add_tools(AiCatalogue &in_catalogue) {
 	settings_args.push_back(AiArg::text("filter", "Part of a setting's name, for list.").optional());
 	settings_args.push_back(AiArg::flag("all", "List every setting and not only the basic ones, for list.").optional());
 
-	in_catalogue.add({ "project_info", "Describes the project: its name, open scene, main scene, scene files, scripts, graph scripts, autoloads and the engine version. Start here with a project you have not seen.", {}, AiKind::READ, [this](const AiArgs &a) { return _info(a); } });
+	in_catalogue.add({ "project_info", "Describes the project: its name, open scene, main scene, scene files, graph scripts, autoloads and the engine version. Start here with a project you have not seen.", {}, AiKind::READ, [this](const AiArgs &a) { return _info(a); } });
 	in_catalogue.add({ "project_settings", "Reads or changes project settings. list shows the basic ones, or every one with all, or those whose name holds filter. get shows one with its type, value and default. set writes a value of the kind the setting has. reset takes it back to its default. A change reaches project.orblit at once and is not an undo step.", settings_args, AiKind::WRITES_FILE, [this](const AiArgs &a) { return _settings(a); } });
+
+	Vector<String> input_actions;
+	input_actions.push_back("list");
+	input_actions.push_back("set");
+	input_actions.push_back("remove");
+	Vector<AiArg> input_args;
+	input_args.push_back(AiArg::text("action", "What to do.").with_choices(input_actions));
+	input_args.push_back(AiArg::text("name", "The action's name, such as jump, for set and remove.").optional());
+	input_args.push_back(AiArg::array("events", EVENT_HELP).optional());
+	input_args.push_back(AiArg::number("deadzone", "How far an axis moves before the action counts, from 0 to 1, for set.").optional());
+	input_args.push_back(AiArg::flag("all", "List the engine's own ui_ actions too.").optional());
+	in_catalogue.add({ "input_map", "Lists, sets or removes the project's input actions. set replaces the action's events. A change reaches project.orblit at once and is not an undo step.", input_args, AiKind::WRITES_FILE, [this](const AiArgs &a) { return _input_map(a); } });
+
+	Vector<String> autoload_actions;
+	autoload_actions.push_back("set");
+	autoload_actions.push_back("remove");
+	Vector<AiArg> autoload_args;
+	autoload_args.push_back(AiArg::text("action", "What to do.").with_choices(autoload_actions));
+	autoload_args.push_back(AiArg::text("name", "The name the game finds it by."));
+	autoload_args.push_back(AiArg::text("path", "A scene or graph script under res://, for set.").optional());
+	in_catalogue.add({ "autoload", "Sets or removes a scene or graph script that the game loads at start and keeps across scenes.", autoload_args, AiKind::WRITES_FILE, [this](const AiArgs &a) { return _autoload(a); } });
 }

@@ -460,7 +460,7 @@ TEST_CASE("[Editor][NewProject] Each starter kit has a 16 by 9 screenshot built 
 		CHECK_MESSAGE(picture->get_width() >= 400, entry.id);
 		CHECK_MESSAGE(Math::abs(float(picture->get_width()) / picture->get_height() - 16.0f / 9.0f) < 0.02f, entry.id);
 	}
-	CHECK(kits == 5);
+	CHECK(kits == 6);
 	CHECK(ProjectTemplateCard::load_picture("no-such-kit").is_null());
 }
 

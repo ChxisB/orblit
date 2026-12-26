@@ -19,7 +19,7 @@ namespace {
 constexpr int SHOWN_CALLS = 8;
 // Passed to the copy button of the row that has no client of its own.
 constexpr int ANY_CLIENT = -1;
-// Long enough to see a call land, short enough that the dot is not stuck while the assistant thinks.
+// Long enough to see a call land, short enough that the panel is not stuck while the assistant thinks.
 constexpr double CALL_GLOW_SECONDS = 3.0;
 
 void _clear(Control *in_box_arg) {
@@ -122,8 +122,6 @@ String AiLinkPanel::get_state_words(AiLinkState in_state_arg) {
 			return TTR("On. An assistant on this computer can connect.");
 		case AiLinkState::CALLING:
 			return TTR("On. An assistant is working in this editor now.");
-		case AiLinkState::WAITING:
-			return TTR("The chat waits for your answer.");
 	}
 	return String();
 }
@@ -137,14 +135,11 @@ AiLinkState AiLinkPanel::get_state() const {
 
 void AiLinkPanel::_draw_state() {
 	state->set_text(get_state_words(get_state()));
-	if (on_changed) {
-		on_changed();
-	}
 }
 
 void AiLinkPanel::_on_call_added() {
 	_rebuild_calls();
-	// A panel outside the tree has no timer to end the glow, and nobody sees the dot there.
+	// A panel outside the tree has no timer to end the glow, and nobody sees it there.
 	if (is_inside_stage()) {
 		calling = true;
 		settle->start();
@@ -187,6 +182,10 @@ void AiLinkPanel::refresh() {
 void AiLinkPanel::_notification(int in_what) {
 	if (in_what == NOTIFICATION_THEME_CHANGED) {
 		_paint_notes();
+		refresh();
+	}
+	// A client can be installed or connected while the panel is hidden.
+	if (in_what == NOTIFICATION_VISIBILITY_CHANGED && is_visible_in_stage()) {
 		refresh();
 	}
 }

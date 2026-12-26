@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="Buoyancy3D" inherits="Entity3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../docs/class.xsd">
+	<brief_description>
+		Floats the [RigidBody3D] it sits under on water.
+	</brief_description>
+	<description>
+		Add a [Buoyancy3D] as a child of a [RigidBody3D] and place it on the hull. It reads the water at the four corners of a box of [member size], through [WaterSystem]. Each corner is pushed up by how deep it sits and is dragged along with the flow. So the body bobs, tips with the waves and drifts down a river. Where waters are stacked, it floats on the one nearest in height. Water has no floor here, so keep a lake's [member Water3D.size] to its basin, or a body below it floats up.
+		Dropping into a [Water3D] makes a splash, and a body that moves leaves a wake. A [River3D] takes no ripples, so neither shows on one.
+		The body floats on the waves and the flow, not on ripples, so it never falls into the hole its own splash digs.
+		The box is not drawn in the editor. A floating body never sleeps. Nothing happens in the editor, and nothing happens off the water.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="buoyancy" type="float" setter="set_buoyancy" getter="get_buoyancy" default="2.0">
+			The lift of a box held fully under, as a multiple of the body's weight. At [code]2[/code] a body floats half under. It sinks below [code]1[/code].
+		</member>
+		<member name="drag" type="float" setter="set_drag" getter="get_drag" default="3.0">
+			How fast the water takes a body to the speed of the flow, per second. It counts only for the parts under water. A higher value stops the bobbing sooner. It is held below the speed that would throw the body back within one physics step.
+		</member>
+		<member name="size" type="Vector3" setter="set_size" getter="get_size" default="Vector3(1, 0.5, 1)">
+			The box round the hull in meters, centered on this entity. X and Z place the four corners. Y is how tall the hull is, from bottom to deck. Each side cannot go below [code]0.05[/code].
+		</member>
+	</members>
+</class>

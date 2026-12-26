@@ -8,7 +8,7 @@
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/editor_spin_slider.h"
 #include "scene/resources/sky.h"
-#include "scene/resources/spatial/sky_material.h"
+#include "scene/resources/spatial/sky_material.h" // IWYU pragma: keep. `Ref::instantiate` needs the type.
 #include "scene/spatial/light_spatial.h"
 #include "scene/spatial/world_environment.h"
 #include "scene/ui/box_container.h"

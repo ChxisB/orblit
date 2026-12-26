@@ -12,6 +12,7 @@
 #include "core/object/class_registry.h"
 #include "editor/ai/ai_catalogue.h"
 #include "editor/ai/ai_graph_shapes.h"
+#include "editor/ai/ai_path.h"
 
 #include <iterator>
 
@@ -174,7 +175,12 @@ AiResult _bad_value(const String &in_name_arg) {
 }
 
 // A new step has no parameters yet, so a text parameter is known by the type of the input it feeds as well as by its value.
-bool _holds_text(const Dictionary &in_step_arg, const String &in_parameter) {
+bool _holds_text(const GraphEdit &in_edit, const Dictionary &in_step_arg, const String &in_parameter) {
+	// A name picked from a list, such as an input action, is text.
+	// shortcut: a name is not seen while its list is empty, ask the module which parameters are names if that matters.
+	if (!PackedStringArray(in_edit.script->call("get_parameter_names", in_edit.function, in_step_arg["id"], in_parameter)).is_empty()) {
+		return true;
+	}
 	const Dictionary parameters = in_step_arg["parameters"];
 	if (String(parameters.get(in_parameter, String())).begins_with("\"")) {
 		return true;
@@ -197,7 +203,7 @@ AiResult _set_parameters(const GraphEdit &in_edit, int in_id_arg) {
 	const Dictionary parameters = in_edit.args.get_object("parameters");
 	for (const Variant &key : parameters.keys()) {
 		String text;
-		if (!_value_text(parameters[key], _holds_text(step, key), text)) {
+		if (!_value_text(parameters[key], _holds_text(in_edit, step, key), text)) {
 			return _bad_value(key);
 		}
 		const Error error = in_edit.run("set_step_parameter", Array{ in_edit.function, in_id_arg, key, text });
@@ -268,7 +274,7 @@ AiResult _set_parameter(const GraphEdit &in_edit) {
 	}
 	const String parameter = in_edit.args.get_text("parameter");
 	String text;
-	if (!_value_text(in_edit.args.get_raw("value"), _holds_text(step, parameter), text)) {
+	if (!_value_text(in_edit.args.get_raw("value"), _holds_text(in_edit, step, parameter), text)) {
 		return _bad_value(parameter);
 	}
 	const Error error = in_edit.run("set_step_parameter", Array{ in_edit.function, id, parameter, text });
@@ -354,6 +360,39 @@ AiResult _declare(const GraphEdit &in_edit, const StringName &in_method, bool in
 	Dictionary result;
 	result["name"] = in_rename ? in_edit.args.get_text("new_name") : name;
 	return AiResult::ok(result);
+}
+
+AiResult _add_entry(const GraphEdit &in_edit, const String &in_function, const Dictionary &in_parameters) {
+	const int id = in_edit.script->call("get_valid_step_id", in_function);
+	Error error = in_edit.run("add_step", Array{ in_function, id, "entry" });
+	for (const Variant &key : in_parameters.keys()) {
+		if (error == OK) {
+			error = in_edit.run("set_step_parameter", Array{ in_function, id, key, in_parameters[key] });
+		}
+	}
+	if (error != OK) {
+		return _refuse(error);
+	}
+	Dictionary result;
+	result["name"] = in_function;
+	result["entry"] = id;
+	return AiResult::ok(result);
+}
+
+// The engine calls a callback such as _frame with arguments. A function that does not declare them never runs.
+AiResult _add_function(const GraphEdit &in_edit) {
+	const AiResult added = _declare(in_edit, "add_function", false);
+	if (added.is_error()) {
+		return added;
+	}
+	const String name = in_edit.args.get_text("name");
+	for (const Variant &item : Array(JSON::parse_string(String(in_edit.script->call("find_overrides"))))) {
+		const Dictionary callback = item;
+		if (String(callback["label"]) == name) {
+			return _add_entry(in_edit, name, callback["parameters"]);
+		}
+	}
+	return added;
 }
 
 AiResult _bad_type(const String &in_text) {
@@ -493,7 +532,7 @@ const GraphAction WIRE_ACTIONS[] = {
 };
 
 const GraphAction FUNCTION_ACTIONS[] = {
-	{ "add", [](const GraphEdit &e) { return _declare(e, "add_function", false); } },
+	{ "add", _add_function },
 	{ "remove", [](const GraphEdit &e) { return _declare(e, "remove_function", false); } },
 	{ "rename", [](const GraphEdit &e) { return _declare(e, "rename_function", true); } },
 };
@@ -529,7 +568,7 @@ AiResult _resolve_function(const Ref<Resource> &in_script, const String &in_give
 }
 
 String _get_path_problem(const String &in_path) {
-	if (!in_path.begins_with("res://") || in_path.get_extension() != "ograph") {
+	if (!AiPath::get_problem(in_path).is_empty() || in_path.get_extension() != "ograph") {
 		return "The path must be under res:// and end in .ograph.";
 	}
 	return String();
@@ -780,7 +819,7 @@ void AiGraphTools::add_tools(AiCatalogue &in_catalogue) {
 
 	_add_editing(in_catalogue, { "graph_step", "Adds, removes, moves or changes a step of a function. add takes a kind, optional x and y, and optional parameters, and answers the step with its ports. Parameters are Variant text such as 2.5 or Vector2(1, 2). Plain text for a parameter that holds text is quoted for you. set changes one parameter. pins sets how many pins a growing step has. A function's arguments, locals, returns and description are the parameters of its entry step.", { AiArg::text("kind", "The step kind, for add. graph_steps_find lists kinds.").optional(), AiArg::whole("id", "The step's id, for remove, move, set and pins.").optional(), AiArg::number("x", "The step's x, for add and move. New steps go right of the others when left out.").optional(), AiArg::number("y", "The step's y, for add and move.").optional(), AiArg::object("parameters", "Parameter names mapped to values, for add.").optional(), AiArg::text("parameter", "The parameter's name, for set.").optional(), AiArg::any("value", "The new value, for set. A number or true or false is also taken.").optional(), AiArg::whole("count", "The number of pins, for pins.").optional() }, AiKind::GRAPH, nullptr }, step_actions);
 	_add_editing(in_catalogue, { "graph_wire", "Connects or disconnects two ports. A port is its name or its index, both as graph_read shows them. A flow wire sets the order steps run in. A data wire carries a value. An input takes one wire.", { AiArg::whole("from_step", "The id of the step the wire leaves.").optional(), AiArg::any("from_port", "The output port's name or index.").optional(), AiArg::whole("to_step", "The id of the step the wire enters.").optional(), AiArg::any("to_port", "The input port's name or index.").optional() }, AiKind::GRAPH, nullptr }, wire_actions);
-	_add_editing(in_catalogue, { "graph_function", "Adds, removes or renames a function. A new function has no steps. Add a step of the kind entry so it can run and take arguments.", { name_arg(), new_name_arg() }, AiKind::GRAPH, nullptr }, function_actions);
+	_add_editing(in_catalogue, { "graph_function", "Adds, removes or renames a function. A new function has no steps. Add a step of the kind entry so it can run and take arguments. A function added with an engine callback's name, such as _frame, already has its entry step.", { name_arg(), new_name_arg() }, AiKind::GRAPH, nullptr }, function_actions);
 	_add_editing(in_catalogue, { "graph_variable", "Adds, removes or changes a variable. default is Variant text, and plain text for a String variable is quoted for you. exported shows the variable in the Inspector.", { name_arg(), new_name_arg(), AiArg::text("type", "The type, for add and type.").with_choices(AiGraphShapes::list_type_names()).optional(), AiArg::any("value", "The default, for default.").optional(), AiArg::flag("exported", "Whether it shows in the Inspector, for exported. True when left out.").optional(), AiArg::text("category", "The Inspector group, for info.").optional(), AiArg::text("description", "The text shown on hover, for info.").optional() }, AiKind::GRAPH, nullptr }, variable_actions);
 
 	Dictionary argument;

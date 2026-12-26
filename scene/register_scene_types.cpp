@@ -126,6 +126,7 @@
 #include "scene/resources/placeholder_textures.h"
 #include "scene/resources/portable_compressed_texture.h"
 #include "scene/resources/prefab.h"
+#include "scene/resources/quality_profile.h"
 #include "scene/resources/resource_format_text.h"
 #include "scene/resources/shader_include.h"
 #include "scene/resources/shader_include_resource_format.h"
@@ -147,6 +148,7 @@
 #include "scene/resources/video_stream.h"
 #include "scene/resources/world_planar.h"
 #include "scene/resources/world_weather.h"
+#include "scene/resources/world_wind.h"
 #include "scene/theme/theme_db.h"
 #include "systems/display/display_system.h"
 #include "systems/rendering/rendering_system.h"
@@ -257,6 +259,7 @@
 #include "scene/spatial/two_bone_ik_spatial.h"
 #include "scene/spatial/visible_on_screen_notifier_spatial.h"
 #include "scene/spatial/voxel_gi.h"
+#include "scene/spatial/wind_3d.h"
 #include "scene/spatial/world_environment.h"
 #ifndef NAVIGATION_SPATIAL_DISABLED
 #include "scene/resources/spatial/navigation_mesh_source_geometry_data_spatial.h"
@@ -369,6 +372,7 @@ void register_scene_types() {
 
 	Entity::init_node_hrcr();
 
+	WorldWind::register_shader_values();
 	WorldWeather::register_shader_values();
 
 	if constexpr (ORBLIT_IS_CLASS_ENABLED(CompressedTexture2D)) {
@@ -736,6 +740,7 @@ void register_scene_types() {
 	ORBLIT_REGISTER_CLASS(VisibleOnScreenEnabler3D);
 	ORBLIT_REGISTER_CLASS(WorldEnvironment);
 	ORBLIT_REGISTER_CLASS(FogVolume);
+	ORBLIT_REGISTER_CLASS(Wind3D);
 	ORBLIT_REGISTER_CLASS(FogMaterial);
 	ORBLIT_REGISTER_CLASS(RemoteTransform3D);
 
@@ -973,6 +978,7 @@ void register_scene_types() {
 	ORBLIT_REGISTER_CLASS(ColorPalette);
 
 	ORBLIT_REGISTER_CLASS(Curve);
+	ORBLIT_REGISTER_CLASS(QualityProfile);
 
 	ORBLIT_REGISTER_CLASS(LabelSettings);
 

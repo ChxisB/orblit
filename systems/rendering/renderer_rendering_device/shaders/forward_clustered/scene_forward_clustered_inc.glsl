@@ -154,6 +154,10 @@ bool sc_material_feedback() {
 	return ((sc_packed_1() >> 7) & 1U) != 0;
 }
 
+bool sc_multimesh_culled() {
+	return ((sc_packed_1() >> 8) & 1U) != 0;
+}
+
 float sc_luminance_multiplier() {
 	// Not used in clustered renderer but we share some code with the mobile renderer that requires this.
 	return 1.0;
@@ -529,5 +533,11 @@ layout(set = 2, binding = 0, std430) restrict readonly buffer Transforms {
 	vec4 data[];
 }
 transforms;
+
+// The instances a GPU culled multimesh draws, in draw order.
+layout(set = 2, binding = 1, std430) restrict readonly buffer VisibleInstances {
+	uint data[];
+}
+visible_instances;
 
 /* Set 3 User Material */

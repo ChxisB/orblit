@@ -1,7 +1,6 @@
 /**************************************************************************/
 /*  editor_node_builder_menus.cpp                                         */
 
-#include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/object/callable_mp.h"
 #include "core/os/keyboard.h"
@@ -14,7 +13,6 @@
 #include "editor/export/export_template_manager.h"
 #include "editor/export/project_export.h"
 #include "editor/file_system/dependency_editor.h"
-#include "editor/file_system/editor_file_system.h"
 #include "editor/import/audio_stream_import_settings.h"
 #include "editor/import/dynamic_font_import_settings.h"
 #include "editor/import/fbx_importer_manager.h"
@@ -31,9 +29,8 @@
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/editor_search_chip.h"
 #include "editor/widgets/editor_switcher.h"
-#include "editor/widgets/editor_title_bar.h"
+#include "editor/widgets/editor_title_bar.h" // IWYU pragma: keep. `make_spacer` takes it as an `Entity`.
 #include "editor/widgets/progress_dialog.h"
-#include "scene/resources/spatial/mesh_library.h"
 #include "scene/ui/control.h"
 #include "scene/ui/dialogs.h"
 #include "systems/display/display_system.h"
@@ -329,7 +326,7 @@ Button *EditorNodeBuilder::make_panel_button(const Ref<Shortcut> &in_shortcut, c
 
 void EditorNodeBuilder::create_panel_buttons() {
 	node.todo_button = make_panel_button(ED_SHORTCUT_AND_COMMAND("bottom_panels/toggle_todo_bottom_panel", TTRC("Toggle Todo")), TTRC("Todo"));
-	node.assistant_button = make_panel_button(ED_SHORTCUT_AND_COMMAND("editor/toggle_chat", TTRC("Toggle Chat")), TTRC("Chat"));
+	node.assistant_button = make_panel_button(ED_SHORTCUT_AND_COMMAND("editor/toggle_ai_link", TTRC("Toggle AI Link")), TTRC("AI link"));
 
 	// The window has room for one side panel, so their buttons unpress each other.
 	Ref<ButtonGroup> side_panels;

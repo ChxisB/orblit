@@ -25,8 +25,13 @@ public:
 
 	// The multiplayer peer class this transport builds.
 	virtual StringName get_peer_class() const = 0;
-	virtual Ref<MultiplayerPeer> create_host(int in_port_arg, int in_max_players, Error &out_error_arg) const = 0;
-	virtual Ref<MultiplayerPeer> create_client(const String &in_address, int in_port_arg, Error &out_error_arg) const = 0;
+
+	// Peers meet at an address or in a named room. A peer class has the methods
+	// for one of the two, and the other gives ERR_UNAVAILABLE.
+	virtual Ref<MultiplayerPeer> create_host(int in_port_arg, int in_max_players, Error &out_error_arg) const;
+	virtual Ref<MultiplayerPeer> create_client(const String &in_address, int in_port_arg, Error &out_error_arg) const;
+	Ref<MultiplayerPeer> create_room(const String &in_room, int in_max_players, Error &out_error_arg) const;
+	Ref<MultiplayerPeer> join_room(const String &in_room, Error &out_error_arg) const;
 
 	bool is_available() const;
 };
@@ -36,8 +41,14 @@ class ENetTransport final : public NetworkTransport {
 
 public:
 	virtual StringName get_peer_class() const override;
-	virtual Ref<MultiplayerPeer> create_host(int in_port_arg, int in_max_players, Error &out_error_arg) const override;
-	virtual Ref<MultiplayerPeer> create_client(const String &in_address, int in_port_arg, Error &out_error_arg) const override;
+};
+
+// Peers meet in a room on Photon's servers. Only desktop builds have the peer.
+class PhotonTransport final : public NetworkTransport {
+	ORBLIT_CLASS(PhotonTransport, NetworkTransport);
+
+public:
+	virtual StringName get_peer_class() const override;
 };
 
 // Web builds can join but cannot host.

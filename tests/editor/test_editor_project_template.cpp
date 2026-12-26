@@ -126,9 +126,9 @@ TEST_CASE("[Editor][ProjectTemplate] First person holds a body, a camera on it a
 }
 
 TEST_CASE("[Editor][ProjectTemplate] Each starter kit points at its own repository") {
-	static const char *const ids[] = { "block_wilds", "drone_yard", "drone_yard_touch", "quay_clash", "apex_garage" };
-	static const char *const repos[] = { "block-wilds", "drone-yard", "drone-yard-touch", "quay-clash", "apex-garage" };
-	for (int i = 0; i < 5; i++) {
+	static const char *const ids[] = { "block_wilds", "drone_yard", "drone_yard_touch", "quay_clash", "apex_garage", "turndown" };
+	static const char *const repos[] = { "block-wilds", "drone-yard", "drone-yard-touch", "quay-clash", "apex-garage", "turndown" };
+	for (int i = 0; i < 6; i++) {
 		CHECK(ProjectTemplates::is_download(ids[i]));
 		CHECK(String(ProjectTemplates::get_entry(ProjectTemplates::find_index(ids[i])).repo) == repos[i]);
 		CHECK(ProjectTemplates::get_download_url(ids[i]) == vformat("https://github.com/ChxisB/%s/releases/latest/download/%s.zip", repos[i], repos[i]));

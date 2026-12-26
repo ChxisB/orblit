@@ -5,13 +5,19 @@
 
 #include "editor/ai/ai_client_config.h"
 #include "editor/ai/ai_link_service.h"
-#include "editor/ai/ai_status_dot.h"
 #include "scene/ui/box_container.h"
 
 class CheckButton;
 class Button;
 class Label;
 class Timer;
+
+// What the AI link is doing.
+enum class AiLinkState {
+	OFF,
+	LISTENING,
+	CALLING,
+};
 
 // The AI link as the person sees it: a switch, the buttons that connect an assistant program, and the last calls the
 // assistant made. The log keeps tool names and nothing a person typed, so nothing private shows here.
@@ -28,9 +34,8 @@ class AiLinkPanel : public VBoxContainer {
 	VBoxContainer *clients_box = nullptr;
 	VBoxContainer *calls_box = nullptr;
 	Timer *settle = nullptr;
-	// Whether a call came in lately, so the dot can show the assistant at work.
+	// Whether a call came in lately, so the panel can show the assistant at work.
 	bool calling = false;
-	std::function<void()> on_changed;
 
 	Label *_make_note(const String &in_text, const StringName &in_color) const;
 	Control *_make_row(const String &in_name_arg, Button *in_action_arg) const;
@@ -52,11 +57,9 @@ protected:
 public:
 	AiLinkPanel(AiLinkService &in_link, AiClientConfig &in_clients);
 
-	// The words for a state, shown beside the switch and as the dot's tooltip.
+	// The words for a state, shown beside the switch.
 	static String get_state_words(AiLinkState in_state_arg);
 
-	// Called after the state may have changed: the switch, a call, or the end of a call's glow.
-	void set_on_changed(const std::function<void()> &in_on_changed) { on_changed = in_on_changed; }
 	AiLinkState get_state() const;
 
 	// Draws the state again. The client files can change outside the editor, so this is called when the panel opens.

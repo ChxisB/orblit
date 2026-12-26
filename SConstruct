@@ -735,12 +735,12 @@ cc_version_metadata1 = cc_version["metadata1"]
 
 if cc_version_major == -1:
     print_warning(
-        "Couldn't detect compiler version, skipping version checks. Build may fail if the compiler doesn't support C++17 fully."
+        "Couldn't detect compiler version, skipping version checks. Build may fail if the compiler doesn't support C++23 fully."
     )
 elif methods.using_gcc(env):
-    if cc_version_major < 11:
+    if cc_version_major < 14:
         print_error(
-            f'Detected GCC version {cc_version_major} while Orblit requires GCC 11 or newer. Use a newer GCC version, or Clang 9 or newer by passing "use_llvm=yes" to the SCons command line.'
+            f'Detected GCC version {cc_version_major} while Orblit requires GCC 14 or newer. Use a newer GCC version, or Clang 18 or newer by passing "use_llvm=yes" to the SCons command line.'
         )
         Exit(255)
     if cc_version_metadata1 == "win32":
@@ -752,33 +752,23 @@ elif methods.using_clang(env):
     # Apple LLVM versions differ from upstream LLVM version \o/, compare
     # in https://en.wikipedia.org/wiki/Xcode#Toolchain_versions
     if methods.is_apple_clang(env):
-        if cc_version_major < 16:
+        if cc_version_major < 17:
             print_error(
-                f"Detected Apple Clang version {cc_version_major} while Orblit requires Apple Clang 16 (Xcode 16) or newer."
+                f"Detected Apple Clang version {cc_version_major} while Orblit requires Apple Clang 17 (Xcode 16.3) or newer."
             )
             Exit(255)
     else:
-        if cc_version_major < 9:
+        if cc_version_major < 18:
             print_error(
-                f"Detected Clang version {cc_version_major} while Orblit requires Clang 9 or newer. Use a newer Clang version, or GCC 11 or newer."
+                f"Detected Clang version {cc_version_major} while Orblit requires Clang 18 or newer. Use a newer Clang version, or GCC 14 or newer."
             )
             Exit(255)
-        elif env["debug_paths_relative"] and cc_version_major < 10:
-            print_warning("Clang < 10 doesn't support -ffile-prefix-map, disabling `debug_paths_relative` option.")
-            env["debug_paths_relative"] = False
 
 elif env.msvc:
-    if cc_version_major == 16 and cc_version_minor < 11:
-        # Ensure latest minor build of Visual Studio 2019.
+    if cc_version_major < 18:
         print_error(
-            "Detected Visual Studio 2019 version older than 16.11, which has bugs "
-            "when compiling Orblit. Use a newer VS2019 version, or VS2022+."
-        )
-        Exit(255)
-    elif cc_version_major < 16:
-        print_error(
-            "Detected Visual Studio 2017 or earlier, which is unsupported in Orblit. "
-            "Supported versions are Visual Studio 2019 and later."
+            "Detected a Visual Studio version older than 2026, which Orblit does not support. "
+            "Use Visual Studio 2026 or later, or its Build Tools."
         )
         Exit(255)
 
@@ -900,19 +890,20 @@ if env["lto"] != "none":
     print("Using LTO: " + env["lto"])
 
 # Set our C and C++ standard requirements.
-# C++17 is required as we need guaranteed copy elision as per GH-36436.
+# C++23 is the standard the engine is written for.
 # Prepending to make it possible to override.
 # This needs to come after `configure`, otherwise we don't have env.msvc.
 if not env.msvc:
     # Specifying GNU extensions support explicitly, which are supported by
-    # both GCC and Clang. Both currently default to gnu17 and gnu++17.
+    # both GCC and Clang.
     env.Prepend(CFLAGS=["-std=gnu17"])
-    env.Prepend(CXXFLAGS=["-std=gnu++17"])
+    env.Prepend(CXXFLAGS=["-std=gnu++23"])
 else:
     # MSVC started offering C standard support with Visual Studio 2019 16.8, which covers all
     # of our supported Visual Studio versions.
     env.Prepend(CFLAGS=["/std:c17"])
-    env.Prepend(CXXFLAGS=["/std:c++17"])
+    # clang-cl does not know /std:c++23 yet.
+    env.Prepend(CXXFLAGS=["/std:c++23preview" if methods.using_clang(env) else "/std:c++23"])
     # MSVC is non-conforming with the C++ standard by default, so we enable more conformance.
     # Note that this is still not complete conformance, as certain Windows-related headers
     # don't compile under complete conformance.

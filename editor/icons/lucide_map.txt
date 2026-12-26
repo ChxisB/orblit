@@ -927,6 +927,7 @@ VisualShaderPort file-code #e0e0e0
 VoxelGI box #fc7f7f
 VoxelGIData box #e0e0e0
 Warning triangle-alert #ffdd65
+Wind3D wind #fc7f7f
 Window app-window #e0e0e0
 World2D globe #99c4ff
 World3D globe #ffa6bd

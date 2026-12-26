@@ -2,7 +2,6 @@
 /*  filesystem_dock_tree.cpp                                              */
 
 #include "core/io/dir_access.h"
-#include "core/io/file_access.h"
 #include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
 #include "editor/docks/filesystem_breadcrumbs.h"
