@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="GroundGrass" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../docs/class.xsd">
+	<brief_description>
+		Grass that a [Ground3D] grows around the camera.
+	</brief_description>
+	<description>
+		A [GroundGrass] in [member Ground3D.grass] grows tufts of blades around the camera. Nothing is saved for each tuft, so a large ground costs no memory for its grass.
+		The tufts sit in rings. The first ring reaches 10 local units, and each later ring reaches twice as far with tufts twice as far apart. The graphics card places every blade on the drawn surface of the ground.
+		No grass grows on a hole, over a missing tile, on a slope steeper than [member max_slope], or on paint of a slot that is not in [member slots]. The color layer of the ground tints the blades.
+		An entity in the [code]grass_push[/code] group parts the blades near it. The first eight entities of the group push.
+		The blades cast no shadow.
+		Emits [signal Resource.changed] whenever a value changes, and the ground draws its grass again.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="base_color" type="Color" setter="set_base_color" getter="get_base_color" default="Color(0.1, 0.18, 0.04, 1)">
+			The color at the foot of a blade.
+		</member>
+		<member name="blade_height" type="float" setter="set_blade_height" getter="get_blade_height" default="0.35">
+			The height of a blade, in local units. It must be above 0 and at most 4. Each blade gets between 0.6 and 1.4 times this height.
+		</member>
+		<member name="blade_width" type="float" setter="set_blade_width" getter="get_blade_width" default="0.04">
+			Half the width of a blade at its foot, in local units. It must be above 0 and at most 1. Blades of the outer rings are wider, so the far field keeps its cover.
+		</member>
+		<member name="density" type="float" setter="set_density" getter="get_density" default="20.0">
+			The number of tufts for each square local unit near the camera. It must be from 0.5 to 64.
+		</member>
+		<member name="max_slope" type="float" setter="set_max_slope" getter="get_max_slope" default="40.0">
+			The steepest slope, in degrees from 0 to 90, that grows grass.
+		</member>
+		<member name="push_radius" type="float" setter="set_push_radius" getter="get_push_radius" default="0.8">
+			The distance from a pushing entity within which the blades part, in local units. It must be from 0 to 16.
+		</member>
+		<member name="range" type="float" setter="set_range" getter="get_range" default="80.0">
+			The distance from the camera, in local units, beyond which no grass grows. It must be from 10 to 200.
+		</member>
+		<member name="slots" type="PackedInt32Array" setter="set_slots" getter="get_slots" default="PackedInt32Array()">
+			The slots of [member Ground3D.palette] that grow grass. An empty list means all of them. It has no effect on a ground without a palette.
+		</member>
+		<member name="tip_color" type="Color" setter="set_tip_color" getter="get_tip_color" default="Color(0.45, 0.56, 0.17, 1)">
+			The color at the tip of a blade.
+		</member>
+		<member name="wind" type="Vector2" setter="set_wind" getter="get_wind" default="Vector2(0.28, 0.1)">
+			The direction the wind blows on the X and Z axes. Its length is how hard it blows.
+		</member>
+	</members>
+</class>

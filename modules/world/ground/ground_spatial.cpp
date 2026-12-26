@@ -5,6 +5,7 @@
 
 #include "cover_texel.h"
 #include "ground_clipmap.h"
+#include "ground_grass_surface.h"
 #include "ground_shader.h"
 
 #include "core/containers/hash_set.h"
@@ -239,7 +240,7 @@ void Ground3D::_build_surface() {
 
 	Ref<Shader> shader;
 	shader.instantiate();
-	shader->set_code(GroundShader::CODE);
+	shader->set_code(GroundShader::get_code());
 	material.instantiate();
 	material->set_shader(shader);
 
@@ -252,33 +253,111 @@ void Ground3D::_build_surface() {
 }
 
 void Ground3D::_sync_material() {
+	_sync_grass();
 	if (material.is_null()) {
 		return;
 	}
-	material->set_shader_parameter("heights", atlas.get_texture(GroundBrush::LAYER_HEIGHT));
-	material->set_shader_parameter("covers", atlas.get_texture(GroundBrush::LAYER_COVER));
-	material->set_shader_parameter("colors", atlas.get_texture(GroundBrush::LAYER_COLOR));
-	material->set_shader_parameter("regions", atlas.get_regions());
-	material->set_shader_parameter("tile_size", tile_size);
-	material->set_shader_parameter("vertex_spacing", vertex_spacing);
-	material->set_shader_parameter("ring_cells", GroundClipmap::CELLS);
-	material->set_shader_parameter("region_half", GroundAtlas::REGION_HALF);
+	_sync_lookups(material);
 	_sync_palette();
 }
 
+// The textures the ground and its grass both read.
+void Ground3D::_sync_lookups(const Ref<ShaderMaterial> &in_material) const {
+	in_material->set_shader_parameter("heights", atlas.get_texture(GroundBrush::LAYER_HEIGHT));
+	in_material->set_shader_parameter("covers", atlas.get_texture(GroundBrush::LAYER_COVER));
+	in_material->set_shader_parameter("colors", atlas.get_texture(GroundBrush::LAYER_COLOR));
+	in_material->set_shader_parameter("regions", atlas.get_regions());
+	in_material->set_shader_parameter("tile_size", tile_size);
+	in_material->set_shader_parameter("vertex_spacing", vertex_spacing);
+	in_material->set_shader_parameter("ring_cells", GroundClipmap::CELLS);
+	in_material->set_shader_parameter("region_half", GroundAtlas::REGION_HALF);
+}
+
+// The paint rules the ground and its grass both follow.
+void Ground3D::_sync_rules(const Ref<ShaderMaterial> &in_material) const {
+	in_material->set_shader_parameter("slot_count", palette.is_null() ? 0 : palette->get_slot_count());
+	if (palette.is_null()) {
+		return;
+	}
+	in_material->set_shader_parameter("auto_base", palette->get_auto_base());
+	in_material->set_shader_parameter("auto_overlay", palette->get_auto_overlay());
+	in_material->set_shader_parameter("auto_slope", palette->get_auto_slope());
+}
+
 void Ground3D::_sync_palette() {
-	const bool has_slots = albedo_array.is_valid();
 	material->set_shader_parameter("albedo_array", albedo_array);
 	material->set_shader_parameter("normal_array", normal_array);
-	material->set_shader_parameter("slot_count", has_slots ? palette->get_slot_count() : 0);
+	_sync_rules(material);
+	// The ground shows no slot until one has a texture. The grass still counts
+	// them, since the paint says where it grows.
+	if (albedo_array.is_null()) {
+		material->set_shader_parameter("slot_count", 0);
+	}
 	if (palette.is_null()) {
 		return;
 	}
 	material->set_shader_parameter("repeat_length", palette->get_repeat_lengths());
-	material->set_shader_parameter("auto_base", palette->get_auto_base());
-	material->set_shader_parameter("auto_overlay", palette->get_auto_overlay());
-	material->set_shader_parameter("auto_slope", palette->get_auto_slope());
 	material->set_shader_parameter("blend_depth", palette->get_blend_depth());
+}
+
+// The grass node is made and freed with the grass, and shows it again on each change.
+void Ground3D::_draw_grass() {
+	if (grass.is_null()) {
+		_drop_grass();
+		return;
+	}
+	if (meadow == nullptr) {
+		meadow = heap_new(GroundGrassSurface);
+	}
+	_attach_grass();
+	meadow->show_grass(**grass);
+	_sync_grass();
+}
+
+// The ground refuses a child while it starts its own, so start attaches the
+// grass then.
+void Ground3D::_attach_grass() {
+	if (meadow != nullptr && meadow->get_parent() == nullptr && (!is_inside_stage() || is_ready())) {
+		// Internal, so it stays out of the scene tree dock and out of the saved scene.
+		add_child(meadow, false, INTERNAL_MODE_BACK);
+	}
+}
+
+void Ground3D::_drop_grass() {
+	if (meadow == nullptr) {
+		return;
+	}
+	if (meadow->get_parent() == nullptr) {
+		heap_delete(meadow);
+	} else if (is_inside_stage() && !is_ready()) {
+		// It cannot be removed during start either, so it goes after the frame.
+		meadow->hide();
+		meadow->queue_destroy();
+	} else {
+		remove_child(meadow);
+		heap_delete(meadow);
+	}
+	meadow = nullptr;
+}
+
+void Ground3D::_sync_grass() {
+	if (meadow == nullptr) {
+		return;
+	}
+	_sync_lookups(meadow->get_material());
+	_sync_rules(meadow->get_material());
+}
+
+void Ground3D::set_grass(const Ref<GroundGrass> &in_grass) {
+	const Callable on_changed = member_callable(this, &Ground3D::_draw_grass);
+	if (grass.is_valid()) {
+		grass->disconnect_changed(on_changed);
+	}
+	grass = in_grass;
+	if (grass.is_valid()) {
+		grass->connect_changed(on_changed);
+	}
+	_draw_grass();
 }
 
 // shortcut: any palette change builds both arrays again, even a change to one
@@ -345,6 +424,7 @@ void Ground3D::_notification(int in_what) {
 			}
 			_build_surface();
 			_sync_material();
+			_attach_grass();
 		} break;
 		case NOTIFICATION_ENTER_WORLD: {
 			collision.set_transform(get_global_transform());
@@ -755,6 +835,9 @@ void Ground3D::register_members() {
 	ClassRegistry::bind_method(D_METHOD("set_palette", "palette"), &Ground3D::set_palette);
 	ClassRegistry::bind_method(D_METHOD("get_palette"), &Ground3D::get_palette);
 
+	ClassRegistry::bind_method(D_METHOD("set_grass", "grass"), &Ground3D::set_grass);
+	ClassRegistry::bind_method(D_METHOD("get_grass"), &Ground3D::get_grass);
+
 	ClassRegistry::bind_method(D_METHOD("add_tile", "coord", "tile"), &Ground3D::add_tile);
 	ClassRegistry::bind_method(D_METHOD("remove_tile", "coord"), &Ground3D::remove_tile);
 	ClassRegistry::bind_method(D_METHOD("has_tile", "coord"), &Ground3D::has_tile);
@@ -780,6 +863,7 @@ void Ground3D::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "collision_layer", PROPERTY_HINT_LAYERS_3D_PHYSICS), "set_collision_layer", "get_collision_layer");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "collision_mask", PROPERTY_HINT_LAYERS_3D_PHYSICS), "set_collision_mask", "get_collision_mask");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "palette", PROPERTY_HINT_RESOURCE_TYPE, "GroundPalette"), "set_palette", "get_palette");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "grass", PROPERTY_HINT_RESOURCE_TYPE, "GroundGrass"), "set_grass", "get_grass");
 	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "props", PROPERTY_HINT_ARRAY_TYPE, MAKE_RESOURCE_TYPE_HINT("GroundProp")), "set_props", "get_props");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "tile_size", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE), "set_tile_size", "get_tile_size");
 	ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "tiles", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE), "set_tiles", "get_tiles");
