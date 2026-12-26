@@ -6,7 +6,6 @@
 #include "editor/docks/filesystem_dock.h"
 #include "editor/inspector/editor_context_menu_plugin.h"
 #include "editor/settings/editor_settings.h"
-#include "scene/ui/line_edit.h"
 
 namespace {
 
