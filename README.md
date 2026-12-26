@@ -37,7 +37,7 @@ Linux, Windows and macOS.
 ## At a glance
 
 These are the questions teams ask before they choose an engine. The answers
-describe Orblit 2.4.0.
+describe Orblit 2.4.1.
 
 | Question | Answer |
 | --- | --- |
@@ -276,7 +276,7 @@ have the details.
 ## Demo games
 
 Six finished games, each with its own repository. The New project page downloads
-five of them for you. Turndown is a ready to play download from its repository.
+any of them for you. Turndown also has ready to play builds in its repository.
 
 <table>
   <tr>
