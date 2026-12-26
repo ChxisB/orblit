@@ -14,12 +14,19 @@ ORBLIT_GCC_WARNING_PUSH
 ORBLIT_GCC_WARNING_IGNORE("-Wenum-conversion")
 ORBLIT_GCC_WARNING_IGNORE("-Wshadow")
 ORBLIT_GCC_WARNING_IGNORE("-Wunused-value")
+// Basis Universal adds values of different enums, which C++20 deprecates.
+ORBLIT_GCC_WARNING_IGNORE("-Wdeprecated-enum-enum-conversion")
+ORBLIT_CLANG_WARNING_PUSH_AND_IGNORE("-Wdeprecated-enum-enum-conversion")
+ORBLIT_CLANG_WARNING_IGNORE("-Wdeprecated-anon-enum-enum-conversion")
+ORBLIT_MSVC_WARNING_PUSH_AND_IGNORE(5054)
 
 #include <transcoder/basisu_transcoder.h>
 #ifdef TOOLS_ENABLED
 #include <encoder/basisu_comp.h>
 #endif
 
+ORBLIT_MSVC_WARNING_POP
+ORBLIT_CLANG_WARNING_POP
 ORBLIT_GCC_WARNING_POP
 
 namespace {

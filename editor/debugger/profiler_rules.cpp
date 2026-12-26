@@ -63,8 +63,14 @@ Vector<Vector<String>> script_csv(const Vector<Metric> &in_history, int in_newes
 	}
 	rows.push_back(header);
 
+	// The history is a ring, so the oldest frame follows the newest.
+	int index = in_newest;
 	for (int i = 0; i < in_history.size(); i++) {
-		const Metric &metric = in_history[(in_newest + 1 + i) % in_history.size()];
+		index++;
+		if (index >= in_history.size()) {
+			index = 0;
+		}
+		const Metric &metric = in_history[index];
 		if (metric.valid) {
 			rows.push_back(csv_row(metric, columns));
 		}

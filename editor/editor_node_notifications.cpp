@@ -24,7 +24,7 @@
 #include "editor/themes/editor_theme_manager.h"
 #include "editor/widgets/editor_bottom_panel.h"
 #include "editor/widgets/editor_toaster.h"
-#include "editor/widgets/progress_dialog.h"
+#include "editor/widgets/progress_dialog.h" // IWYU pragma: keep. It is listed as an `Entity`.
 #include "scene/stage/stage.h"
 #include "scene/stage/timer.h"
 #include "scene/ui/dialogs.h"

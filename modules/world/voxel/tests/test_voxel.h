@@ -1151,10 +1151,14 @@ TEST_CASE("[Voxel] A closed surface gets no skirt and a skirt is rebuilt the sam
 	CHECK_EQ(ball.indices.size(), ball.surface_index_count);
 
 	VoxelGeneratorSettings settings;
+	settings.base_height = 8.0f;
 	settings.height_scale = 0.0f;
 	const VoxelGenerator generator(settings);
 	generator.fill_padded(Vector3(0, 0, 0), 1.0f, padded.ptr());
-	const Vector<int32_t> first = copy_indices(mesher.build(padded.ptr(), 1.0f, 2.0f));
+	const VoxelMesher::Output &ground = mesher.build(padded.ptr(), 1.0f, 2.0f);
+	// A mesh with no skirt, or no mesh at all, would match itself and prove nothing.
+	REQUIRE_GT(ground.indices.size(), ground.surface_index_count);
+	const Vector<int32_t> first = copy_indices(ground);
 	const Vector<int32_t> second = copy_indices(mesher.build(padded.ptr(), 1.0f, 2.0f));
 	REQUIRE_EQ(first.size(), second.size());
 	CHECK_EQ(memcmp(first.ptr(), second.ptr(), first.size() * sizeof(int32_t)), 0);
