@@ -5,7 +5,7 @@
 #include "core/io/resource_loader.h"
 #include "editor/editor_node.h"
 #include "editor/inspector/editor_resource_picker.h"
-#include "editor/script/script_editor_plugin.h"
+#include "editor/script/script_editor_base.h"
 #include "scene/resources/image_texture.h"
 #include "scene/resources/spatial/sky_material.h"
 

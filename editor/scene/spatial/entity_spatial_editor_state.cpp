@@ -1,7 +1,6 @@
 /**************************************************************************/
 /*  entity_spatial_editor_state.cpp                                       */
 
-#include "core/object/callable_mp.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/scene/spatial/entity_spatial_editor_plugin.h"
@@ -14,7 +13,6 @@
 #include "scene/ui/option_button.h"
 #include "scene/ui/popup_menu.h"
 #include "scene/ui/spin_box.h"
-#include "systems/rendering/rendering_system.h"
 
 namespace {
 
