@@ -126,6 +126,14 @@ jobs:
           # wayland-scanner generates the Wayland protocol sources.
           sudo apt-get install -y libwayland-bin
 
+      # The engine needs GCC 14. This image has it beside the default GCC 13.
+      - name: Use GCC 14
+        run: |
+          sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-14 100 \
+            --slave /usr/bin/g++ g++ /usr/bin/g++-14 \
+            --slave /usr/bin/gcc-ar gcc-ar /usr/bin/gcc-ar-14 \
+            --slave /usr/bin/gcc-ranlib gcc-ranlib /usr/bin/gcc-ranlib-14
+
       - name: Install a software Vulkan driver
         if: matrix.editor-test || matrix.export-test
         timeout-minutes: 10

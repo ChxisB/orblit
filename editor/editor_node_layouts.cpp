@@ -14,7 +14,6 @@
 #include "editor/settings/editor_settings.h"
 #include "editor/widgets/editor_bottom_panel.h"
 #include "editor/widgets/editor_switcher.h"
-#include "editor/widgets/progress_dialog.h"
 #include "scene/stage/window.h"
 #include "scene/ui/popup_menu.h"
 #include "scene/ui/tree.h"
