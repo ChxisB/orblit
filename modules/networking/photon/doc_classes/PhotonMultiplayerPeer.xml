@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="PhotonMultiplayerPeer" inherits="MultiplayerPeer" api_type="core" keywords="network, relay, room" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../docs/class.xsd">
+	<brief_description>
+		A [MultiplayerPeer] that meets the others in a room on Photon's servers.
+	</brief_description>
+	<description>
+		Players of one room reach each other through Photon Realtime, so nobody forwards a port or needs an address. The player who opens the room is the server and has the peer ID [code]1[/code]. Remote procedures, [NetworkSession] and [RollbackSync] work on it as they do on [ENetMultiplayerPeer]. A [NetworkSession] makes this peer by itself when its transport is [code]"Photon"[/code]. To use the peer without a session, set it as [member MultiplayerAPI.multiplayer_peer].
+		The engine does not contain Photon. Set it up once for each project:
+		1. Create an app of the type [b]Realtime[/b] in the dashboard at photonengine.com and copy its App ID to [member ProjectSettings.network/photon/app_id].
+		2. Download the Photon Realtime Core SDK and put its library with the C API in the project.
+		3. Set [member ProjectSettings.network/photon/library] to that file. An export for Windows, macOS or Linux carries it along.
+		Photon picks the region, and every player of one App ID meets in the same one. A room name is unique within an App ID and [member ProjectSettings.network/photon/app_version].
+		Photon asks for packets below 1 KB, and below 10 KB for the rare large one. Its receiver is not told the transfer channel, so [method MultiplayerPeer.get_packet_channel] always returns [code]0[/code].
+		[b]Note:[/b] The match ends when the host leaves the room. Photon has no call to remove a player, so [method MultiplayerPeer.disconnect_peer] asks the player to leave, and the host ignores the player from then on.
+		[b]Note:[/b] Only builds for Windows, macOS and Linux have this class.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="create_room">
+			<return type="int" enum="Error" />
+			<param index="0" name="room" type="String" />
+			<param index="1" name="max_clients" type="int" default="32" />
+			<description>
+				Connects to Photon and opens the room [param room] with this peer as the server. Up to [param max_clients] clients can join. With [code]255[/code] or more the room has no limit.
+				The peer is connecting until the room is open. If the room does not open, for example because the name is taken, the peer prints a warning and is disconnected.
+				Returns [constant ERR_ALREADY_IN_USE] if the peer is already in a room. Returns [constant ERR_INVALID_PARAMETER] if [param room] is empty or [param max_clients] is less than [code]1[/code]. Returns [constant ERR_UNCONFIGURED] if the App ID or the library is not set. Returns another error if the library cannot be loaded.
+			</description>
+		</method>
+		<method name="join_room">
+			<return type="int" enum="Error" />
+			<param index="0" name="room" type="String" />
+			<description>
+				Connects to Photon and joins the room [param room] as a client. The peer is connecting until it is in the room. If there is no such room, or the room is full or closed, the peer prints a warning and is disconnected.
+				Returns the same errors as [method create_room].
+			</description>
+		</method>
+	</methods>
+</class>
