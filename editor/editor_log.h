@@ -136,6 +136,8 @@ public:
 	void add_message(const String &in_msg_arg, MessageType in_type_arg = MSG_TYPE_STD);
 	// What the running game printed or raised.
 	void add_game_message(const String &in_msg_arg, MessageType in_type_arg);
+	// The newest messages of the Output panel, oldest first, for the assistant tools.
+	[[nodiscard]] Array list_messages(int in_limit) const;
 	void register_undo_redo(UndoRedo *in_undo_redo);
 	void deinit();
 

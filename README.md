@@ -41,7 +41,7 @@ describe Orblit 2.4.1.
 
 | Question | Answer |
 | --- | --- |
-| What is it written in? | C++17, built with SCons |
+| What is it written in? | C++23, built with SCons |
 | How do I write game logic? | [Graph scripts](https://orblitengine.com/docs/manual/graph-scripts/), or [C and C++](https://orblitengine.com/docs/manual/code/) in a native extension |
 | Which graphics APIs? | Vulkan, Direct3D 12, Metal, OpenGL 3.3, OpenGL ES 3.0, WebGL 2 and WebGPU |
 | Forward or deferred? | [Clustered forward](#rendering) by default. Forward on phones. There is no deferred renderer |
@@ -294,7 +294,7 @@ any of them for you. Turndown also has ready to play builds in its repository.
 ## Build from source
 
 You need Python 3.10 or later, SCons 4.4 or later, and a compiler:
-GCC 11 or later, Clang 9 or later, or MSVC.
+GCC 14, Clang 18, Xcode 16.3 or Visual Studio 2026, or later.
 
 ```sh
 git clone https://github.com/ChxisB/orblit.git

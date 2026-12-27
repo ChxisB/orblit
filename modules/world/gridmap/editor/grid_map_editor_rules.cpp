@@ -96,11 +96,11 @@ String get_cursor_text(const Vector3i &in_cursor, bool in_selecting, const Box &
 	}
 	const Vector3 &begin = in_selection.begin;
 	const Vector3 &end = in_selection.end;
-	const String where = vformat(String::utf8(u8"(%d, %d, %d)  \u2317  (%d, %d, %d)"), (int)in_cursor.x, (int)in_cursor.y, (int)in_cursor.z, (int)begin.x, (int)begin.y, (int)begin.z);
+	const String where = vformat(String::utf8("(%d, %d, %d)  \u2317  (%d, %d, %d)"), (int)in_cursor.x, (int)in_cursor.y, (int)in_cursor.z, (int)begin.x, (int)begin.y, (int)begin.z);
 	if (begin == end) {
 		return where;
 	}
-	return where + vformat(String::utf8(u8" \u2192 (%d, %d, %d)"), (int)end.x, (int)end.y, (int)end.z);
+	return where + vformat(String::utf8(" \u2192 (%d, %d, %d)"), (int)end.x, (int)end.y, (int)end.z);
 }
 
 CategoryMap build_category_map(const LocalVector<CategoryItem> &in_items) {

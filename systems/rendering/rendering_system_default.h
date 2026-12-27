@@ -46,7 +46,11 @@ class RenderingSystemDefault : public RenderingSystem {
 
 	//for printing
 	bool print_gpu_profile = false;
-	HashMap<String, float> print_gpu_profile_task_time;
+	struct PassCost {
+		double gpu_msec = 0.0;
+		double cpu_msec = 0.0;
+	};
+	HashMap<String, PassCost> print_gpu_profile_task_time;
 	uint64_t print_frame_profile_ticks_from = 0;
 	uint32_t print_frame_profile_frame_count = 0;
 
@@ -732,6 +736,7 @@ public:
 
 	FUNC2(viewport_set_scaling_3d_mode, RID, RenderingSystemEnums::ViewportScaling3DMode)
 	FUNC2(viewport_set_scaling_3d_scale, RID, float)
+	FUNC3(viewport_set_dynamic_resolution, RID, int, float)
 	FUNC2(viewport_set_fsr_sharpness, RID, float)
 	FUNC2(viewport_set_texture_mipmap_bias, RID, float)
 	FUNC2(viewport_set_anisotropic_filtering_level, RID, RenderingSystemEnums::ViewportAnisotropicFiltering)

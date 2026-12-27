@@ -29,7 +29,7 @@ AiCatalogue::AiCatalogue(AiUndo &in_undo) :
 
 	AiTool batch;
 	batch.name = BATCH_TOOL;
-	batch.description = "Runs calls in order as one undo step. If one fails, every call before it is taken back. Scene file tools, graph script tools and nested batches are refused, because a graph script has its own undo history.";
+	batch.description = "Runs calls in order as one undo step. If one fails, every call before it is taken back. Only tools that read or change the open scene can be in it.";
 	batch.args.push_back(AiArg::array("calls", "The calls to run, each with a tool name and its args.").with_items(call_schema));
 	batch.kind = AiKind::EDIT;
 	batch.run = [this](const AiArgs &in_args) { return _run_batch(in_args); };
@@ -65,7 +65,7 @@ AiResult AiCatalogue::call(const String &in_name_arg, const Dictionary &in_args)
 			if (result.is_error()) {
 				undo.cancel();
 			} else {
-				undo.commit("AI: " + in_name_arg);
+				undo.commit(AI_STEP_PREFIX + in_name_arg);
 			}
 		}
 	}
@@ -83,7 +83,7 @@ AiResult AiCatalogue::_check_for_batch(const String &in_name_arg, const Dictiona
 	if (tool.slow) {
 		return AiResult::fail("refused", vformat("%s cannot run inside a batch, because it runs apart from the editor.", in_name_arg));
 	}
-	if (tool.kind == AiKind::WRITES_FILE || tool.kind == AiKind::GRAPH || in_name_arg == BATCH_TOOL) {
+	if ((tool.kind != AiKind::READ && tool.kind != AiKind::EDIT) || in_name_arg == BATCH_TOOL) {
 		return AiResult::fail("refused", vformat("%s cannot run inside a batch, because it cannot be taken back.", in_name_arg));
 	}
 	*out_tool = &tool;

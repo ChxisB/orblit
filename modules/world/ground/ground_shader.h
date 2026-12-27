@@ -3,6 +3,10 @@
 
 #pragma once
 
+#include "core/string/ustring.h"
+#include "scene/resources/spatial/clipmap_mesh.h"
+#include "scene/resources/world_weather.h"
+
 // The vertex shader places every vertex of the ground mesh. A vertex is stored
 // as (cell x, level, cell z). The shader snaps each level to the camera, so
 // the mesh never changes and the CPU does nothing per frame. The fragment
@@ -10,29 +14,21 @@
 // The bit positions of a cover word match CoverTexel.
 namespace GroundShader {
 
-constexpr const char *CODE = R"GLSL(
-shader_type spatial;
-
-uniform sampler2DArray heights : filter_nearest;
+// The textures of a ground, how to read them and where its mesh goes. The
+// grass shader uses the same ones, so both agree on where the ground is and
+// what paints it.
+constexpr const char *LOOKUP = R"GLSL(uniform sampler2DArray heights : filter_nearest;
 uniform sampler2DArray covers : filter_nearest;
 uniform sampler2DArray colors : source_color, filter_nearest;
 uniform sampler2D regions : filter_nearest;
-uniform sampler2DArray albedo_array : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2DArray normal_array : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform int tile_size = 256;
 uniform float vertex_spacing = 1.0;
 uniform int ring_cells = 64;
 uniform int region_half = 64;
 uniform int slot_count = 0;
-uniform float repeat_length[32];
 uniform int auto_base = 0;
 uniform int auto_overlay = 1;
 uniform float auto_slope = 35.0;
-uniform float blend_depth = 0.2;
-
-varying float valid;
-varying float upness;
-varying vec2 ground_xz;
 
 // The array layer holding a texel, or -1 where no tile covers it. `inside`
 // is the texel inside that tile.
@@ -63,40 +59,15 @@ float height_at(vec2 position, out bool present) {
 	return texel_height(ivec2(round(position / vertex_spacing)), present);
 }
 
-float neighbour_height(vec2 position, float fallback) {
-	bool present;
-	float h = height_at(position, present);
-	if (present) {
-		return h;
-	}
-	return fallback;
-}
-
-// Each level sits on the lattice of twice its cell size, so it only ever
-// moves in whole steps. The vertices on the inner edge of a ring also take
-// the step of the finer level, which closes the gap between the two.
+%CLIPMAP%
 vec2 place(ivec2 index, int level, vec2 camera) {
-	float cell = vertex_spacing * float(1 << level);
-	vec2 center = floor(camera / (2.0 * cell)) * 2.0 * cell;
-	vec2 shift = vec2(0.0);
-	if (level > 0 && max(abs(index.x), abs(index.y)) == ring_cells / 4) {
-		shift = round((floor(camera / cell) * cell - center) / cell);
-	}
-	return center + (vec2(index) + shift) * cell;
+	return clipmap_place(index, level, camera, vertex_spacing, ring_cells);
 }
 
-// Odd vertices on the outer edge have no partner on the coarser ring. They
-// take the mean of their two neighbors along the edge, so both rings meet
-// at one height.
+// A vertex on a seam takes the mean of its two neighbours' heights.
 float surface_height(ivec2 index, int level, vec2 camera, out bool present) {
-	int edge = ring_cells / 2;
-	ivec2 along = ivec2(0);
-	if (abs(index.x) == edge && (index.y & 1) == 1) {
-		along = ivec2(0, 1);
-	} else if (abs(index.y) == edge && (index.x & 1) == 1) {
-		along = ivec2(1, 0);
-	}
-	if (along.x + along.y == 0) {
+	ivec2 along = clipmap_seam(index, ring_cells);
+	if (along == ivec2(0)) {
 		return height_at(place(index, level, camera), present);
 	}
 	bool low_present;
@@ -107,6 +78,45 @@ float surface_height(ivec2 index, int level, vec2 camera, out bool present) {
 	return 0.5 * (low + high);
 }
 
+// A cover word names a base slot, an overlay slot and how far the overlay
+// shows. The auto flag swaps in the palette rule, which follows the slope.
+void pick_slots(uint bits, float slope_blend, out int base, out int overlay, out float blend) {
+	base = int(bits >> 27u);
+	overlay = int((bits >> 22u) & 31u);
+	blend = float((bits >> 14u) & 255u) / 255.0;
+	if ((bits & 1u) != 0u) {
+		base = auto_base;
+		overlay = auto_overlay;
+		blend = slope_blend;
+	}
+	base = min(base, slot_count - 1);
+	overlay = min(overlay, slot_count - 1);
+}
+)GLSL";
+
+constexpr const char *CODE = R"GLSL(
+shader_type spatial;
+
+// ground lookup
+uniform sampler2DArray albedo_array : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray normal_array : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float repeat_length[32];
+uniform float blend_depth = 0.2;
+
+varying float valid;
+varying float upness;
+varying vec2 ground_xz;
+
+float neighbour_height(vec2 position, float fallback) {
+	bool present;
+	float h = height_at(position, present);
+	if (present) {
+		return h;
+	}
+	return fallback;
+}
+
+// weather functions
 void vertex() {
 	ivec2 index = ivec2(round(VERTEX.xz));
 	int level = int(VERTEX.y + 0.5);
@@ -129,21 +139,6 @@ void vertex() {
 	NORMAL = normal;
 	TANGENT = normalize(cross(normal, vec3(0.0, 0.0, 1.0)));
 	BINORMAL = cross(normal, TANGENT);
-}
-
-// A cover word names a base slot, an overlay slot and how far the overlay
-// shows. The auto flag swaps in the palette rule, which follows the slope.
-void pick_slots(uint bits, float slope_blend, out int base, out int overlay, out float blend) {
-	base = int(bits >> 27u);
-	overlay = int((bits >> 22u) & 31u);
-	blend = float((bits >> 14u) & 255u) / 255.0;
-	if ((bits & 1u) != 0u) {
-		base = auto_base;
-		overlay = auto_overlay;
-		blend = slope_blend;
-	}
-	base = min(base, slot_count - 1);
-	overlay = min(overlay, slot_count - 1);
 }
 
 // The overlay wins where its height plus the blend is above the base height
@@ -269,10 +264,23 @@ void fragment() {
 	ALBEDO = albedo * (tint / total);
 	ROUGHNESS = rough;
 	NORMAL_MAP = normal * 0.5 + 0.5;
+// weather surface
 	if (hole) {
 		discard;
 	}
 }
 )GLSL";
+
+inline String get_lookup() {
+	return String(LOOKUP).replace("%CLIPMAP%", ClipmapMesh::SHADER_FUNCTIONS);
+}
+
+// Terrain is outdoors, so it always gets wet and takes snow.
+inline String get_code() {
+	return String(CODE)
+			.replace("// ground lookup", get_lookup())
+			.replace("// weather functions", WorldWeather::SHADER_FUNCTIONS)
+			.replace("// weather surface", String(WorldWeather::SHADER_SURFACE) + WorldWeather::SHADER_FLATTEN_NORMALS);
+}
 
 } // namespace GroundShader

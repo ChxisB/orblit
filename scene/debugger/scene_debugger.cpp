@@ -9,6 +9,7 @@
 #include "core/debugger/engine_debugger.h"
 #include "core/debugger/remote_debugger.h"
 #include "core/input/input.h"
+#include "core/input/input_map.h"
 #include "core/input/shortcut.h"
 #include "core/io/dir_access.h"
 #include "core/io/resource_loader.h"
@@ -583,9 +584,8 @@ Error SceneDebugger::_msg_transform_camera_3d(const Array &in_args) {
 
 // region Embedded process screenshot.
 
-Error SceneDebugger::_msg_rq_screenshot(const Array &in_args) {
-	RETURN_VALUE_IF(in_args.is_empty(), ERR_INVALID_DATA);
-
+// Saves what the game shows as a PNG in the temporary folder. Whoever asked deletes it.
+static Error _save_screenshot(String &out_path, Size2i &out_size) {
 	Viewport *viewport = Stage::get_singleton()->get_root();
 	RETURN_VALUE_IF_NULL_MSG(viewport, ERR_UNCONFIGURED, "Cannot get a viewport from the main screen.");
 	Ref<ViewportTexture> texture = viewport->get_texture();
@@ -613,15 +613,122 @@ Error SceneDebugger::_msg_rq_screenshot(const Array &in_args) {
 		img->linear_to_srgb();
 	}
 #endif
-	img->save_png(path);
+	out_path = path;
+	out_size = img->get_size();
+	return img->save_png(path);
+}
 
-	Array arr;
-	arr.append(in_args[0]);
-	arr.append(img->get_width());
-	arr.append(img->get_height());
-	arr.append(path);
-	EngineDebugger::get_singleton()->send_message("game_view:get_screenshot", arr);
+Error SceneDebugger::_msg_rq_screenshot(const Array &in_args) {
+	RETURN_VALUE_IF(in_args.is_empty(), ERR_INVALID_DATA);
 
+	String path;
+	Size2i size;
+	const Error saved = _save_screenshot(path, size);
+	if (saved != OK) {
+		return saved;
+	}
+	EngineDebugger::get_singleton()->send_message("game_view:get_screenshot", { in_args[0], size.width, size.height, path });
+
+	return OK;
+}
+
+// The debugger sends an object as a bare id, so an object goes as its file path or class.
+static Variant _to_plain(const Variant &in_value) {
+	if (in_value.get_type() != Variant::OBJECT) {
+		return in_value;
+	}
+	Object *object = in_value.get_validated_object();
+	const Resource *resource = Object::cast_to<Resource>(object);
+	if (resource && !resource->get_path().is_empty()) {
+		return resource->get_path();
+	}
+	return object ? Variant("<" + object->get_class() + ">") : Variant();
+}
+
+static Dictionary _describe_live_entity(const String &in_path) {
+	Dictionary answer;
+	Entity *scene = Stage::get_singleton()->get_current_scene();
+	Entity *from = scene ? scene : Stage::get_singleton()->get_root();
+	Entity *entity = in_path.is_empty() ? from : from->get_entity_or_null(in_path);
+	if (!entity) {
+		answer["error"] = vformat("The running game has no entity at %s.", in_path);
+		return answer;
+	}
+	Array children;
+	for (int i = 0; i < entity->get_child_count(false); i++) {
+		const Entity *child = entity->get_child(i, false);
+		Dictionary shape;
+		shape["name"] = String(child->get_name());
+		shape["class"] = child->get_class();
+		children.push_back(shape);
+	}
+	List<PropertyInfo> list;
+	entity->get_property_list(&list);
+	Dictionary properties;
+	for (const PropertyInfo &info : list) {
+		if (info.usage & (PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_SCRIPT_VARIABLE)) {
+			properties[info.name] = _to_plain(entity->get(info.name));
+		}
+	}
+	answer["path"] = String(entity->get_path());
+	answer["class"] = entity->get_class();
+	answer["children"] = children;
+	answer["properties"] = properties;
+	return answer;
+}
+
+static void _send_action(const StringName &in_action, bool in_pressed) {
+	Ref<InputEventAction> event;
+	event.instantiate();
+	event->set_action(in_action);
+	event->set_pressed(in_pressed);
+	event->set_strength(in_pressed ? 1.0f : 0.0f);
+	Input::get_singleton()->parse_input_event(event);
+}
+
+static Dictionary _press_action(const StringName &in_action, double in_seconds) {
+	Dictionary answer;
+	if (!InputMap::get_singleton()->has_action(in_action)) {
+		answer["error"] = vformat("The running game has no input action %s.", in_action);
+		return answer;
+	}
+	_send_action(in_action, true);
+	// The game releases it, so the editor does not have to wait.
+	Stage::get_singleton()->create_timer(in_seconds, true, false, true)->connect("timeout", static_callable(&_send_action).bind(in_action, false));
+	answer["pressed"] = String(in_action);
+	answer["seconds"] = in_seconds;
+	return answer;
+}
+
+static Dictionary _take_screenshot() {
+	Dictionary answer;
+	String path;
+	Size2i size;
+	if (_save_screenshot(path, size) != OK) {
+		answer["error"] = "The running game could not take a picture of its screen.";
+		return answer;
+	}
+	answer["path"] = path;
+	answer["width"] = size.width;
+	answer["height"] = size.height;
+	return answer;
+}
+
+// Answers the editor's assistant tools about the running game: [id, kind, args...].
+Error SceneDebugger::_msg_assistant(const Array &in_args) {
+	RETURN_VALUE_IF(in_args.size() < 2, ERR_INVALID_DATA);
+	const String kind = in_args[1];
+	Dictionary answer;
+	if (kind == "describe" && in_args.size() == 3) {
+		answer = _describe_live_entity(in_args[2]);
+	} else if (kind == "press" && in_args.size() == 4) {
+		answer = _press_action(in_args[2], in_args[3]);
+	} else if (kind == "screenshot") {
+		answer = _take_screenshot();
+	} else {
+		return ERR_INVALID_DATA;
+	}
+	EngineDebugger::get_singleton()->send_message("assistant:reply", { in_args[0], answer });
 	return OK;
 }
 
@@ -721,6 +828,7 @@ void SceneDebugger::_init_message_handlers() {
 	message_handlers["runtime_node_select_reset_camera_3d"] = _msg_runtime_node_select_reset_camera_3d;
 #endif // SPATIAL_DISABLED
 	message_handlers["rq_screenshot"] = _msg_rq_screenshot;
+	message_handlers["assistant"] = _msg_assistant;
 	message_handlers["report_window_focused"] = _msg_report_window_focused;
 }
 
