@@ -17,10 +17,6 @@ namespace audio_bus_rules {
 
 [[nodiscard]] String volume_text(float in_db);
 
-// The dB scale beside the meters labels only some of its notches.
-[[nodiscard]] bool is_labeled_notch(float in_db);
-[[nodiscard]] String notch_text(float in_db);
-
 // `in_wanted`, or `in_wanted` with the first number that no bus in `in_taken` uses.
 [[nodiscard]] String unused_bus_name(const String &in_wanted, const LocalVector<String> &in_taken);
 

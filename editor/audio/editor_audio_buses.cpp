@@ -12,17 +12,19 @@
 #include "editor/audio/audio_bus_actions.h"
 #include "editor/audio/audio_bus_drop.h"
 #include "editor/audio/editor_audio_bus.h"
+#include "editor/audio/editor_audio_signal_map.h"
 #include "editor/docks/editor_dock_manager.h"
 #include "editor/docks/filesystem_dock.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/settings/editor_command_palette.h"
-#include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/editor_file_dialog.h"
 #include "scene/scene_string_names.h"
 #include "scene/stage/timer.h"
 #include "scene/ui/box_container.h"
+#include "scene/ui/margin_container.h"
+#include "scene/ui/separator.h"
 
 static const char *AUDIO_BUS_DEFAULT_PATH = "res://default_bus_layout.ores";
 
@@ -44,7 +46,7 @@ EditorAudioBuses::EditorAudioBuses() {
 	add_child(column);
 	edited_path = GET_PROJECT_SETTING("audio/buses/default_bus_layout");
 
-	_build_header(column);
+	_build_toolbar(column);
 	_build_bus_area(column);
 	_build_save_timer(column);
 	set_v_size_flags(SIZE_EXPAND_FILL);
@@ -52,17 +54,38 @@ EditorAudioBuses::EditorAudioBuses() {
 	_connect_sources();
 }
 
-void EditorAudioBuses::_build_header(VBoxContainer *in_column) {
-	HBoxContainer *header = heap_new(HBoxContainer);
-	in_column->add_child(header);
-	header->add_child(heap_new(Label(TTRC("Layout:"))));
+void EditorAudioBuses::_build_toolbar(VBoxContainer *in_column) {
+	HBoxContainer *toolbar = heap_new(HBoxContainer);
+	in_column->add_child(toolbar);
+
+	add = _build_tool_button(toolbar, TTRC("Add Bus"), TTRC("Add a new Audio Bus to this layout."), member_callable(this, &EditorAudioBuses::_add_bus));
+	add->set_theme_type_variation("DockPrimaryButton");
+	const Callable menu_option = member_callable(this, &EditorAudioBuses::_menu_option);
+	save = _build_tool_button(toolbar, TTRC("Save Layout"), TTRC("Save these buses to a layout file."), menu_option.bind((int)MenuOption::SAVE_AS));
+	load = _build_tool_button(toolbar, TTRC("Load"), TTRC("Open a saved bus layout."), menu_option.bind((int)MenuOption::LOAD));
+
+	toolbar->add_child(heap_new(VSeparator));
+	_build_layout_row(toolbar);
+}
+
+Button *EditorAudioBuses::_build_tool_button(HBoxContainer *in_row, const String &in_text, const String &in_tooltip, const Callable &in_pressed) {
+	Button *button = heap_new(Button);
+	button->set_text(in_text);
+	button->set_tooltip_text(in_tooltip);
+	button->connect(SCENE_NAME(pressed), in_pressed);
+	in_row->add_child(button);
+	return button;
+}
+
+void EditorAudioBuses::_build_layout_row(HBoxContainer *in_row) {
+	in_row->add_child(heap_new(Label(TTRC("Layout:"))));
 
 	file = heap_new(Label);
 	file->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
 	file->set_mouse_filter(MOUSE_FILTER_PASS);
 	file->set_text_overrun_behavior(TextSystem::OVERRUN_TRIM_ELLIPSIS);
 	file->set_h_size_flags(SIZE_EXPAND_FILL);
-	header->add_child(file);
+	in_row->add_child(file);
 
 	menu = heap_new(MenuButton);
 	PopupMenu *entries = menu->get_popup();
@@ -70,7 +93,7 @@ void EditorAudioBuses::_build_header(VBoxContainer *in_column) {
 	entries->add_item(TTRC("Load..."), (int)MenuOption::LOAD);
 	entries->add_item(TTRC("Load Default Layout"), (int)MenuOption::LOAD_DEFAULT);
 	entries->add_item(TTRC("Save As..."), (int)MenuOption::SAVE_AS);
-	header->add_child(menu);
+	in_row->add_child(menu);
 	entries->connect(SCENE_NAME(id_pressed), member_callable(this, &EditorAudioBuses::_menu_option));
 }
 
@@ -85,25 +108,15 @@ void EditorAudioBuses::_build_bus_area(VBoxContainer *in_column) {
 	bus_scroll->set_custom_minimum_size(Size2(0, 40 * EDSCALE));
 	bus_mc->add_child(bus_scroll);
 
-	// The strips sit in their own box, so the add button always follows them.
-	HBoxContainer *row = heap_new(HBoxContainer);
-	row->set_v_size_flags(SIZE_EXPAND_FILL);
-	bus_scroll->add_child(row);
-	bus_hb = heap_new(HBoxContainer);
-	row->add_child(bus_hb);
+	signal_map = heap_new(EditorAudioSignalMap);
+	signal_map->set_h_size_flags(SIZE_EXPAND_FILL);
+	signal_map->set_v_size_flags(SIZE_EXPAND_FILL);
+	bus_scroll->add_child(signal_map);
 
-	PanelContainer *add_panel = heap_new(PanelContainer);
-	add_panel->set_theme_type_variation("EditorAudioBusAddBusPanel");
-	add_panel->set_custom_minimum_size(Vector2(144 * EDSCALE, 0));
-	row->add_child(add_panel);
-
-	add = heap_new(Button);
-	add->set_text(TTRC("Add Bus"));
-	add->set_tooltip_text(TTRC("Add a new Audio Bus to this layout."));
-	add->set_h_size_flags(SIZE_SHRINK_CENTER);
-	add->set_v_size_flags(SIZE_SHRINK_CENTER);
-	add_panel->add_child(add);
-	add->connect(SCENE_NAME(pressed), member_callable(this, &EditorAudioBuses::_add_bus));
+	Label *hint = heap_new(Label(TTRC("Drag the dot on a bus onto another bus to change where it goes.")));
+	hint->set_theme_type_variation("DockNote");
+	hint->set_text_overrun_behavior(TextSystem::OVERRUN_TRIM_ELLIPSIS);
+	in_column->add_child(hint);
 }
 
 void EditorAudioBuses::_build_save_timer(VBoxContainer *in_column) {
@@ -128,7 +141,7 @@ void EditorAudioBuses::_build_file_dialog() {
 void EditorAudioBuses::_connect_sources() {
 	AudioSystem *audio = AudioSystem::get_singleton();
 	audio->connect("bus_layout_changed", member_callable(this, &EditorAudioBuses::_rebuild_buses));
-	audio->connect("bus_renamed", member_callable(this, &EditorAudioBuses::_rebuild_buses).unbind(3));
+	audio->connect("bus_renamed", member_callable(this, &EditorAudioBuses::_bus_renamed));
 	FileSystemDock *files = FileSystemDock::get_singleton();
 	files->connect("files_moved", member_callable(this, &EditorAudioBuses::_file_moved));
 	files->connect("file_removed", member_callable(this, &EditorAudioBuses::_file_removed));
@@ -173,6 +186,8 @@ void EditorAudioBuses::_apply_theme() {
 		_update_file_label_size();
 	}
 	add->set_button_icon(get_editor_theme_icon("Add"));
+	save->set_button_icon(get_editor_theme_icon("Save"));
+	load->set_button_icon(get_editor_theme_icon("Load"));
 }
 
 // Changes from the inspector reach the layout file through the edited flags.
@@ -212,17 +227,17 @@ void EditorAudioBuses::_update_file_label_size() {
 
 void EditorAudioBuses::_remove_drop_end() {
 	if (drop_end) {
-		bus_hb->remove_child(drop_end);
+		signal_map->remove_child(drop_end);
 		drop_end->queue_destroy();
 		drop_end = nullptr;
 	}
 }
 
 void EditorAudioBuses::_rebuild_buses() {
-	for (int i = bus_hb->get_child_count() - 1; i >= 0; i--) {
-		EditorAudioBus *strip = Object::cast_to<EditorAudioBus>(bus_hb->get_child(i));
+	for (int i = signal_map->get_child_count() - 1; i >= 0; i--) {
+		EditorAudioBus *strip = Object::cast_to<EditorAudioBus>(signal_map->get_child(i));
 		if (strip) {
-			bus_hb->remove_child(strip);
+			signal_map->remove_child(strip);
 			strip->queue_destroy();
 		}
 	}
@@ -231,26 +246,46 @@ void EditorAudioBuses::_rebuild_buses() {
 	// Deferred, because the requests free the strip that sends them.
 	for (int i = 0; i < AudioSystem::get_singleton()->get_bus_count(); i++) {
 		EditorAudioBus *strip = heap_new(EditorAudioBus(this, i == 0));
-		bus_hb->add_child(strip);
+		signal_map->add_child(strip);
 		strip->connect("delete_request", member_callable(this, &EditorAudioBuses::_delete_bus).bind(strip), CONNECT_DEFERRED);
 		strip->connect("duplicate_request", member_callable(this, &EditorAudioBuses::_duplicate_bus), CONNECT_DEFERRED);
 		strip->connect("vol_reset_request", member_callable(this, &EditorAudioBuses::_reset_bus_volume).bind(strip), CONNECT_DEFERRED);
 		strip->connect("drop_end_request", member_callable(this, &EditorAudioBuses::_request_drop_end));
 		strip->connect("dropped", member_callable(this, &EditorAudioBuses::_drop_at_index), CONNECT_DEFERRED);
+		if (open_buses.has(AudioSystem::get_singleton()->get_bus_name(i))) {
+			strip->open_details();
+		}
 	}
+}
+
+void EditorAudioBuses::set_bus_open(const StringName &in_name, bool in_open) {
+	if (in_open) {
+		open_buses.insert(in_name);
+	} else {
+		open_buses.erase(in_name);
+	}
+}
+
+void EditorAudioBuses::_bus_renamed(int in_bus, const StringName &in_old_name, const StringName &in_new_name) {
+	if (open_buses.erase(in_old_name)) {
+		open_buses.insert(in_new_name);
+	}
+	_rebuild_buses();
 }
 
 void EditorAudioBuses::_update_bus(int in_index) {
-	if (in_index >= bus_hb->get_child_count()) {
+	if (in_index >= signal_map->get_child_count()) {
 		return;
 	}
-	bus_hb->get_child(in_index)->call("update_bus");
+	signal_map->get_child(in_index)->call("update_bus");
+	signal_map->refresh();
 }
 
 void EditorAudioBuses::_update_sends() {
-	for (int i = 0; i < bus_hb->get_child_count(); i++) {
-		bus_hb->get_child(i)->call("update_send");
+	for (int i = 0; i < signal_map->get_child_count(); i++) {
+		signal_map->get_child(i)->call("update_send");
 	}
+	signal_map->refresh();
 }
 
 void EditorAudioBuses::_add_bus() {
@@ -275,12 +310,12 @@ void EditorAudioBuses::_reset_bus_volume(Object *in_which) {
 }
 
 void EditorAudioBuses::_request_drop_end() {
-	if (drop_end || !bus_hb->get_child_count()) {
+	if (drop_end || !signal_map->get_child_count()) {
 		return;
 	}
 	drop_end = heap_new(EditorAudioBusDrop);
-	bus_hb->add_child(drop_end);
-	drop_end->set_custom_minimum_size(Object::cast_to<Control>(bus_hb->get_child(0))->get_size());
+	signal_map->add_child(drop_end);
+	drop_end->set_custom_minimum_size(Object::cast_to<Control>(signal_map->get_child(0))->get_size());
 	drop_end->connect("dropped", member_callable(this, &EditorAudioBuses::_drop_at_index), CONNECT_DEFERRED);
 }
 
