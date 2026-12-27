@@ -31,16 +31,6 @@ TEST_CASE("[Editor][AudioBusRules] Volumes are shown with a sign") {
 	CHECK(audio_bus_rules::volume_text(3.0f) == "+3.0 dB");
 }
 
-TEST_CASE("[Editor][AudioBusRules] The scale labels its top notches and two below") {
-	CHECK(audio_bus_rules::is_labeled_notch(6.0f));
-	CHECK(audio_bus_rules::is_labeled_notch(-6.0f));
-	CHECK_FALSE(audio_bus_rules::is_labeled_notch(-12.0f));
-	CHECK(audio_bus_rules::is_labeled_notch(-24.0f));
-	CHECK(audio_bus_rules::is_labeled_notch(-72.0f));
-	CHECK(audio_bus_rules::notch_text(0.0f) == "+0 dB");
-	CHECK(audio_bus_rules::notch_text(-24.0f) == "-24 dB");
-}
-
 TEST_CASE("[Editor][AudioBusRules] A taken bus name gets the first free number") {
 	const LocalVector<String> taken = { "Master", "Music", "Music 2" };
 	CHECK(audio_bus_rules::unused_bus_name("Voice", taken) == "Voice");

@@ -1,52 +1,46 @@
 /**************************************************************************/
 /*  editor_audio_bus.h                                                    */
+/**************************************************************************/
 
 #pragma once
 
 #include "editor/audio/audio_bus_actions.h"
-#include "editor/audio/audio_bus_meter.h"
 #include "scene/ui/button.h"
 #include "scene/ui/label.h"
 #include "scene/ui/line_edit.h"
 #include "scene/ui/menu_button.h"
 #include "scene/ui/option_button.h"
-#include "scene/ui/panel.h"
 #include "scene/ui/panel_container.h"
 #include "scene/ui/slider.h"
 #include "scene/ui/tree.h"
 
 class EditorAudioBuses;
+class EditorAudioLevel;
 class HBoxContainer;
-class Timer;
 class VBoxContainer;
 
-// One bus of the audio dock: name, solo, mute, bypass, volume, meters, effects and send.
-// The effects list is implemented in editor_audio_bus_effects.cpp.
+// One bus card of the audio dock: name, volume with its level, solo, mute and bypass, then the
+// effects and where the bus goes. The effects list is implemented in editor_audio_bus_effects.cpp.
 class EditorAudioBus : public PanelContainer {
 	ORBLIT_CLASS(EditorAudioBus, PanelContainer);
-
-	static constexpr int CHANNELS_MAX = 4;
 
 	EditorAudioBuses *buses = nullptr;
 	bool is_master = false;
 	bool updating_bus = false;
 	mutable bool hovering_drop = false;
+	float peak_db = -100;
 
 	LineEdit *track_name = nullptr;
+	Label *volume_label = nullptr;
+	MenuButton *bus_options = nullptr;
+	HSlider *slider = nullptr;
+	EditorAudioLevel *level = nullptr;
+	Button *effects_button = nullptr;
 	Button *solo = nullptr;
 	Button *mute = nullptr;
 	Button *bypass = nullptr;
-	MenuButton *bus_options = nullptr;
 
-	VSlider *slider = nullptr;
-	Panel *audio_value_preview_box = nullptr;
-	Label *audio_value_preview_label = nullptr;
-	Timer *preview_timer = nullptr;
-
-	int channel_count = 0;
-	AudioMeterLook meter_look;
-	AudioBusMeter meters[CHANNELS_MAX];
-
+	VBoxContainer *details = nullptr;
 	Tree *effects = nullptr;
 	OptionButton *send = nullptr;
 
@@ -54,33 +48,33 @@ class EditorAudioBus : public PanelContainer {
 	PopupMenu *bus_popup = nullptr;
 	PopupMenu *delete_effect_popup = nullptr;
 
-	void _build_name_field(VBoxContainer *in_column);
+	void _build_header(VBoxContainer *in_column);
+	void _build_volume(VBoxContainer *in_column);
+	void _build_actions(VBoxContainer *in_column);
 	[[nodiscard]] Button *_build_toggle(HBoxContainer *in_row, const String &in_tooltip, const Callable &in_pressed);
-	void _build_volume_row(HBoxContainer *in_row);
-	void _build_value_preview();
-	void _build_meters(HBoxContainer *in_row);
-	void _build_scale(HBoxContainer *in_row);
+	void _build_details(VBoxContainer *in_column);
 	void _build_effects_tree(VBoxContainer *in_column);
 	void _build_send_menu(VBoxContainer *in_column);
 	void _build_effect_menu();
-	void _build_bus_menu(HBoxContainer *in_row);
+	void _build_bus_menu();
 	void _build_delete_effect_menu();
 
 	void _apply_theme();
 	void _apply_toggle_theme(Button *in_button, const Ref<Texture2D> &in_icon, const Color &in_color);
 	void _draw_frame();
-	void _process_meters();
-	void _show_channels();
-	void _restart_meters();
+	void _update_level();
+	void _update_details_icon();
+	void _details_toggled(bool in_open);
 	void _clear_drop_hover();
+
+	[[nodiscard]] bool _is_on_send_dot(const Point2 &in_point) const;
+	[[nodiscard]] Variant _drag_send();
+	[[nodiscard]] Variant _drag_bus(const Point2 &in_point);
 
 	void _name_changed(const String &in_new_name);
 	void _name_focus_exit() { _name_changed(track_name->get_text()); }
 	void _volume_changed(float in_normalized);
 	void _show_value(float in_normalized);
-	void _place_value_preview();
-	void _hide_value_preview();
-	void _enable_indicator_fall();
 	void _solo_toggled();
 	void _mute_toggled();
 	void _bypass_toggled();
@@ -113,8 +107,13 @@ protected:
 	void _notification(int in_what);
 
 public:
+	virtual CursorShape get_cursor_shape(const Point2 &in_pos_arg = Point2()) const override;
+	virtual String get_tooltip(const Point2 &in_pos_arg) const override;
+
 	void update_bus();
 	void update_send();
+	// Shows the effects and the send, as a press on the effects button does.
+	void open_details();
 
 	EditorAudioBus(EditorAudioBuses *in_buses = nullptr, bool in_is_master = false);
 };

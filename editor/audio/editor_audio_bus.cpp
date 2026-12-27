@@ -1,5 +1,6 @@
 /**************************************************************************/
 /*  editor_audio_bus.cpp                                                  */
+/**************************************************************************/
 
 #include "editor_audio_bus.h"
 
@@ -9,18 +10,23 @@
 #include "core/os/keyboard.h"
 #include "editor/audio/audio_bus_drop.h"
 #include "editor/audio/audio_bus_rules.h"
-#include "editor/audio/audio_meter_notches.h"
 #include "editor/audio/editor_audio_buses.h"
+#include "editor/audio/editor_audio_signal_map.h"
 #include "editor/editor_node.h"
+#include "editor/editor_string_names.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
 #include "scene/resources/style_box_flat.h"
 #include "scene/scene_string_names.h"
-#include "scene/stage/timer.h"
 #include "scene/ui/box_container.h"
+#include "scene/ui/margin_container.h"
+#include "scene/ui/panel.h"
 #include "scene/ui/popup_menu.h"
-#include "scene/ui/separator.h"
+#include "systems/audio/audio_system.h"
+
+// The strip at the card's right edge that starts a line to another bus.
+static constexpr float SEND_DOT_ZONE = 16;
 
 // The order of the entries in the bus options menu.
 enum AudioBusMenuItem {
@@ -35,37 +41,43 @@ void audio_bus_popup_at(PopupMenu *in_menu, const Point2 &in_at) {
 	in_menu->popup();
 }
 
-// The toggle buttons show their state as a colored underline instead of a filled box.
-static void audio_bus_flatten_toggle_row(HBoxContainer *in_row) {
+// A switch shows its state as a colored line under its icon instead of a filled box.
+static void audio_bus_flatten_toggle(Button *in_button) {
 	Ref<StyleBoxEmpty> empty;
 	empty.instantiate();
-	for (int i = 0; i < in_row->get_child_count(); i++) {
-		Control *child = Object::cast_to<Control>(in_row->get_child(i));
-		child->begin_bulk_theme_override();
-		child->add_theme_style_override(CoreStringName(normal), empty);
-		child->add_theme_style_override(SCENE_NAME(hover), empty);
-		child->add_theme_style_override("hover_mirrored", empty);
-		child->add_theme_style_override("focus", empty);
-		child->add_theme_style_override("focus_mirrored", empty);
+	Ref<StyleBoxFlat> underline;
+	underline.instantiate();
+	underline->set_content_margin_all(0);
+	underline->set_bg_color(Color(1, 1, 1, 0));
+	underline->set_border_width(Side::SIDE_BOTTOM, Math::round(3 * EDSCALE));
 
-		Ref<StyleBoxFlat> underline;
-		underline.instantiate();
-		underline->set_content_margin_all(0);
-		underline->set_bg_color(Color(1, 1, 1, 0));
-		underline->set_border_width(Side::SIDE_BOTTOM, Math::round(3 * EDSCALE));
-		child->add_theme_style_override(SCENE_NAME(pressed), underline);
-		child->add_theme_style_override("pressed_mirrored", underline);
-		child->add_theme_style_override("hover_pressed", underline);
-		child->add_theme_style_override("hover_pressed_mirrored", underline);
-
-		child->end_bulk_theme_override();
+	in_button->begin_bulk_theme_override();
+	for (const char *state : { "normal", "hover", "hover_mirrored", "focus", "focus_mirrored" }) {
+		in_button->add_theme_style_override(state, empty);
 	}
+	for (const char *state : { "pressed", "pressed_mirrored", "hover_pressed", "hover_pressed_mirrored" }) {
+		in_button->add_theme_style_override(state, underline);
+	}
+	in_button->end_bulk_theme_override();
 }
 
-static void audio_bus_add_gap(VBoxContainer *in_column, int in_height) {
-	Control *gap = heap_new(Control);
-	gap->set_custom_minimum_size(Size2(0, in_height * EDSCALE));
-	in_column->add_child(gap);
+// The louder side of the loudest channel that is playing.
+static float audio_bus_peak_db(int in_bus) {
+	const AudioSystem *audio = AudioSystem::get_singleton();
+	float peak = -100;
+	for (int i = 0; i < audio->get_bus_channels(in_bus); i++) {
+		if (audio->is_bus_channel_active(in_bus, i)) {
+			peak = MAX(peak, MAX(audio->get_bus_peak_volume_left_db(in_bus, i), audio->get_bus_peak_volume_right_db(in_bus, i)));
+		}
+	}
+	return peak;
+}
+
+static const char *audio_bus_level_tone(float in_db) {
+	if (in_db > 0) {
+		return "error_color";
+	}
+	return in_db > -6 ? "warning_color" : "success_color";
 }
 
 EditorAudioBus::EditorAudioBus(EditorAudioBuses *in_buses, bool in_is_master) {
@@ -73,48 +85,97 @@ EditorAudioBus::EditorAudioBus(EditorAudioBuses *in_buses, bool in_is_master) {
 	is_master = in_is_master;
 
 	set_tooltip_text(TTR("Drag & drop to rearrange."));
-
-	VBoxContainer *column = heap_new(VBoxContainer);
-	column->add_theme_constant_override("separation", 4 * EDSCALE);
-	add_child(column);
-
-	set_v_size_flags(SIZE_EXPAND_FILL);
-	_build_name_field(column);
-
-	HBoxContainer *toggles = heap_new(HBoxContainer);
-	column->add_child(toggles);
-	solo = _build_toggle(toggles, TTR("Solo"), member_callable(this, &EditorAudioBus::_solo_toggled));
-	mute = _build_toggle(toggles, TTR("Mute"), member_callable(this, &EditorAudioBus::_mute_toggled));
-	bypass = _build_toggle(toggles, TTR("Bypass"), member_callable(this, &EditorAudioBus::_bypass_toggled));
-	toggles->add_spacer();
-	audio_bus_flatten_toggle_row(toggles);
-
-	HSeparator *separator = heap_new(HSeparator);
-	separator->set_mouse_filter(MOUSE_FILTER_PASS);
-	column->add_child(separator);
-
-	audio_bus_add_gap(column, 6);
-	HBoxContainer *volume_row = heap_new(HBoxContainer);
-	column->add_child(volume_row);
-	audio_bus_add_gap(column, 2);
-	_build_volume_row(volume_row);
-
-	_build_effects_tree(column);
-	_build_send_menu(column);
-
+	// Wide enough for "Add effect" beside the three switches.
+	set_custom_minimum_size(Size2(260, 0) * EDSCALE);
 	set_focus_mode(FOCUS_CLICK);
 
+	// The right margin keeps the send dot clear of the controls.
+	MarginContainer *margin = heap_new(MarginContainer);
+	margin->add_theme_constant_override("margin_left", 8 * EDSCALE);
+	margin->add_theme_constant_override("margin_top", 6 * EDSCALE);
+	margin->add_theme_constant_override("margin_right", SEND_DOT_ZONE * EDSCALE);
+	margin->add_theme_constant_override("margin_bottom", 6 * EDSCALE);
+	add_child(margin);
+
+	VBoxContainer *column = heap_new(VBoxContainer);
+	margin->add_child(column);
+
+	_build_header(column);
+	_build_volume(column);
+	_build_actions(column);
+	_build_details(column);
 	_build_effect_menu();
-	_build_bus_menu(toggles);
+	_build_bus_menu();
 	_build_delete_effect_menu();
 }
 
-void EditorAudioBus::_build_name_field(VBoxContainer *in_column) {
+void EditorAudioBus::_build_header(VBoxContainer *in_column) {
+	HBoxContainer *header = heap_new(HBoxContainer);
+	in_column->add_child(header);
+
 	track_name = heap_new(LineEdit);
 	track_name->set_accessibility_name(TTRC("Track Name"));
+	track_name->set_flat(true);
+	track_name->set_h_size_flags(SIZE_EXPAND_FILL);
 	track_name->connect(SCENE_NAME(text_submitted), member_callable(this, &EditorAudioBus::_name_changed));
 	track_name->connect(SCENE_NAME(focus_exited), member_callable(this, &EditorAudioBus::_name_focus_exit));
-	in_column->add_child(track_name);
+	SET_DRAG_FORWARDING_CD(track_name, EditorAudioBus);
+	header->add_child(track_name);
+
+	volume_label = heap_new(Label);
+	volume_label->set_theme_type_variation("DockNote");
+	volume_label->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	header->add_child(volume_label);
+
+	bus_options = heap_new(MenuButton);
+	bus_options->set_shortcut_context(this);
+	bus_options->set_tooltip_text(TTR("Bus Options"));
+	SET_DRAG_FORWARDING_CD(bus_options, EditorAudioBus);
+	header->add_child(bus_options);
+}
+
+void EditorAudioBus::_build_volume(VBoxContainer *in_column) {
+	slider = heap_new(HSlider);
+	slider->set_min(0.0);
+	slider->set_max(1.0);
+	slider->set_step(0.0001);
+	slider->set_accessibility_name(TTRC("Volume"));
+	// The level behind the slider is its track.
+	Ref<StyleBoxEmpty> no_track;
+	no_track.instantiate();
+	for (const char *part : { "slider", "grabber_area", "grabber_area_highlight" }) {
+		slider->add_theme_style_override(part, no_track);
+	}
+	// The bus takes the value before the label reads it.
+	slider->connect(SCENE_NAME(value_changed), member_callable(this, &EditorAudioBus::_volume_changed));
+	slider->connect(SCENE_NAME(value_changed), member_callable(this, &EditorAudioBus::_show_value));
+	SET_DRAG_FORWARDING_CD(slider, EditorAudioBus);
+	in_column->add_child(slider);
+
+	level = heap_new(EditorAudioLevel);
+	level->set_anchors_and_offsets_preset(PRESET_FULL_RECT);
+	slider->add_child(level);
+}
+
+void EditorAudioBus::_build_actions(VBoxContainer *in_column) {
+	HBoxContainer *actions = heap_new(HBoxContainer);
+	in_column->add_child(actions);
+
+	effects_button = heap_new(Button);
+	effects_button->set_theme_type_variation(SCENE_NAME(FlatButton));
+	effects_button->set_toggle_mode(true);
+	effects_button->set_h_size_flags(SIZE_EXPAND_FILL);
+	effects_button->set_clip_text(true);
+	effects_button->set_text_alignment(HORIZONTAL_ALIGNMENT_LEFT);
+	effects_button->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	effects_button->set_tooltip_text(TTR("Show the effects and where this bus goes."));
+	effects_button->connect(SCENE_NAME(toggled), member_callable(this, &EditorAudioBus::_details_toggled));
+	SET_DRAG_FORWARDING_CD(effects_button, EditorAudioBus);
+	actions->add_child(effects_button);
+
+	solo = _build_toggle(actions, TTR("Solo"), member_callable(this, &EditorAudioBus::_solo_toggled));
+	mute = _build_toggle(actions, TTR("Mute"), member_callable(this, &EditorAudioBus::_mute_toggled));
+	bypass = _build_toggle(actions, TTR("Bypass"), member_callable(this, &EditorAudioBus::_bypass_toggled));
 }
 
 Button *EditorAudioBus::_build_toggle(HBoxContainer *in_row, const String &in_tooltip, const Callable &in_pressed) {
@@ -122,71 +183,21 @@ Button *EditorAudioBus::_build_toggle(HBoxContainer *in_row, const String &in_to
 	button->set_theme_type_variation(SCENE_NAME(FlatButton));
 	button->set_toggle_mode(true);
 	button->set_tooltip_text(in_tooltip);
+	button->set_accessibility_name(in_tooltip);
 	button->set_focus_mode(FOCUS_ACCESSIBILITY);
 	button->connect(SCENE_NAME(pressed), in_pressed);
+	SET_DRAG_FORWARDING_CD(button, EditorAudioBus);
+	audio_bus_flatten_toggle(button);
 	in_row->add_child(button);
 	return button;
 }
 
-void EditorAudioBus::_build_volume_row(HBoxContainer *in_row) {
-	slider = heap_new(VSlider);
-	slider->set_min(0.0);
-	slider->set_max(1.0);
-	slider->set_step(0.0001);
-	slider->set_clip_contents(false);
-	slider->set_accessibility_name(TTRC("Volume"));
-
-	_build_value_preview();
-	// The bus takes the value before the preview reads it.
-	slider->connect(SCENE_NAME(value_changed), member_callable(this, &EditorAudioBus::_volume_changed));
-	slider->connect(SCENE_NAME(value_changed), member_callable(this, &EditorAudioBus::_show_value));
-	in_row->add_child(slider);
-
-	_build_meters(in_row);
-	_build_scale(in_row);
-}
-
-void EditorAudioBus::_build_value_preview() {
-	audio_value_preview_box = heap_new(Panel);
-	slider->add_child(audio_value_preview_box);
-	audio_value_preview_box->set_as_top_level(true);
-	audio_value_preview_box->set_mouse_filter(MOUSE_FILTER_PASS);
-	audio_value_preview_box->hide();
-
-	HBoxContainer *box_row = heap_new(HBoxContainer);
-	box_row->set_v_size_flags(SIZE_EXPAND_FILL);
-	box_row->set_h_size_flags(SIZE_EXPAND_FILL);
-	audio_value_preview_box->add_child(box_row);
-
-	audio_value_preview_label = heap_new(Label);
-	audio_value_preview_label->set_focus_mode(FOCUS_ACCESSIBILITY);
-	audio_value_preview_label->set_v_size_flags(SIZE_EXPAND_FILL);
-	audio_value_preview_label->set_h_size_flags(SIZE_EXPAND_FILL);
-	audio_value_preview_label->set_mouse_filter(MOUSE_FILTER_PASS);
-	box_row->add_child(audio_value_preview_label);
-
-	preview_timer = heap_new(Timer);
-	preview_timer->set_wait_time(0.8f);
-	preview_timer->set_one_shot(true);
-	add_child(preview_timer);
-	preview_timer->connect("timeout", member_callable(this, &EditorAudioBus::_hide_value_preview));
-}
-
-void EditorAudioBus::_build_meters(HBoxContainer *in_row) {
-	meter_look.create();
-	const Callable hold_expired = member_callable(this, &EditorAudioBus::_enable_indicator_fall);
-	for (int i = 0; i < CHANNELS_MAX; i++) {
-		meters[i].build(in_row, i, meter_look, hold_expired);
-	}
-}
-
-void EditorAudioBus::_build_scale(HBoxContainer *in_row) {
-	EditorAudioMeterNotches *scale = heap_new(EditorAudioMeterNotches);
-	for (float db = 6.0f; db >= -80.0f; db -= 6.0f) {
-		scale->add_notch(audio_bus_rules::db_to_normalized(db), db, audio_bus_rules::is_labeled_notch(db));
-	}
-	scale->set_mouse_filter(MOUSE_FILTER_PASS);
-	in_row->add_child(scale);
+void EditorAudioBus::_build_details(VBoxContainer *in_column) {
+	details = heap_new(VBoxContainer);
+	details->hide();
+	in_column->add_child(details);
+	_build_effects_tree(details);
+	_build_send_menu(details);
 }
 
 void EditorAudioBus::_build_effects_tree(VBoxContainer *in_column) {
@@ -194,9 +205,8 @@ void EditorAudioBus::_build_effects_tree(VBoxContainer *in_column) {
 	effects->set_accessibility_name(TTRC("Effects"));
 	effects->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
 	effects->set_hide_root(true);
-	effects->set_custom_minimum_size(Size2(0, 80) * EDSCALE);
 	effects->set_hide_folding(true);
-	effects->set_v_size_flags(SIZE_EXPAND_FILL);
+	effects->set_v_scroll_enabled(false);
 	in_column->add_child(effects);
 	effects->connect("item_edited", member_callable(this, &EditorAudioBus::_effect_edited));
 	effects->connect("cell_selected", member_callable(this, &EditorAudioBus::_effect_selected));
@@ -212,13 +222,21 @@ void EditorAudioBus::_build_effects_tree(VBoxContainer *in_column) {
 }
 
 void EditorAudioBus::_build_send_menu(VBoxContainer *in_column) {
+	HBoxContainer *row = heap_new(HBoxContainer);
+	in_column->add_child(row);
+
+	Label *into = heap_new(Label(TTRC("Goes into")));
+	into->set_theme_type_variation("DockNote");
+	row->add_child(into);
+
 	send = heap_new(OptionButton);
 	send->set_accessibility_name(TTRC("Send"));
 	send->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
 	send->set_clip_text(true);
 	send->set_fit_to_longest_item(false);
+	send->set_h_size_flags(SIZE_EXPAND_FILL);
 	send->connect(SCENE_NAME(item_selected), member_callable(this, &EditorAudioBus::_send_selected));
-	in_column->add_child(send);
+	row->add_child(send);
 }
 
 void EditorAudioBus::_build_effect_menu() {
@@ -242,14 +260,7 @@ void EditorAudioBus::_build_effect_menu() {
 	}
 }
 
-void EditorAudioBus::_build_bus_menu(HBoxContainer *in_row) {
-	bus_options = heap_new(MenuButton);
-	bus_options->set_shortcut_context(this);
-	bus_options->set_h_size_flags(SIZE_SHRINK_END);
-	bus_options->set_anchor(SIDE_RIGHT, 0.0);
-	bus_options->set_tooltip_text(TTR("Bus Options"));
-	in_row->add_child(bus_options);
-
+void EditorAudioBus::_build_bus_menu() {
 	bus_popup = bus_options->get_popup();
 	bus_popup->add_shortcut(ED_SHORTCUT("audio_bus_editor/duplicate_selected_bus", TTRC("Duplicate Bus"), KeyModifierMask::CMD_OR_CTRL | Key::D));
 	bus_popup->add_shortcut(ED_SHORTCUT("audio_bus_editor/delete_selected_bus", TTRC("Delete Bus"), Key::KEY_DELETE));
@@ -280,23 +291,17 @@ void EditorAudioBus::_notification(int in_what) {
 		} break;
 
 		case NOTIFICATION_FRAME: {
-			_process_meters();
+			_update_level();
 		} break;
 
 		case NOTIFICATION_VISIBILITY_CHANGED: {
-			_restart_meters();
+			peak_db = -100;
+			set_frame_enabled(is_visible_in_stage());
 		} break;
 
 		case NOTIFICATION_MOUSE_EXIT:
 		case NOTIFICATION_DRAG_END: {
 			_clear_drop_hover();
-		} break;
-
-		case EditorSettings::NOTIFICATION_EDITOR_SETTINGS_CHANGED: {
-			meter_look.load_colors();
-			for (AudioBusMeter &meter : meters) {
-				meter.apply_tints();
-			}
 		} break;
 	}
 }
@@ -308,10 +313,7 @@ void EditorAudioBus::_apply_theme() {
 	_apply_toggle_theme(bypass, get_editor_theme_icon(CACHED_NAME("AudioBusBypass")), dark ? Color(0.13, 0.8, 1.0) : Color(1.03, 2.04, 2.35));
 
 	bus_options->set_button_icon(get_editor_theme_icon(CACHED_NAME("GuiTabMenuHl")));
-
-	audio_value_preview_label->add_theme_color_override(SCENE_NAME(font_color), get_theme_color(SCENE_NAME(font_color), CACHED_NAME("TooltipLabel")));
-	audio_value_preview_label->add_theme_color_override("font_shadow_color", get_theme_color(CACHED_NAME("font_shadow_color"), CACHED_NAME("TooltipLabel")));
-	audio_value_preview_box->add_theme_style_override(SCENE_NAME(panel), get_theme_stylebox(SCENE_NAME(panel), CACHED_NAME("TooltipPanel")));
+	_update_details_icon();
 
 	for (int i = 0; i < effect_options->get_item_count(); i++) {
 		const String class_name = effect_options->get_item_metadata(i);
@@ -341,63 +343,39 @@ void EditorAudioBus::_draw_frame() {
 	}
 	draw_style_box(frame, Rect2(Vector2(), get_size()));
 
-	// Nothing can be dropped in front of the master bus.
-	if (get_index() != 0 && hovering_drop) {
+	if (hovering_drop) {
 		audio_bus_draw_drop_outline(this);
 	}
+	if (!is_master) {
+		draw_circle(Point2(get_size().width, get_size().height / 2), 5 * EDSCALE, EditorAudioSignalMap::get_bus_color(get_index()));
+	}
+}
+
+void EditorAudioBus::_update_level() {
+	// A falling level eases down instead of jumping.
+	peak_db = MAX(audio_bus_peak_db(get_index()), peak_db - float(get_frame_delta()) * 60.0f);
+	const Color tone = get_theme_color(audio_bus_level_tone(peak_db), EditorStringName(Editor));
+	level->show_level(audio_bus_rules::db_to_normalized(peak_db), tone);
+}
+
+void EditorAudioBus::_update_details_icon() {
+	effects_button->set_button_icon(get_editor_theme_icon(details->is_visible() ? CACHED_NAME("GuiTreeArrowDown") : CACHED_NAME("GuiTreeArrowRight")));
+}
+
+void EditorAudioBus::_details_toggled(bool in_open) {
+	buses->set_bus_open(AudioSystem::get_singleton()->get_bus_name(get_index()), in_open);
+	details->set_visible(in_open);
+	_update_details_icon();
+}
+
+void EditorAudioBus::open_details() {
+	effects_button->set_pressed(true);
 }
 
 void EditorAudioBus::_clear_drop_hover() {
 	if (hovering_drop) {
 		hovering_drop = false;
 		queue_redraw();
-	}
-}
-
-void EditorAudioBus::_show_channels() {
-	for (int i = 0; i < CHANNELS_MAX; i++) {
-		meters[i].set_shown(i < channel_count);
-	}
-}
-
-static AudioBusReading audio_bus_read(int in_bus, int in_channel) {
-	const AudioSystem *audio = AudioSystem::get_singleton();
-	AudioBusReading reading;
-	if (audio->is_bus_channel_active(in_bus, in_channel)) {
-		reading.active = true;
-		reading.db[0] = MAX(reading.db[0], audio->get_bus_peak_volume_left_db(in_bus, in_channel));
-		reading.db[1] = MAX(reading.db[1], audio->get_bus_peak_volume_right_db(in_bus, in_channel));
-	}
-	return reading;
-}
-
-void EditorAudioBus::_process_meters() {
-	const int channels = AudioSystem::get_singleton()->get_bus_channels(get_index());
-	if (channel_count != channels) {
-		channel_count = channels;
-		_show_channels();
-	}
-
-	const double delta = get_frame_delta();
-	for (int i = 0; i < channel_count; i++) {
-		meters[i].advance(audio_bus_read(get_index(), i), delta, meter_look);
-	}
-}
-
-void EditorAudioBus::_restart_meters() {
-	for (AudioBusMeter &meter : meters) {
-		meter.silence();
-	}
-	for (int i = 0; i < channel_count; i++) {
-		// The opposite of the real state, so the next frame applies the real one.
-		meters[i].assume_active(!AudioSystem::get_singleton()->is_bus_channel_active(get_index(), i));
-	}
-	set_frame_enabled(is_visible_in_stage());
-}
-
-void EditorAudioBus::_enable_indicator_fall() {
-	for (int i = 0; i < channel_count; i++) {
-		meters[i].release_holds(meter_look.travel);
 	}
 }
 
@@ -410,17 +388,11 @@ void EditorAudioBus::update_send() {
 		return;
 	}
 
-	// A bus can only send to the buses before it. Master is the fallback.
-	const StringName current = audio->get_bus_send(get_index());
-	int selected = 0;
+	// A bus can only send to the buses before it.
 	for (int i = 0; i < get_index(); i++) {
-		const StringName name = audio->get_bus_name(i);
-		send->add_item(name);
-		if (name == current) {
-			selected = i;
-		}
+		send->add_item(audio->get_bus_name(i));
 	}
-	send->select(selected);
+	send->select(EditorAudioSignalMap::get_send_index(get_index()));
 }
 
 void EditorAudioBus::update_bus() {
@@ -432,6 +404,8 @@ void EditorAudioBus::update_bus() {
 	const AudioSystem *audio = AudioSystem::get_singleton();
 	const int index = get_index();
 	slider->set_value(audio_bus_rules::db_to_normalized(audio->get_bus_volume_db(index)));
+	// A slider that keeps its value emits nothing, and the label starts empty.
+	_show_value(slider->get_value());
 	track_name->set_text(audio->get_bus_name(index));
 	if (is_master) {
 		track_name->set_editable(false);
@@ -486,28 +460,8 @@ void EditorAudioBus::_show_value(float in_normalized) {
 		db = Math::round(db);
 	}
 	const String text = audio_bus_rules::volume_text(db);
-
-	// The tooltip shows the value on hover, when nothing is dragged.
 	slider->set_tooltip_text(text);
-	audio_value_preview_label->set_text(text);
-	_place_value_preview();
-}
-
-void EditorAudioBus::_place_value_preview() {
-	const Vector2 slider_size = slider->get_size();
-	const float padding = 10.0f;
-	const Size2 box_size = audio_value_preview_label->get_size();
-	const Vector2 offset(-box_size.x, (slider_size.y - padding) * (1.0f - slider->get_value()) - padding);
-	audio_value_preview_box->set_position(slider->get_global_position() + offset);
-	audio_value_preview_box->set_size(box_size);
-	if (slider->has_focus()) {
-		audio_value_preview_box->show();
-	}
-	preview_timer->start();
-}
-
-void EditorAudioBus::_hide_value_preview() {
-	audio_value_preview_box->hide();
+	volume_label->set_text(text);
 }
 
 void EditorAudioBus::_commit_flag(audio_bus_actions::BusFlag in_flag, const Button *in_button) {
@@ -567,11 +521,39 @@ void EditorAudioBus::_bus_popup_pressed(int in_option) {
 	}
 }
 
+bool EditorAudioBus::_is_on_send_dot(const Point2 &in_point) const {
+	// A keyboard drag has no position, so it falls outside and reorders.
+	return !is_master && in_point.x >= get_size().width - SEND_DOT_ZONE * EDSCALE && in_point.x <= get_size().width;
+}
+
+Control::CursorShape EditorAudioBus::get_cursor_shape(const Point2 &in_pos_arg) const {
+	return _is_on_send_dot(in_pos_arg) ? CURSOR_CROSS : PanelContainer::get_cursor_shape(in_pos_arg);
+}
+
+String EditorAudioBus::get_tooltip(const Point2 &in_pos_arg) const {
+	return _is_on_send_dot(in_pos_arg) ? TTR("Drag onto another bus to change where this one goes.") : PanelContainer::get_tooltip(in_pos_arg);
+}
+
 Variant EditorAudioBus::get_drag_data(const Point2 &in_point) {
 	if (get_index() == 0) {
 		return Variant();
 	}
+	return _is_on_send_dot(in_point) ? _drag_send() : _drag_bus(in_point);
+}
 
+Variant EditorAudioBus::_drag_send() {
+	Label *preview = heap_new(Label);
+	preview->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	preview->set_text(vformat(TTR("%s goes into..."), track_name->get_text()));
+	set_drag_preview(preview);
+
+	Dictionary drag_data;
+	drag_data["type"] = "send_audio_bus";
+	drag_data["index"] = get_index();
+	return drag_data;
+}
+
+Variant EditorAudioBus::_drag_bus(const Point2 &in_point) {
 	Control *preview = heap_new(Control);
 	Panel *ghost = heap_new(Panel);
 	preview->add_child(ghost);
@@ -585,7 +567,7 @@ Variant EditorAudioBus::get_drag_data(const Point2 &in_point) {
 	drag_data["type"] = "move_audio_bus";
 	drag_data["index"] = get_index();
 
-	// The last strip has nothing behind it, so it needs no end target.
+	// The last card has nothing behind it, so it needs no end target.
 	if (get_index() < AudioSystem::get_singleton()->get_bus_count() - 1) {
 		emit_signal(CACHED_NAME("drop_end_request"));
 	}
@@ -594,21 +576,32 @@ Variant EditorAudioBus::get_drag_data(const Point2 &in_point) {
 }
 
 bool EditorAudioBus::can_drop_data(const Point2 &in_point, const Variant &in_data_arg) const {
-	if (get_index() == 0) {
-		return false;
+	const Dictionary drag_data = in_data_arg;
+	const String type = drag_data.get("type", String());
+	const int from = drag_data.get("index", -1);
+
+	bool accepts = false;
+	if (type == "send_audio_bus") {
+		accepts = EditorAudioSignalMap::can_send(from, get_index(), EditorAudioSignalMap::get_send_index(from));
+	} else if (type == "move_audio_bus") {
+		accepts = !is_master && from != get_index();
 	}
 
-	const Dictionary drag_data = in_data_arg;
-	if (!drag_data.has("type") || String(drag_data["type"]) != "move_audio_bus" || (int)drag_data["index"] == get_index()) {
-		return false;
+	if (accepts && !hovering_drop) {
+		hovering_drop = true;
+		// The engine asks through a const hook, yet the highlight needs a redraw.
+		const_cast<EditorAudioBus *>(this)->queue_redraw();
 	}
-	hovering_drop = true;
-	return true;
+	return accepts;
 }
 
 void EditorAudioBus::drop_data(const Point2 &in_point, const Variant &in_data_arg) {
 	const Dictionary drag_data = in_data_arg;
-	emit_signal(CACHED_NAME("dropped"), drag_data["index"], get_index());
+	if (String(drag_data["type"]) == "send_audio_bus") {
+		audio_bus_actions::set_send(buses, drag_data["index"], AudioSystem::get_singleton()->get_bus_name(get_index()));
+	} else {
+		emit_signal(CACHED_NAME("dropped"), drag_data["index"], get_index());
+	}
 }
 
 void EditorAudioBus::register_members() {

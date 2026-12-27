@@ -39,15 +39,6 @@ String volume_text(float in_db) {
 	return vformat("%+.1f dB", in_db);
 }
 
-bool is_labeled_notch(float in_db) {
-	return in_db >= -6.0f || in_db == -24.0f || in_db == -72.0f;
-}
-
-String notch_text(float in_db) {
-	const char sign = in_db >= 0 ? '+' : '-';
-	return sign + String::num(Math::abs(in_db), 0) + " dB";
-}
-
 String unused_bus_name(const String &in_wanted, const LocalVector<String> &in_taken) {
 	String candidate = in_wanted;
 	for (int number = 2; in_taken.has(candidate); number++) {

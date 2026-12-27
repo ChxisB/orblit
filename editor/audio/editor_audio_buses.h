@@ -3,11 +3,13 @@
 
 #pragma once
 
+#include "core/containers/hash_set.h"
 #include "editor/docks/editor_dock.h"
 #include "editor/plugins/editor_plugin.h"
 
 class Button;
 class EditorAudioBusDrop;
+class EditorAudioSignalMap;
 class EditorFileDialog;
 class HBoxContainer;
 class Label;
@@ -32,16 +34,23 @@ class EditorAudioBuses : public EditorDock {
 	MenuButton *menu = nullptr;
 	MarginContainer *bus_mc = nullptr;
 	ScrollContainer *bus_scroll = nullptr;
-	HBoxContainer *bus_hb = nullptr;
+	EditorAudioSignalMap *signal_map = nullptr;
 	EditorAudioBusDrop *drop_end = nullptr;
 	Button *add = nullptr;
+	Button *save = nullptr;
+	Button *load = nullptr;
 	Timer *save_timer = nullptr;
 	EditorFileDialog *file_dialog = nullptr;
 
 	String edited_path;
 	bool new_layout = false; // The open save dialog creates an empty layout.
 
-	void _build_header(VBoxContainer *in_column);
+	// Buses whose effects are showing, so a rebuild can open them again.
+	HashSet<StringName> open_buses;
+
+	void _build_toolbar(VBoxContainer *in_column);
+	[[nodiscard]] Button *_build_tool_button(HBoxContainer *in_row, const String &in_text, const String &in_tooltip, const Callable &in_pressed);
+	void _build_layout_row(HBoxContainer *in_row);
 	void _build_bus_area(VBoxContainer *in_column);
 	void _build_save_timer(VBoxContainer *in_column);
 	void _build_file_dialog();
@@ -54,6 +63,7 @@ class EditorAudioBuses : public EditorDock {
 	void _update_file_label_size();
 
 	void _rebuild_buses();
+	void _bus_renamed(int in_bus, const StringName &in_old_name, const StringName &in_new_name);
 	void _remove_drop_end();
 	void _update_bus(int in_index);
 	void _update_sends();
@@ -83,6 +93,7 @@ protected:
 	virtual void update_layout(EditorDock::DockLayout in_layout, int in_slot) override;
 
 public:
+	void set_bus_open(const StringName &in_name, bool in_open);
 	void open_layout(const String &in_path);
 
 	static EditorAudioBuses *register_editor();

@@ -21,6 +21,7 @@ void EditorAudioBus::_fill_effects() {
 	effects->clear();
 
 	TreeItem *root = effects->create_item();
+	PackedStringArray names;
 	for (int i = 0; i < audio->get_bus_effect_count(bus); i++) {
 		const Ref<AudioEffect> effect = audio->get_bus_effect(bus, i);
 
@@ -30,7 +31,9 @@ void EditorAudioBus::_fill_effects() {
 		row->set_checked(0, audio->is_bus_effect_enabled(bus, i));
 		row->set_text(0, effect->get_name());
 		row->set_metadata(0, i);
+		names.push_back(effect->get_name());
 	}
+	effects_button->set_text(names.is_empty() ? TTR("Add effect") : String(", ").join(names));
 
 	// The last row has no metadata. Editing it opens the menu of effects to add.
 	TreeItem *add_row = effects->create_item(root);
@@ -148,6 +151,11 @@ Variant EditorAudioBus::get_drag_data_fw(const Point2 &in_point, Control *in_fro
 }
 
 bool EditorAudioBus::can_drop_data_fw(const Point2 &in_point, const Variant &in_data_arg, Control *in_from) const {
+	// The card's controls pass bus drags up, so the whole card is a target.
+	if (in_from != effects) {
+		return can_drop_data(in_point, in_data_arg);
+	}
+
 	const Dictionary drag_data = in_data_arg;
 	if (!drag_data.has("type") || String(drag_data["type"]) != "audio_bus_effect" || !_effect_item_at(in_point)) {
 		return false;
@@ -158,6 +166,11 @@ bool EditorAudioBus::can_drop_data_fw(const Point2 &in_point, const Variant &in_
 }
 
 void EditorAudioBus::drop_data_fw(const Point2 &in_point, const Variant &in_data_arg, Control *in_from) {
+	if (in_from != effects) {
+		drop_data(in_point, in_data_arg);
+		return;
+	}
+
 	const Dictionary drag_data = in_data_arg;
 
 	TreeItem *item = _effect_item_at(in_point);

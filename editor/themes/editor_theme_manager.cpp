@@ -16,11 +16,11 @@
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/theme_classic.h"
 #include "editor/themes/theme_modern.h"
-#include "scene/scene_string_names.h"
 #include "scene/resources/style_box_flat.h"
 #include "scene/resources/style_box_line.h"
 #include "scene/resources/style_box_texture.h"
 #include "scene/resources/texture.h"
+#include "scene/scene_string_names.h"
 
 namespace {
 
