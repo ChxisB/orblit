@@ -77,6 +77,8 @@ void HistoryDock::_add_row(int in_index, const String &in_text, const StringName
 	item->set_text(0, in_text);
 	item->set_tooltip_text(0, in_text);
 	item->set_icon(0, get_editor_theme_icon(in_icon));
+	// A trimmed cell asks for no width, and this column has none of its own.
+	item->set_text_overrun_behavior(1, TextSystem::OVERRUN_NO_TRIMMING);
 	item->set_metadata(2, in_timestamp);
 	item->set_text_alignment(2, HORIZONTAL_ALIGNMENT_RIGHT);
 }
@@ -169,6 +171,10 @@ void HistoryDock::_style_rows() {
 		item->set_icon_modulate(0, Color(1, 1, 1, undone ? 0.4 : 1.0));
 		if (here) {
 			item->set_custom_color(1, accent);
+			// The selection follows where you are, so the arrow keys carry on from there.
+			action_list->set_block_signals(true);
+			item->select(0);
+			action_list->set_block_signals(false);
 			action_list->scroll_to_item(item);
 		}
 	}
@@ -269,10 +275,7 @@ void HistoryDock::_row_selected() {
 	if (!item) {
 		return;
 	}
-	const int index = item->get_metadata(0);
-	// The tag and tint show where you are, so nothing stays selected and a row can be clicked again.
-	action_list->deselect_all();
-	seek_history(index);
+	seek_history(item->get_metadata(0));
 }
 
 void HistoryDock::_notification(int in_notification) {
