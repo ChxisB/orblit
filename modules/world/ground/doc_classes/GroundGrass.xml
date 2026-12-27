@@ -9,6 +9,7 @@
 		No grass grows on a hole, over a missing tile, on a slope steeper than [member max_slope], or on paint of a slot that is not in [member slots]. The color layer of the ground tints the blades.
 		An entity in the [code]grass_push[/code] group parts the blades near it. The first eight entities of the group push.
 		The blades cast no shadow.
+		Rain darkens the blades and snow settles on them, as on the ground, with the tips left showing.
 		Emits [signal Resource.changed] whenever a value changes, and the ground draws its grass again.
 	</description>
 	<tutorials>
@@ -42,7 +43,7 @@
 			The color at the tip of a blade.
 		</member>
 		<member name="wind" type="Vector2" setter="set_wind" getter="get_wind" default="Vector2(0.28, 0.1)">
-			The direction the wind blows on the X and Z axes. Its length is how hard it blows.
+			The direction the wind blows on the X and Z axes. Its length is how hard it blows. While a [Wind3D] blows, grass follows it instead, and 10 meters a second bends it like a length of [code]1[/code].
 		</member>
 	</members>
 </class>

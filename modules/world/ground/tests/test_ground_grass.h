@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../ground_grass.h"
+#include "../ground_grass_shader.h"
 #include "../ground_grass_surface.h"
 #include "../ground_palette.h"
 #include "../ground_spatial.h"
@@ -11,6 +12,7 @@
 #include "core/containers/hash_set.h"
 #include "core/object/callable_mp.h"
 #include "scene/resources/multimesh.h"
+#include "scene/resources/world_wind.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 #include "tests/test_macros.h"
@@ -170,6 +172,37 @@ TEST_CASE("[Stage][Ground][Ground3D] Gusts move on from where they are when the 
 	CHECK(after.x == doctest::Approx(before.x));
 	CHECK(after.y > 0.0f);
 	heap_delete(ground);
+}
+
+TEST_CASE("[Stage][Ground][Ground3D] The world's wind takes over the grass while it blows") {
+	Ground3D *ground = heap_new(Ground3D);
+	Ref<GroundGrass> grass;
+	grass.instantiate();
+	grass->set_wind(Vector2(1.0f, 0.0f));
+	ground->set_grass(grass);
+	Stage::get_singleton()->get_root()->add_child(ground);
+	const GroundGrassSurface *surface = find_surface(ground);
+	REQUIRE(surface != nullptr);
+
+	WorldWind::State blowing;
+	blowing.velocity = Vector3(0, 0, 8);
+	WorldWind::set_state(blowing);
+	Stage::get_singleton()->process(0.5);
+	CHECK(Vector2(surface->get_material()->get_shader_parameter("wind")).is_equal_approx(Vector2(0.0f, 0.8f)));
+	const Vector2 drift = surface->get_material()->get_shader_parameter("drift");
+	CHECK(drift.x == doctest::Approx(0.0));
+	CHECK(drift.y > 0.0f);
+
+	WorldWind::set_state(WorldWind::State());
+	Stage::get_singleton()->process(0.5);
+	CHECK(Vector2(surface->get_material()->get_shader_parameter("wind")) == Vector2(1.0f, 0.0f));
+	heap_delete(ground);
+}
+
+TEST_CASE("[Ground][GroundGrass] The grass takes the world's weather") {
+	const String code = GroundGrassShader::get_code();
+	CHECK(code.contains("orblit_surface_weather.x"));
+	CHECK_FALSE(code.contains("// weather"));
 }
 
 TEST_CASE("[Stage][Ground][Ground3D] Grass follows the slots of a palette with no textures") {

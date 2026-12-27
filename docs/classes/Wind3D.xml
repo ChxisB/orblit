@@ -4,7 +4,7 @@
 		Blows one wind across the whole world, with gusts that travel downwind.
 	</brief_description>
 	<description>
-		The wind blows along the node's -Z axis. Turn the node to change its direction. [BaseMaterial3D] materials with [member BaseMaterial3D.wind] sway in it.
+		The wind blows along the node's -Z axis. Turn the node to change its direction. [BaseMaterial3D] materials with [member BaseMaterial3D.wind] sway in it. Grass, clouds, rain and snow follow it too.
 		Only one wind blows at a time. The first [Wind3D] in the scene wins and the others do nothing.
 		The editor shows the wind at rest. Gusts travel once the game runs.
 		A shader of your own can read the wind from two global values:

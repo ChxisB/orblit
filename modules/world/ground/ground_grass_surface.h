@@ -24,6 +24,7 @@ class GroundGrassSurface final : public MultiMeshInstance3D {
 	int pushed = 0;
 
 	void _build_tufts(const GroundGrass &in_grass);
+	Vector2 _get_blowing_wind() const;
 	void _blow();
 	void _update_pushers();
 

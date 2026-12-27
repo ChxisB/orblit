@@ -8,6 +8,7 @@
 #include "scene/resources/mesh.h"
 #include "scene/resources/multimesh.h"
 #include "scene/resources/shader.h"
+#include "scene/resources/world_wind.h"
 #include "scene/stage/stage.h"
 
 namespace {
@@ -22,6 +23,8 @@ constexpr int STRIDE = 16;
 // meters wide.
 constexpr float GUST_CELLS = 64.0f;
 constexpr float GUST_CELL_METERS = 1.0f / 0.15f;
+// The world's wind, in meters a second, that bends grass like a grass wind of length 1.
+constexpr float SPEED_OF_FULL_BEND = 10.0f;
 
 // A vertex is (blade, along, across). The shader shapes it.
 Ref<ArrayMesh> make_tuft() {
@@ -96,14 +99,25 @@ void GroundGrassSurface::show_grass(const GroundGrass &in_grass) {
 	push_radius = in_grass.get_push_radius();
 }
 
+// A Wind3D blows the grass too. The grass's own wind applies while none does.
+Vector2 GroundGrassSurface::_get_blowing_wind() const {
+	const Vector3 world = get_global_basis().orthonormalized().xform_inv(WorldWind::get_state().velocity);
+	const Vector2 blowing(world.x, world.z);
+	return blowing.is_zero_approx() ? wind : blowing / SPEED_OF_FULL_BEND;
+}
+
 // The gusts move on from where they are, so a change of wind does not jump them.
 void GroundGrassSurface::_blow() {
-	const float strength = wind.length();
+	const Vector2 now = _get_blowing_wind();
+	if (Vector2(material->get_shader_parameter("wind")) != now) {
+		material->set_shader_parameter("wind", now);
+	}
+	const float strength = now.length();
 	if (strength <= 0.0f) {
 		return;
 	}
 	const float travelled = (2.0f + 6.0f * strength) * get_frame_delta();
-	drift = (drift + wind / strength * (travelled / GUST_CELL_METERS)).posmod(GUST_CELLS);
+	drift = (drift + now / strength * (travelled / GUST_CELL_METERS)).posmod(GUST_CELLS);
 	material->set_shader_parameter("drift", drift);
 }
 
