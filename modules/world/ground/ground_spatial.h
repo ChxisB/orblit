@@ -6,6 +6,7 @@
 #include "ground_atlas.h"
 #include "ground_brush.h"
 #include "ground_collision.h"
+#include "ground_grass.h"
 #include "ground_palette.h"
 #include "ground_prop.h"
 #include "ground_scatter.h"
@@ -45,6 +46,8 @@ class Ground3D : public Entity3D {
 	GroundCollision collision{ get_instance_id() };
 	LocalVector<Ref<GroundProp>> props;
 	GroundScatter instancer{ *this, props };
+	Ref<GroundGrass> grass;
+	class GroundGrassSurface *meadow = nullptr;
 	uint32_t collision_layer = 1;
 	uint32_t collision_mask = 1;
 
@@ -98,6 +101,12 @@ class Ground3D : public Entity3D {
 
 	void _build_surface();
 	void _sync_material();
+	void _sync_lookups(const Ref<ShaderMaterial> &in_material) const;
+	void _sync_rules(const Ref<ShaderMaterial> &in_material) const;
+	void _draw_grass();
+	void _attach_grass();
+	void _drop_grass();
+	void _sync_grass();
 	void _sync_palette();
 	void _rebuild_palette();
 	void _refresh_tile(const Vector2i &in_coord);
@@ -138,6 +147,10 @@ public:
 	// Storage form of the tile map: tile coordinate to tile.
 	void set_tiles(const Dictionary &in_tiles);
 	Dictionary get_tiles() const;
+
+	// Blades grown around the camera where the paint grows grass.
+	void set_grass(const Ref<GroundGrass> &in_grass);
+	Ref<GroundGrass> get_grass() const { return grass; }
 
 	// The props. Adding one or removing one changes the number of every prop
 	// after it, so a tile keeps the instances of the props that are left.

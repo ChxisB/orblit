@@ -12,6 +12,7 @@
 		Where a tile is missing, the edge of the ground can fall short of the tile border by up to one cell of the ring that draws it.
 		The ground is solid to 3D physics. Each tile has one static body with one height map shape, so editing a tile changes the shape of that tile only. A tile also shares its first row and column of samples with the tiles before it, so an edit there refreshes those tiles too. A hole texel and a missing tile are gaps, and a ray or a body passes through them. The bodies follow the world, the transform and the [member collision_layer] of this node. A ray result names this node as the collider.
 		The ground can scatter props, such as grass or rocks, over its surface. Each [GroundProp] in [member props] is a mesh and the rules for placing it. A prop is named by its place in the list. [method scatter] adds instances inside a circle and [method erase_props] removes them. A tile saves the instances in it, as the position, yaw and scale of each, with no height. The ground reads the height from the surface when it draws, so a sculpt moves the props with it. An instance over a hole is not drawn. The props of one tile are drawn in blocks of 32 by 32 texels, so a prop with a [member GroundProp.visibility_range] hides one block at a time.
+		The ground can also grow grass around the camera. See [member grass].
 		A [NavigationMesh] bake reads the ground like a static collider. It needs a [member collision_layer] that meets the collision mask of the [NavigationMesh], and a bake that parses static colliders. A cell gives two triangles when its four texels have a tile, are not holes and have the navigation bit in their cover. A hole or a missing tile is never walkable, and a texel with no bit is not walkable. A new tile has no bit set.
 		A height map comes in with [method import_height_image] and goes out with [method get_height_image]. Both work on an [Image], so a file in any format the engine reads can be used, and an EXR file keeps full floats.
 	</description>
@@ -158,6 +159,9 @@
 		</member>
 		<member name="collision_mask" type="int" setter="set_collision_mask" getter="get_collision_mask" default="1">
 			The physics layers the ground scans for collisions. It applies to the body of every tile.
+		</member>
+		<member name="grass" type="GroundGrass" setter="set_grass" getter="get_grass">
+			The grass the ground grows around the camera. [code]null[/code] grows none.
 		</member>
 		<member name="palette" type="GroundPalette" setter="set_palette" getter="get_palette">
 			The textures and rules the ground draws with. [code]null[/code] draws the plain color. The ground builds its texture arrays again whenever the palette or one of its slots changes.
