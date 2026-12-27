@@ -219,6 +219,26 @@ KeyChannels key_channels_for_drag(CanvasItemManipulator::DragType in_drag) {
 	return channels;
 }
 
+Vector<StringName> keyable_changes(CanvasItem *in_item, const Dictionary &in_before) {
+	const StringName properties[] = { "position", "rotation", "scale", "size" };
+	const Dictionary after = in_item->_edit_get_state();
+	// The old values are read off the item itself, so it is put back for a moment.
+	in_item->_edit_set_state(in_before);
+	Vector<Variant> before;
+	for (const StringName &property : properties) {
+		before.push_back(in_item->get(property));
+	}
+	in_item->_edit_set_state(after);
+
+	Vector<StringName> changed;
+	for (int i = 0; i < before.size(); i++) {
+		if (in_item->get(properties[i]) != before[i]) {
+			changed.push_back(properties[i]);
+		}
+	}
+	return changed;
+}
+
 real_t zoom_to_frame(const Size2 &in_view_size, const Size2 &in_rect_size) {
 	const real_t scale_x = in_view_size.x / in_rect_size.x;
 	const real_t scale_y = in_view_size.y / in_rect_size.y;

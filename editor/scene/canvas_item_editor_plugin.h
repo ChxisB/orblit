@@ -467,6 +467,7 @@ private:
 	Rect2 _get_selection_screen_rect();
 	List<CanvasItem *> _modified_canvas_items(const Array &in_selection);
 	void _add_commit_steps(const List<CanvasItem *> &in_items, bool in_commit_bones);
+	void _record_drags(const List<CanvasItem *> &in_items, bool in_commit_bones);
 	Vector<_HoverResult> _collect_hover_results(const Point2 &in_click);
 	bool _hover_results_changed(const Vector<_HoverResult> &in_found) const;
 

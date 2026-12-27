@@ -6,7 +6,6 @@
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/settings/editor_settings.h"
-#include "editor/widgets/editor_spin_slider.h"
 #include "scene/animation/tween.h"
 #include "scene/ui/option_button.h"
 #include "scene/ui/texture_rect.h"
@@ -39,7 +38,6 @@ void AnimationTrackEditor::_apply_button_icons() {
 		const char *icon;
 	};
 	const ButtonIcon icons[] = {
-		{ add_animation_player, "Add" },
 		{ bezier_edit_icon, "EditBezier" },
 		{ snap_timeline, "SnapTimeline" },
 		{ snap_keys, "SnapKeys" },
@@ -121,13 +119,7 @@ void AnimationTrackEditor::_apply_translations() {
 }
 
 void AnimationTrackEditor::_connect_editor_signals() {
-	EditorNode *editor_node = EditorNode::get_singleton();
-	Entity *scene_root = editor_node->get_scene_root();
-	scene_root->connect("child_entered_stage", member_callable(this, &AnimationTrackEditor::_root_node_changed).bind(false));
-	scene_root->connect("child_exiting_stage", member_callable(this, &AnimationTrackEditor::_root_node_changed).bind(true));
-
-	editor_node->connect("scene_changed", member_callable(this, &AnimationTrackEditor::_scene_changed));
-	editor_node->get_editor_selection()->connect("selection_changed", member_callable(this, &AnimationTrackEditor::_selection_changed));
+	EditorNode::get_singleton()->get_editor_selection()->connect("selection_changed", member_callable(this, &AnimationTrackEditor::_selection_changed));
 }
 
 void AnimationTrackEditor::_notification(int in_what) {

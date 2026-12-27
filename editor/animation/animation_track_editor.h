@@ -772,11 +772,6 @@ class AnimationTrackEditor : public VBoxContainer {
 	void _apply_translations();
 	void _connect_editor_signals();
 
-	VBoxContainer *info_message_vbox = nullptr;
-	Label *info_message = nullptr;
-	Button *add_animation_player = nullptr;
-	void _add_animation_player();
-
 	AnimationTimelineEdit *timeline = nullptr;
 	AnimationMarkerEdit *marker_edit = nullptr;
 	HSlider *zoom = nullptr;
@@ -888,6 +883,10 @@ class AnimationTrackEditor : public VBoxContainer {
 
 	void _query_insert(const InsertData &in_id_arg);
 	bool _is_reset_blocked() const;
+	AnimationInsertRules::InsertSummary _summarize_insert_queue() const;
+	void _insert_queued(const AnimationInsertRules::InsertSummary &in_summary);
+	void _queue_new_value_track(const EntityPath &in_path, const String &in_property, const Variant &in_value, bool in_advance);
+	bool _record_transform_3d(Entity *in_node, const String &in_property);
 	void _ask_insert_confirmation(const AnimationInsertRules::InsertSummary &in_summary, bool in_reset_allowed, bool in_confirm_setting);
 	String _make_transform_track_path(Entity3D *in_node, const String &in_sub) const;
 	int _find_last_track(const EntityPath &in_path, Animation::TrackType in_type) const;
@@ -1041,8 +1040,6 @@ class AnimationTrackEditor : public VBoxContainer {
 	void _auto_fit();
 	void _auto_fit_bezier();
 
-	void _root_node_changed(Entity *in_node_arg, bool in_removed);
-	void _scene_changed();
 	void _selection_changed();
 
 	ConfirmationDialog *track_copy_dialog = nullptr;
@@ -1223,8 +1220,10 @@ public:
 	bool has_transform_3d_track(Entity3D *in_node_arg, const String &in_sub, const Animation::TrackType in_type_arg);
 	void make_insert_queue();
 	void commit_insert_queue();
+	// Recording keys what the user just changed, so it never asks first.
+	void record_value(Entity *in_node, const String &in_property);
+	void record_insert_queue();
 
-	void show_select_node_warning(bool in_show);
 	void show_dummy_player_warning(bool in_show);
 	void show_inactive_player_warning(bool in_show);
 
@@ -1260,7 +1259,6 @@ public:
 	bool is_global_library_read_only() const;
 	void popup_read_only_dialog();
 
-	MenuButton *get_edit_menu();
 	AnimationTrackEditor();
 	~AnimationTrackEditor();
 };

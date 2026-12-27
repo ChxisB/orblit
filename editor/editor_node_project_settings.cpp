@@ -12,6 +12,7 @@
 #include "editor/settings/editor_settings.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/viewport.h"
+#include "scene/ui/menu_button.h"
 #include "systems/display/display_system.h"
 #include "systems/navigation_planar/navigation_system_planar.h"
 #include "systems/navigation_spatial/navigation_system_spatial.h"
@@ -117,6 +118,8 @@ void apply_rendering_settings() {
 	apply_shadow_and_gi_quality();
 }
 
+constexpr int PROJECT_NAME_SHOWN = 24;
+
 void apply_planar_viewport_settings(SubViewport *in_root) {
 	in_root->set_snap_2d_transforms_to_pixel(project_setting("rendering/planar/snap/snap_2d_transforms_to_pixel"));
 	in_root->set_snap_2d_vertices_to_pixel(project_setting("rendering/planar/snap/snap_2d_vertices_to_pixel"));
@@ -188,7 +191,14 @@ void apply_navigation_debug_settings() {
 
 void EditorNode::_update_title() {
 	const String configured_name = GET_PROJECT_SETTING("application/config/name");
-	String title = configured_name.is_empty() ? TTR("Unnamed Project") : configured_name;
+	const String project_name = configured_name.is_empty() ? TTR("Unnamed Project") : configured_name;
+	if (project_button) {
+		// A long project name must not squeeze the scene tabs out.
+		const bool is_long = project_name.length() > PROJECT_NAME_SHOWN;
+		project_button->set_text(is_long ? project_name.left(PROJECT_NAME_SHOWN - 1) + U"…" : project_name);
+		project_button->set_tooltip_text(project_name);
+	}
+	String title = project_name;
 
 	// The scene goes before the project name, and the unsaved mark goes first, so both show in a crowded task bar.
 	const Entity *edited_root = editor_data.get_edited_scene_root();

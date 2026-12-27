@@ -34,6 +34,7 @@ class GraphStepNode : public GraphNode {
 	// The parameters that hold a name, and where their names come from.
 	Dictionary named_parameters;
 	TextureRect *bookmark_mark = nullptr;
+	TextureRect *paused_mark = nullptr;
 	GraphStepNodeCalls calls;
 
 	void _add_port_rows(const Dictionary &in_step_arg, const HashSet<int> &in_wired_inputs);
@@ -60,6 +61,10 @@ public:
 	// A star in the title bar, for a step the author wants to come back to.
 	void set_bookmarked(bool in_bookmarked);
 	bool is_bookmarked() const;
+
+	// An arrow and a warning edge, for the step a stopped game is waiting at.
+	void set_paused(bool in_paused);
+	bool is_paused() const;
 
 	GraphStepNode(const Dictionary &in_step_arg, const HashSet<int> &in_wired_inputs, const PackedStringArray &in_warnings, const GraphStepNodeCalls &in_calls);
 };

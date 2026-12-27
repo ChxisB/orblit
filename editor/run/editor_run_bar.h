@@ -14,6 +14,7 @@ class EditorRunNative;
 class HBoxContainer;
 class MenuButton;
 class PanelContainer;
+class PopupMenu;
 
 class EditorRunBar : public MarginContainer {
 	ORBLIT_CLASS(EditorRunBar, MarginContainer);
@@ -76,8 +77,10 @@ class EditorRunBar : public MarginContainer {
 	void _reset_play_buttons();
 	void _update_play_buttons();
 
+	void _fill_movie_maker_menu(PopupMenu *in_menu);
+	void _tick_movie_maker_item(PopupMenu *in_menu);
 	void _movie_maker_item_pressed(int in_id_arg);
-	void _write_movie_toggled(bool in_enabled);
+	void _update_movie_maker_look();
 	void _quick_run_selected(const String &in_file_path, int in_menu_item = RunXRModeMenuItem::INVALID);
 
 	void _add_play_menu_items();
@@ -121,6 +124,8 @@ public:
 
 	void set_movie_maker_enabled(bool in_enabled);
 	bool is_movie_maker_enabled() const;
+	// The button here shows only while the mode is on, so other menus offer these items too.
+	PopupMenu *create_movie_maker_menu();
 
 	void update_profiler_autostart_indicator();
 

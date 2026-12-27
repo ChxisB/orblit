@@ -1,7 +1,6 @@
 /**************************************************************************/
 /*  animation_track_editor_panel.cpp                                      */
 
-#include "core/config/project_settings.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "editor/animation/animation_bezier_editor.h"
@@ -9,10 +8,8 @@
 #include "editor/animation/animation_track_rules.h"
 #include "editor/docks/inspector_dock.h"
 #include "editor/editor_node.h"
-#include "editor/editor_undo_redo_manager.h"
 #include "editor/inspector/multi_entity_edit.h"
 #include "editor/themes/editor_scale.h"
-#include "scene/animation/animation_player.h"
 #include "scene/ui/button.h"
 #include "scene/ui/dialogs.h"
 #include "scene/ui/tree.h"
@@ -89,45 +86,6 @@ bool AnimationTrackEditor::can_add_reset_key() const {
 	return false;
 }
 
-void AnimationTrackEditor::_add_animation_player() {
-	EditorData &editor_data = EditorNode::get_editor_data();
-	Entity *scene = editor_data.get_edited_scene_root();
-	RETURN_IF_NULL_EDITOR_MSG(scene, "Cannot add AnimationPlayer without root node in scene");
-
-	AnimationPlayer *player = heap_new(AnimationPlayer);
-	editor_data.instantiate_object_properties(player);
-
-	String player_name = scene->validate_child_name(player);
-	if (GET_PROJECT_SETTING("editor/naming/node_name_casing").operator int() != NAME_CASING_PASCAL_CASE) {
-		player_name = adjust_name_casing(player_name);
-	}
-	player->set_name(player_name);
-
-	EditorUndoRedoManager *history = EditorUndoRedoManager::get_singleton();
-	history->create_action_for_history(TTR("Create Node"), editor_data.get_current_edited_scene_history_id());
-	history->add_do_method(scene, "add_child", player, true);
-	history->add_do_method(player, "set_owner", scene);
-	history->add_do_reference(player);
-	history->add_undo_method(scene, "remove_child", player);
-	history->commit_action();
-
-	EditorSelection *selection_model = EditorNode::get_singleton()->get_editor_selection();
-	selection_model->clear();
-	selection_model->add_entity(player);
-}
-
-void AnimationTrackEditor::_root_node_changed(Entity *in_node_arg, bool in_removed) {
-	add_animation_player->set_disabled(in_removed);
-}
-
-void AnimationTrackEditor::_scene_changed() {
-	add_animation_player->set_disabled(EditorNode::get_singleton()->get_edited_scene() == nullptr);
-}
-
-void AnimationTrackEditor::show_select_node_warning(bool in_show) {
-	info_message_vbox->set_visible(in_show);
-}
-
 void AnimationTrackEditor::show_inactive_player_warning(bool in_show) {
 	inactive_player_warning->set_visible(in_show);
 }
@@ -183,10 +141,6 @@ Entity *AnimationTrackEditor::get_root() const {
 
 bool AnimationTrackEditor::has_keying() const {
 	return keying;
-}
-
-MenuButton *AnimationTrackEditor::get_edit_menu() {
-	return edit;
 }
 
 void AnimationTrackEditor::cleanup() {

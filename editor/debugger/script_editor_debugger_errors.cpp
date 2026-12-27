@@ -7,6 +7,8 @@
 #include "core/version.h"
 #include "editor/debugger/debugger_text.h"
 #include "editor/debugger/script_editor_debugger.h"
+#include "editor/editor_log.h"
+#include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/button.h"
@@ -146,6 +148,20 @@ void ScriptEditorDebugger::_msg_error(uint64_t in_thread_id, const Array &in_dat
 	row->set_tooltip_text(0, tooltip);
 	row->set_tooltip_text(1, tooltip);
 	_count_error(oe.warning);
+	_log_error(oe);
+}
+
+void ScriptEditorDebugger::_log_error(const DebuggerMarshalls::OutputError &in_error) {
+	// An error raised outside the project points at the script that was running.
+	String file = in_error.source_file;
+	int line = in_error.source_line;
+	if (!file.begins_with("res://") && !in_error.callstack.is_empty()) {
+		file = in_error.callstack[0].file;
+		line = in_error.callstack[0].line;
+	}
+	const String message = in_error.error_descr.is_empty() ? in_error.error : in_error.error_descr;
+	const String text = vformat("[url]%s:%d[/url] - %s", file.replace("[", "[lb]"), line, message.replace("[", "[lb]"));
+	EditorNode::get_log()->add_game_message(text, in_error.warning ? EditorLog::MSG_TYPE_WARNING : EditorLog::MSG_TYPE_ERROR);
 }
 
 TreeItem *ScriptEditorDebugger::_add_error_row(const DebuggerMarshalls::OutputError &in_error) {

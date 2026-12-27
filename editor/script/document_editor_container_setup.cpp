@@ -14,7 +14,6 @@
 #include "editor/script/script_create_dialog.h"
 #include "editor/script/script_editor_plugin.h"
 #include "editor/script/syntax_highlighters.h"
-#include "editor/script/text_editor.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/shader/shader_create_dialog.h"
 #include "editor/themes/editor_scale.h"
@@ -307,7 +306,8 @@ void DocumentEditorContainer::_build_header() {
 	toggle_files_button->set_shortcut(ED_GET_SHORTCUT("script_editor/toggle_files_panel"));
 	toggle_files_button->connect(SCENE_NAME(toggled), member_callable(this, &DocumentEditorContainer::_toggle_files_pressed));
 	menu_hb->add_child(toggle_files_button);
-	const bool files_panel_shown = EditorSettings::get_singleton()->get_project_metadata("show_files_panel", config_section, true);
+	// The shader editor sits in a narrow card, so its file list starts hidden.
+	const bool files_panel_shown = EditorSettings::get_singleton()->get_project_metadata("show_files_panel", config_section, is_main_editor);
 	toggle_files_button->set_pressed_no_signal(files_panel_shown);
 	_toggle_files_pressed(files_panel_shown);
 

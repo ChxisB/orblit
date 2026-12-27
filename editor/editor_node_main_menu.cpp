@@ -6,19 +6,18 @@
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/file_system/editor_paths.h"
-#include "editor/settings/editor_command_palette.h"
 #include "editor/settings/editor_settings.h"
-#include "editor/themes/editor_scale.h"
 #include "editor/version_control/version_control_editor_plugin.h"
-#include "editor/widgets/editor_about.h"
-#include "editor/widgets/editor_title_bar.h"
-#include "scene/resources/prefab.h"
+#include "scene/ui/box_container.h" // IWYU pragma: keep. header_left is an HBoxContainer.
 #include "scene/ui/control.h"
 #include "scene/ui/menu_bar.h"
 #include "scene/ui/menu_button.h"
 #include "scene/ui/popup_menu.h"
-#include "startup/main.h"
 #include "systems/display/display_system.h"
+
+#ifdef ANDROID_ENABLED
+#include "editor/themes/editor_scale.h"
+#endif
 
 namespace {
 enum class RowKind {
@@ -373,12 +372,12 @@ void EditorNode::_create_compact_main_menu() {
 	// The spacer lines the menu icon up with the buttons of the touch actions panel.
 	menu_btn_spacer = heap_new(Control);
 	menu_btn_spacer->set_custom_minimum_size(Vector2(8, 0) * EDSCALE);
-	title_bar->add_child(menu_btn_spacer);
-	title_bar->move_child(menu_btn_spacer, left_menu_spacer->get_index() + 1);
+	header_left->add_child(menu_btn_spacer);
+	header_left->move_child(menu_btn_spacer, left_menu_spacer->get_index() + 1);
 #endif
-	title_bar->add_child(main_menu_button);
+	header_left->add_child(main_menu_button);
 	Control *anchor = menu_btn_spacer ? static_cast<Control *>(menu_btn_spacer) : static_cast<Control *>(left_menu_spacer);
-	title_bar->move_child(main_menu_button, anchor->get_index() + 1);
+	header_left->move_child(main_menu_button, anchor->get_index() + 1);
 }
 
 void EditorNode::_create_main_menu_bar() {
@@ -397,8 +396,8 @@ void EditorNode::_create_main_menu_bar() {
 			main_menu_bar->add_child(menu);
 		}
 	}
-	title_bar->add_child(main_menu_bar);
-	title_bar->move_child(main_menu_bar, left_menu_spacer->get_index() + 1);
+	header_left->add_child(main_menu_bar);
+	header_left->move_child(main_menu_bar, left_menu_spacer->get_index() + 1);
 }
 
 void EditorNode::_update_main_menu_type() {

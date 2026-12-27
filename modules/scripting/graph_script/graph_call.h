@@ -48,6 +48,7 @@ class GraphCall : public RefCounted {
 	int64_t ran = 0;
 	bool returned = false;
 	bool failed = false;
+	int failed_step = -1;
 	bool suspended = false;
 	// What a suspended call waits for.
 	ObjectID emitter;
@@ -84,6 +85,9 @@ public:
 	// The step the call runs, or is about to run. When none is due, it is the step of the frame
 	// that resumes.
 	const GraphCompiledStep &get_running_step() const { return get_step(current >= 0 ? current : stack[stack.size() - 1].step); }
+	// The id of the step a person should look at. A value step that fails is not the one running,
+	// which only reads it.
+	int get_shown_step_id() const { return failed_step >= 0 ? failed_step : get_running_step().id; }
 	// What the debugger shows of a call: the arguments, then the locals, each in the order the
 	// function declares them.
 	void list_locals(List<String> *out_names, List<Variant> *out_values) const;

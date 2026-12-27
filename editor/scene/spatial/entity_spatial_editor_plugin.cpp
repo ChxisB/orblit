@@ -17,10 +17,11 @@
 #include "editor/scene/spatial/entity_spatial_editor_viewport.h"
 #include "editor/scene/spatial/gizmos/physics/collision_shape_spatial_gizmo_plugin.h"
 #include "editor/settings/editor_settings.h"
-#include "editor/widgets/editor_spin_slider.h"
+#include "editor/widgets/editor_tool_shelf.h"
+#include "editor/widgets/floating_view.h"
 #include "editor/widgets/tool_dock.h"
-#include "scene/spatial/light_spatial.h"
-#include "scene/spatial/world_environment.h"
+#include "scene/spatial/light_spatial.h" // IWYU pragma: keep. The preview sun is a DirectionalLight3D.
+#include "scene/spatial/world_environment.h" // IWYU pragma: keep. The preview sky is a WorldEnvironment.
 #include "scene/stage/stage.h"
 #include "scene/ui/color_picker.h"
 #include "scene/ui/flow_container.h"
@@ -30,10 +31,6 @@
 #include "scene/ui/popup_menu.h"
 #include "scene/ui/spin_box.h"
 #include "systems/rendering/rendering_system.h"
-
-#ifdef MODULE_TEXTURE_STREAMING_ENABLED
-#include "modules/rendering/texture_streaming/texture_streaming.h"
-#endif
 
 using namespace Entity3DEditorConstants;
 
@@ -75,8 +72,13 @@ Entity3DEditor::Entity3DEditor() {
 	editor_selection->add_editor_plugin(this);
 
 	// The toolbars float over the viewports against one side. They wrap as the space narrows.
+	// It can float outside this editor, so it is the shortcut context of its own tools.
+	// shortcut: the tool and view menu keys do nothing while focus is in an add-on's side panel.
+	// Give the panel its own actions if an add-on needs them.
 	tool_dock = heap_new(ToolDock);
-	tool_dock->set_v_size_flags(SIZE_EXPAND_FILL);
+	floating_view = heap_new(FloatingView(tool_dock));
+	floating_view->set_v_size_flags(SIZE_EXPAND_FILL);
+	floating_view->connect(SCENE_NAME(resized), member_callable(this, &Entity3DEditor::update_view_fill));
 	FlowContainer *toolbar = tool_dock->get_flow();
 
 	_build_tool_buttons(toolbar);
@@ -230,6 +232,7 @@ void Entity3DEditor::_on_editor_settings_changed() {
 		_update_selection_box_colors();
 		gizmo_view_rotation_scale = GIZMO_CIRCLE_SIZE * (float)GET_EDITOR_SETTING("editors/spatial/view_plane_rotation_gizmo_scale");
 		_apply_toolbar_side();
+		tool_shelf->apply();
 
 		// The grid color is part of the grid meshes, so they are built again.
 		_finish_grid();

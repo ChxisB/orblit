@@ -12,10 +12,9 @@
 #include "editor/widgets/editor_icon_manager.h"
 #include "scene/ui/button.h"
 #include "scene/ui/dialogs.h"
+#include "scene/ui/line_edit.h" // IWYU pragma: keep. The transform fields are LineEdits.
 #include "scene/ui/menu_button.h"
-#include "scene/ui/option_button.h"
 #include "scene/ui/popup_menu.h"
-#include "scene/ui/spin_box.h"
 #include "systems/rendering/rendering_system.h"
 
 using EntityPanelRules::ViewLayout;
@@ -379,6 +378,8 @@ void Entity3DEditor::_menu_item_pressed(int in_option) {
 			update_transform_gizmo();
 			break;
 	}
+
+	update_view_fill();
 }
 
 void Entity3DEditor::_toggle_maximize_view(Object *in_viewport) {

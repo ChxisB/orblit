@@ -11,11 +11,10 @@
 #include "editor/plugins/editor_plugin_list.h"
 #include "editor/scene/canvas_item_editor_plugin.h"
 #include "editor/scene/canvas_item_editor_rules.h"
-#include "editor/scene/ui/control_editor_plugin.h"
+#include "editor/scene/ui/control_editor_plugin.h" // IWYU pragma: keep. The editor connects to the ControlEditorToolbar.
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
-#include "editor/widgets/editor_toolbar_group.h"
 #include "editor/widgets/editor_zoom_widget.h"
 #include "scene/debugger/canvas_item_manipulator.h"
 #include "scene/planar/skeleton_planar.h"
@@ -30,6 +29,12 @@
 namespace {
 
 using namespace CanvasItemEditorRules;
+
+void record_change(AnimationPlayerEditor *in_editor, CanvasItem *in_item, const Dictionary &in_before) {
+	for (const StringName &property : keyable_changes(in_item, in_before)) {
+		in_editor->note_change(in_item, property);
+	}
+}
 
 [[nodiscard]] String key_name(KeyModifierMask in_modifier) {
 	return keycode_get_string((Key)in_modifier);
@@ -527,6 +532,23 @@ void CanvasItemEditor::_add_commit_steps(const List<CanvasItem *> &in_items, boo
 	}
 }
 
+void CanvasItemEditor::_record_drags(const List<CanvasItem *> &in_items, bool in_commit_bones) {
+	AnimationPlayerEditor *animation_editor = AnimationPlayerEditor::get_singleton();
+	for (CanvasItem *item : in_items) {
+		CanvasItemEditorSelectedItem *selected_item = editor_selection->get_node_editor_data<CanvasItemEditorSelectedItem>(item);
+		CONTINUE_IF(!selected_item);
+		record_change(animation_editor, item, selected_item->undo_state);
+		if (!in_commit_bones) {
+			continue;
+		}
+		CanvasItem *ancestor = item;
+		for (const Dictionary &saved : selected_item->pre_drag_bones_undo_state) {
+			ancestor = Object::cast_to<CanvasItem>(ancestor->get_parent());
+			record_change(animation_editor, ancestor, saved);
+		}
+	}
+}
+
 void CanvasItemEditor::_commit_canvas_state_requested(const Array &in_selection, const String &in_message, bool in_commit_bones) {
 	message = "";
 
@@ -542,6 +564,10 @@ void CanvasItemEditor::_commit_canvas_state_requested(const Array &in_selection,
 	undo_redo->add_undo_method(viewport, "queue_redraw");
 	undo_redo->commit_action();
 
+	if (AnimationPlayerEditor::get_singleton()->is_recording()) {
+		_record_drags(modified, in_commit_bones);
+		return;
+	}
 	if (!key_auto_insert_button->is_pressed() || !key_auto_insert_button->is_visible_in_stage()) {
 		return;
 	}

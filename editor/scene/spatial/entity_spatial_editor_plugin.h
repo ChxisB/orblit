@@ -33,6 +33,8 @@ class PanelContainer;
 class FlowContainer;
 class HSplitContainer;
 class VSplitContainer;
+class EditorToolShelf;
+class FloatingView;
 class ToolDock;
 class ConfirmationDialog;
 class AcceptDialog;
@@ -246,6 +248,8 @@ private:
 
 	// Toolbar and menus.
 	ToolDock *tool_dock = nullptr;
+	FloatingView *floating_view = nullptr;
+	EditorToolShelf *tool_shelf = nullptr;
 	MenuButton *view_layout_menu = nullptr;
 	MenuButton *transform_menu = nullptr;
 	MenuButton *snap_menu = nullptr;
@@ -387,6 +391,7 @@ private:
 	void _update_tool_tooltips();
 	void _toolbar_side_chosen(int in_side);
 	void _apply_toolbar_side();
+	void _fill_tool_shelf();
 	void _update_dock_inset();
 	void _update_context_toolbar();
 
@@ -467,6 +472,10 @@ protected:
 
 public:
 	static Entity3DEditor *get_singleton() { return singleton; }
+
+	// The viewports and their toolbar, which the editor floats over a layer behind its panels.
+	[[nodiscard]] FloatingView *get_floating_view() const { return floating_view; }
+	void update_view_fill();
 
 	static Size2i get_camera_viewport_size(Camera3D *in_camera);
 

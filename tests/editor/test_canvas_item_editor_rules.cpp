@@ -8,6 +8,7 @@ TEST_FORCE_LINK(test_canvas_item_editor_rules)
 #ifdef TOOLS_ENABLED
 
 #include "editor/scene/canvas_item_editor_rules.h"
+#include "scene/ui/control.h"
 
 namespace TestCanvasItemEditorRules {
 
@@ -193,6 +194,25 @@ TEST_CASE("[Editor][CanvasItem] Only moves, resizes, scales and rotations key a 
 	CHECK(key_channels_for_drag(Drag::DRAG_SCALE_Y).scale);
 	CHECK_FALSE(key_channels_for_drag(Drag::DRAG_NONE).any());
 	CHECK_FALSE(key_channels_for_drag(Drag::DRAG_BOX_SELECTION).any());
+}
+
+TEST_CASE("[Editor][CanvasItem] A drag names only the properties it changed") {
+	Control *control = heap_new(Control);
+	control->set_position(Point2(10, 20));
+	control->set_size(Size2(100, 40));
+	const Dictionary before = control->_edit_get_state();
+
+	control->set_scale(Size2(2, 2));
+	CHECK(keyable_changes(control, before) == Vector<StringName>{ "scale" });
+	CHECK(control->get_scale() == Size2(2, 2));
+
+	// A resize from the left moves the corner as well.
+	control->set_scale(Size2(1, 1));
+	control->set_position(Point2(0, 20));
+	control->set_size(Size2(110, 40));
+	CHECK(keyable_changes(control, before) == Vector<StringName>{ "position", "size" });
+
+	heap_delete(control);
 }
 
 TEST_CASE("[Editor][CanvasItem] Framing keeps a ten percent margin on the tighter side") {

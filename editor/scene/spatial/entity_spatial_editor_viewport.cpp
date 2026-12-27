@@ -13,7 +13,6 @@
 #include "scene/ui/label.h"
 #include "scene/ui/menu_button.h"
 #include "scene/ui/popup_menu.h"
-#include "scene/ui/subviewport_container.h"
 #include "systems/rendering/rendering_system.h"
 
 using namespace Entity3DEditorConstants;
@@ -169,6 +168,7 @@ void Entity3DEditorViewport::_guides_option(int in_id_arg) {
 	} else {
 		_set_guides(guide_flags, in_id_arg - CompositionGuides::GUIDE_MAX);
 	}
+	spatial_editor->update_view_fill();
 }
 
 void Entity3DEditorViewport::_set_guides(int in_flags_arg, int in_frame_arg) {
@@ -263,9 +263,7 @@ void Entity3DEditorViewport::_add_advanced_debug_draw_mode_item(const String &in
 	display_submenu->set_item_metadata(-1, item_data); // Tooltip is assigned in NOTIFICATION_TRANSLATION_CHANGED.
 }
 
-void Entity3DEditorViewport::set_dock_inset(Side in_side, int in_inset) {
-	overlay->set_offset(SIDE_LEFT, in_side == SIDE_LEFT ? in_inset : 0);
-	overlay->set_offset(SIDE_TOP, in_side == SIDE_TOP ? in_inset : 0);
-	overlay->set_offset(SIDE_RIGHT, in_side == SIDE_RIGHT ? -in_inset : 0);
-	overlay->set_offset(SIDE_BOTTOM, in_side == SIDE_BOTTOM ? -in_inset : 0);
+void Entity3DEditorViewport::set_overlay_margin(Side in_side, int in_margin) {
+	const bool far_side = in_side == SIDE_RIGHT || in_side == SIDE_BOTTOM;
+	overlay->set_offset(in_side, far_side ? -in_margin : in_margin);
 }

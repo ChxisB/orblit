@@ -508,6 +508,50 @@ TEST_CASE("[Stage][Editor][GraphScript] Bookmarks mark steps, keep their mark th
 	heap_delete(tab);
 }
 
+TEST_CASE("[Stage][Editor][GraphScript] The step a game is paused at is marked, in its own function only, until it runs again") {
+	Ref<Resource> script = make_found_script();
+	if (script.is_null()) {
+		MESSAGE("The graph script module is not built, so this check does nothing.");
+		return;
+	}
+	REQUIRE(int(script->call("add_function", "other")) == OK);
+	REQUIRE(int(script->call("add_step", "other", 10, "branch")) == OK);
+	GraphScriptEditor *tab = heap_new(GraphScriptEditor);
+	tab->set_edited_resource(script);
+	Stage::get_singleton()->get_root()->add_child(tab);
+	tab->set_size(Size2(1500, 700));
+	MessageQueue::get_singleton()->flush();
+
+	tab->set_paused_step("run", 10);
+	MessageQueue::get_singleton()->flush();
+	CHECK(find_node(tab, 10)->is_paused());
+	CHECK_FALSE(find_node(tab, 11)->is_paused());
+
+	SUBCASE("the same number in another function is not marked, and the mark is back on return") {
+		tab->show_step("other", 10);
+		MessageQueue::get_singleton()->flush();
+		CHECK_FALSE(find_node(tab, 10)->is_paused());
+
+		tab->show_step("run", 10);
+		MessageQueue::get_singleton()->flush();
+		CHECK(find_node(tab, 10)->is_paused());
+	}
+
+	SUBCASE("it stays in the middle while the canvas grows") {
+		tab->set_size(Size2(2200, 900));
+		MessageQueue::get_singleton()->flush();
+		const GraphEdit *graph = TestClicks::find_first<GraphEdit>(tab);
+		CHECK(find_node(tab, 10)->get_rect().get_center().distance_to(graph->get_size() / 2) < 2);
+	}
+
+	SUBCASE("the mark goes when the game runs again") {
+		tab->clear_paused_step();
+		CHECK_FALSE(find_node(tab, 10)->is_paused());
+	}
+
+	heap_delete(tab);
+}
+
 TEST_CASE("[Stage][Editor][GraphScript] The keys of the find bar work while the canvas has focus") {
 	GraphScriptEditor::register_shortcuts();
 	Ref<Resource> script = make_found_script();
@@ -992,6 +1036,33 @@ TEST_CASE("[Stage][Editor][GraphScript] Problems lists errors and warnings with 
 	problems->emit_signal(CACHED_NAME("item_clicked"), 1, Vector2(), int(MouseButton::LEFT));
 	MessageQueue::get_singleton()->flush();
 	CHECK(tabs->get_tab_title(tabs->get_current_tab()) == "run");
+	REQUIRE(find_node(tab, 2) != nullptr);
+	CHECK(find_node(tab, 2)->is_selected());
+
+	heap_delete(tab);
+}
+
+TEST_CASE("[Stage][Editor][GraphScript] Showing a step opens its function and selects it") {
+	const Ref<Resource> script = make_script();
+	if (script.is_null()) {
+		MESSAGE("The graph script module is not built, so this check does nothing.");
+		return;
+	}
+	REQUIRE(int(script->call("add_function", "run")) == OK);
+	REQUIRE(int(script->call("add_function", "stop")) == OK);
+	REQUIRE(int(script->call("add_step", "stop", 1, "entry")) == OK);
+	REQUIRE(int(script->call("add_step", "stop", 2, "input_action")) == OK);
+	GraphScriptEditor *tab = heap_new(GraphScriptEditor);
+	tab->set_edited_resource(script);
+	Stage::get_singleton()->get_root()->add_child(tab);
+	tab->set_size(Size2(900, 600));
+	MessageQueue::get_singleton()->flush();
+
+	tab->show_step("stop", 2);
+	MessageQueue::get_singleton()->flush();
+
+	const TabBar *tabs = TestClicks::find_first<TabBar>(tab);
+	CHECK(tabs->get_tab_title(tabs->get_current_tab()) == "stop");
 	REQUIRE(find_node(tab, 2) != nullptr);
 	CHECK(find_node(tab, 2)->is_selected());
 

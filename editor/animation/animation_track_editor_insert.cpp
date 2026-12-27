@@ -41,7 +41,7 @@ void AnimationTrackEditor::_ask_insert_confirmation(const AnimationInsertRules::
 	insert_confirm->popup_centered();
 }
 
-void AnimationTrackEditor::commit_insert_queue() {
+AnimationInsertRules::InsertSummary AnimationTrackEditor::_summarize_insert_queue() const {
 	Vector<AnimationInsertRules::InsertCandidate> candidates;
 	for (const InsertData &to_insert : insert_data) {
 		AnimationInsertRules::InsertCandidate candidate;
@@ -51,14 +51,31 @@ void AnimationTrackEditor::commit_insert_queue() {
 		candidate.query = to_insert.query;
 		candidates.push_back(candidate);
 	}
-	const AnimationInsertRules::InsertSummary summary = AnimationInsertRules::summarize_inserts(candidates);
+	return AnimationInsertRules::summarize_inserts(candidates);
+}
+
+void AnimationTrackEditor::_insert_queued(const AnimationInsertRules::InsertSummary &in_summary) {
+	const bool reset_allowed = !_is_reset_blocked() && in_summary.any_resettable;
+	_insert_track(reset_allowed && GET_EDITOR_SETTING("editors/animation/default_create_reset_tracks"), in_summary.all_bezier && GET_EDITOR_SETTING("editors/animation/default_create_bezier_tracks"));
+}
+
+void AnimationTrackEditor::record_insert_queue() {
+	// An empty queue would leave an empty step in the undo history.
+	if (!insert_data.is_empty()) {
+		_insert_queued(_summarize_insert_queue());
+	}
+	insert_queue = false;
+}
+
+void AnimationTrackEditor::commit_insert_queue() {
+	const AnimationInsertRules::InsertSummary summary = _summarize_insert_queue();
 	const bool reset_allowed = !_is_reset_blocked() && summary.any_resettable;
 
 	const bool confirm_setting = GET_EDITOR_SETTING("editors/animation/confirm_insert_track");
 	if (AnimationInsertRules::needs_insert_confirmation(Input::get_singleton()->is_key_pressed(Key::SHIFT), confirm_setting, summary.new_track_count)) {
 		_ask_insert_confirmation(summary, reset_allowed, confirm_setting);
 	} else {
-		_insert_track(reset_allowed && GET_EDITOR_SETTING("editors/animation/default_create_reset_tracks"), summary.all_bezier && GET_EDITOR_SETTING("editors/animation/default_create_bezier_tracks"));
+		_insert_queued(summary);
 	}
 
 	insert_queue = false;
@@ -255,15 +272,58 @@ void AnimationTrackEditor::insert_node_value_key(Entity *in_node_arg, const Stri
 	if (queued || in_only_if_exists) {
 		return;
 	}
+	_queue_new_value_track(property_path, in_property, value, in_advance);
+}
 
+void AnimationTrackEditor::_queue_new_value_track(const EntityPath &in_path, const String &in_property, const Variant &in_value, bool in_advance) {
 	InsertData to_insert;
-	to_insert.path = property_path;
+	to_insert.path = in_path;
 	to_insert.track_idx = -1;
-	to_insert.value = value;
+	to_insert.value = in_value;
 	to_insert.type = Animation::TYPE_VALUE;
 	to_insert.query = vformat(TTR("property '%s'"), in_property);
 	to_insert.advance = in_advance;
 	_query_insert(to_insert);
+}
+
+// A node that already has 3D position, rotation or scale tracks keeps using them.
+bool AnimationTrackEditor::_record_transform_3d(Entity *in_node, const String &in_property) {
+	Entity3D *spatial = Object::cast_to<Entity3D>(in_node);
+	if (!spatial) {
+		return false;
+	}
+
+	Animation::TrackType type = Animation::TYPE_POSITION_3D;
+	Variant value = spatial->get_position();
+	if (in_property == "rotation") {
+		type = Animation::TYPE_ROTATION_3D;
+		value = spatial->get_basis().get_rotation_quaternion();
+	} else if (in_property == "scale") {
+		type = Animation::TYPE_SCALE_3D;
+		value = spatial->get_scale();
+	} else if (in_property != "position") {
+		return false;
+	}
+
+	if (!has_transform_3d_track(spatial, "", type)) {
+		return false;
+	}
+	insert_transform_3d_key(spatial, "", type, value);
+	return true;
+}
+
+void AnimationTrackEditor::record_value(Entity *in_node, const String &in_property) {
+	RETURN_IF_NULL(root);
+	if (_record_transform_3d(in_node, in_property)) {
+		return;
+	}
+
+	const Vector<StringName> subpath = EntityPath(in_property).get_as_property_path().get_subnames();
+	const Variant value = in_node->get_indexed(subpath);
+	const EntityPath path = String(root->get_path_to(in_node, true)) + ":" + in_property;
+	if (!_queue_existing_track_inserts(path, in_property, value, false)) {
+		_queue_new_value_track(path, in_property, value, false);
+	}
 }
 
 void AnimationTrackEditor::insert_value_key(const String &in_property, bool in_advance) {

@@ -179,6 +179,8 @@ class CodeTextEditor : public VBoxContainer {
 	bool code_complete_enabled = true;
 
 	float zoom_factor = 1.0f;
+	// Set for a column with no room for the minimap or long lines.
+	bool narrow_column = false;
 
 	bool preview_navigation_change = false;
 	Dictionary previous_state;
@@ -254,6 +256,9 @@ public:
 	/// Toggle inline comment on currently selected lines, or on current line if nothing is selected,
 	/// by adding or removing comment delimiter
 	void toggle_inline_comment(const String &delimiter);
+
+	// Wraps long lines and drops the minimap, whatever the settings say.
+	void fit_narrow_column();
 
 	void toggle_bookmark();
 	void goto_next_bookmark();

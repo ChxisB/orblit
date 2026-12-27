@@ -9,11 +9,10 @@
 #include "scene/stage/window.h"
 #include "systems/display/display_system.h"
 
-static constexpr int PILL_ROW_HEIGHT = 52;
-static constexpr int STRIP_HEIGHT = 36;
+static constexpr int ROW_HEIGHT = 36;
 
-int EditorTitleBar::get_row_height(bool in_has_pills, int in_window_buttons_bottom) {
-	return MAX(in_window_buttons_bottom, EDSCALE_RND(in_has_pills ? PILL_ROW_HEIGHT : STRIP_HEIGHT));
+int EditorTitleBar::get_row_height(int in_window_buttons_bottom) {
+	return MAX(in_window_buttons_bottom, EDSCALE_RND(ROW_HEIGHT));
 }
 
 void EditorTitleBar::gui_input(const Ref<InputEvent> &in_event) {

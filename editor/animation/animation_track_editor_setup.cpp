@@ -125,29 +125,6 @@ void AnimationTrackEditor::_build_main_panel() {
 	timeline_scroll->add_child(timeline_vbox);
 	timeline_vbox->set_v_size_flags(SIZE_EXPAND_FILL);
 	timeline_vbox->set_h_size_flags(SIZE_EXPAND_FILL);
-
-	info_message_vbox = heap_new(VBoxContainer);
-	main_panel->add_child(info_message_vbox);
-	info_message_vbox->set_alignment(AlignmentMode::ALIGNMENT_CENTER);
-	info_message_vbox->set_v_size_flags(SIZE_EXPAND_FILL);
-	info_message_vbox->set_h_size_flags(SIZE_EXPAND_FILL);
-
-	info_message = heap_new(Label);
-	info_message_vbox->add_child(info_message);
-	info_message->set_focus_mode(FOCUS_ACCESSIBILITY);
-	info_message->set_text(TTRC("Select an AnimationPlayer node to create and edit animations."));
-	info_message->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
-	info_message->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
-	info_message->set_autowrap_mode(TextSystem::AUTOWRAP_WORD_SMART);
-	info_message->set_custom_minimum_size(Size2(100 * EDSCALE, 0));
-	info_message->set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_KEEP_SIZE, 8 * EDSCALE);
-
-	add_animation_player = heap_new(Button);
-	info_message_vbox->add_child(add_animation_player);
-	add_animation_player->set_text(TTRC("Add AnimationPlayer"));
-	add_animation_player->set_tooltip_text(TTRC("Add a new AnimationPlayer node to the scene."));
-	add_animation_player->set_h_size_flags(SIZE_SHRINK_CENTER);
-	add_animation_player->connect(SCENE_NAME(pressed), member_callable(this, &AnimationTrackEditor::_add_animation_player));
 }
 
 void AnimationTrackEditor::_build_timeline() {
@@ -623,6 +600,7 @@ AnimationTrackEditor::AnimationTrackEditor() {
 	_build_zoom_tools(bottom_bar);
 
 	_build_edit_menu();
+	bottom_bar->add_child(edit);
 	_build_pickers();
 	_build_insert_dialog();
 

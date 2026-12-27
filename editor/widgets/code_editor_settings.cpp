@@ -1,7 +1,6 @@
 /**************************************************************************/
 /*  code_editor_settings.cpp                                              */
 
-#include "core/object/callable_mp.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/settings/editor_settings.h"
@@ -86,6 +85,12 @@ void style_alert_button(Button *in_button, const Ref<Texture2D> &in_icon, const 
 
 } //namespace
 
+void CodeTextEditor::fit_narrow_column() {
+	narrow_column = true;
+	text_editor->set_draw_minimap(false);
+	text_editor->set_line_wrapping_mode(TextEdit::LINE_WRAPPING_BOUNDARY);
+}
+
 void CodeTextEditor::update_editor_settings() {
 	completion_font_color = GET_EDITOR_SETTING("text_editor/theme/highlighting/completion_font_color");
 	completion_comment_color = GET_EDITOR_SETTING("text_editor/theme/highlighting/comment_color");
@@ -96,6 +101,9 @@ void CodeTextEditor::update_editor_settings() {
 		(text_editor->*setting.setter)(GET_EDITOR_SETTING(setting.key));
 	}
 	apply_value_settings(text_editor);
+	if (narrow_column) {
+		fit_narrow_column();
+	}
 	apply_line_length_guidelines(text_editor);
 	set_indent_using_spaces(GET_EDITOR_SETTING("text_editor/behavior/indent/type"));
 

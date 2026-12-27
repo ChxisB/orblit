@@ -50,7 +50,9 @@ void Entity3DEditorViewport::_draw() {
 	EditorNode::get_singleton()->get_editor_plugins_over()->forward_3d_draw_over_viewport(surface);
 	EditorNode::get_singleton()->get_editor_plugins_force_over()->forward_3d_force_draw_over_viewport(surface);
 
-	if (surface->has_focus() || rotation_control->has_focus()) {
+	// A ring around a view that fills the window would run under every panel.
+	const bool fills_window = surface->get_global_rect().encloses(get_viewport()->get_visible_rect());
+	if (!fills_window && (surface->has_focus() || rotation_control->has_focus())) {
 		const Rect2 frame = Rect2(Point2(), surface->get_size());
 		get_theme_stylebox(CACHED_NAME("FocusViewport"), EditorStringName(EditorStyles))->draw(surface->get_canvas_item(), frame);
 	}
@@ -91,7 +93,7 @@ void Entity3DEditorViewport::_draw_message() {
 	const RID canvas = surface->get_canvas_item();
 	const Ref<Font> font = get_theme_font(SCENE_NAME(font), CACHED_NAME("Label"));
 	const int font_size = get_theme_font_size(SCENE_NAME(font_size), CACHED_NAME("Label"));
-	const Point2 position = Point2(10 * EDSCALE, get_size().y - 14 * EDSCALE);
+	const Point2 position = overlay->get_position() + Point2(10 * EDSCALE, overlay->get_size().y - 14 * EDSCALE);
 
 	// Two dark copies at an offset give the text an outline that reads on any scene.
 	font->draw_string(canvas, position + Point2(1, 1), message, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0, 0, 0, 0.8));

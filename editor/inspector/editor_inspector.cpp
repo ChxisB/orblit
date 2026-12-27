@@ -145,6 +145,8 @@ void EditorInspector::register_members() {
 	ADD_SIGNAL(MethodInfo("resource_selected", PropertyInfo(Variant::OBJECT, "resource", PROPERTY_HINT_RESOURCE_TYPE, Resource::get_static_class_name()), PropertyInfo(Variant::STRING, "path")));
 	ADD_SIGNAL(MethodInfo("object_id_selected", PropertyInfo(Variant::INT, "id")));
 	ADD_SIGNAL(MethodInfo("property_edited", property_arg));
+	// Only a change the user made here. Undo and redo emit property_edited alone.
+	ADD_SIGNAL(MethodInfo("property_user_edited", property_arg));
 	ADD_SIGNAL(MethodInfo("property_toggled", property_arg, PropertyInfo(Variant::BOOL, "checked")));
 	ADD_SIGNAL(MethodInfo("edited_object_changed"));
 	ADD_SIGNAL(MethodInfo("restart_requested"));

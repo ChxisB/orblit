@@ -156,16 +156,18 @@ TEST_CASE("[Editor][EditorDepth] An island holds one frame, and its inner corner
 	CHECK(ring->get_corner_radius(CORNER_TOP_LEFT) - width == island_radius - pad);
 	CHECK(ring->get_border_color() == island->get_bg_color());
 
-	// The scene tabs and the main screen draw no box. The tab pill and the viewport sit one gap apart.
+	// The scene tabs and the main screen draw no box. The tabs sit in the title bar.
 	REQUIRE(theme->has_stylebox("SceneTabsBackground", "EditorStyles"));
 	const Ref<StyleBox> tabs = theme->get_stylebox("SceneTabsBackground", "EditorStyles");
 	CHECK(Ref<StyleBoxEmpty>(tabs).is_valid());
 	CHECK(Ref<StyleBoxEmpty>(theme->get_stylebox("Content", "EditorStyles")).is_valid());
 	const Ref<StyleBoxFlat> group = theme->get_stylebox("tab_group", "TabBar");
 	const int grow = group->get_expand_margin(SIDE_LEFT);
-	CHECK(island->get_content_margin(SIDE_LEFT) + tabs->get_content_margin(SIDE_LEFT) - grow == pad);
-	CHECK(island->get_content_margin(SIDE_TOP) + tabs->get_content_margin(SIDE_TOP) - grow == pad);
-	CHECK(tabs->get_content_margin(SIDE_BOTTOM) - grow == pad);
+	// The tab group grows past its tabs, so the strip keeps that room. Nothing sits above the viewport.
+	for (const Side side : { SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM }) {
+		CHECK(tabs->get_content_margin(side) == grow);
+		CHECK(island->get_content_margin(side) == pad);
+	}
 
 	// An open bottom panel and its tabs are one island.
 	REQUIRE(theme->has_stylebox("BottomPanelOpenBar", "EditorStyles"));

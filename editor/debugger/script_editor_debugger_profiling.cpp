@@ -3,6 +3,7 @@
 
 #include "core/object/callable_mp.h"
 #include "editor/debugger/debugger_metrics.h"
+#include "editor/debugger/editor_debugger_speed.h"
 #include "editor/debugger/editor_expression_evaluator.h"
 #include "editor/debugger/editor_performance_profiler.h"
 #include "editor/debugger/editor_profiler.h"
@@ -77,6 +78,7 @@ void ScriptEditorDebugger::_msg_performance_profile_frame(uint64_t in_thread_id,
 		values.write[i] = in_data_arg[i];
 	}
 	performance_profiler->add_profile_frame(values);
+	speed->show_frame(values);
 }
 
 // The custom monitors the game has registered.

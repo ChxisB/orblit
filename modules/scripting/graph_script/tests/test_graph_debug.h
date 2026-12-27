@@ -31,6 +31,8 @@ struct Stop {
 	// Each level as "function:step", the innermost first.
 	String stack;
 	String source;
+	// Where an error raised here would be placed, as "source:step".
+	String place;
 	Dictionary locals;
 	Dictionary members;
 	// The value of each probe the debugger asked for at this stop, and whether reading them moved
@@ -127,6 +129,10 @@ private:
 			stop.stack += (level == 0 ? "" : " ") + vformat("%s:%d", in_language.debug_get_stack_level_function(level), in_language.debug_get_stack_level_line(level));
 		}
 		stop.source = in_language.debug_get_stack_level_source(0);
+		const Vector<ScriptLanguage::StackInfo> frames = in_language.debug_get_current_stack_info();
+		if (!frames.is_empty()) {
+			stop.place = vformat("%s:%d", frames[0].file, frames[0].line);
+		}
 		_probe(stop);
 		List<String> names;
 		List<Variant> values;
@@ -369,6 +375,30 @@ TEST_CASE("[Stage][GraphScript] A failing call breaks when the debugger asks for
 		CHECK(debugger.stops.is_empty());
 	}
 	ProjectSettings::get_singleton()->set_setting(BUDGET_SETTING, 1000000);
+	heap_delete(entity);
+}
+
+// A value step fails while the step that reads it runs. The one that failed is the one to look at.
+TEST_CASE("[Stage][GraphScript] An error is placed at the step that failed") {
+	Graph graph("go");
+	graph.add(1, "entry");
+	graph.add(2, "entity_at_path");
+	graph.set(2, "path", "\"Missing\"");
+	graph.add(3, "return");
+	graph.wire(2, OUT_PORT, 3, VALUE);
+	graph.wire(1, THEN, 3, RUN);
+
+	Entity *entity = attach(graph.script);
+	{
+		FakeDebugger debugger;
+		ErrorDetector errors;
+		MUTE_ERROR_PRINTING;
+		entity->call("go");
+		UNMUTE_ERROR_PRINTING;
+		REQUIRE(debugger.stops.size() == 1);
+		CHECK(debugger.stops[0].stack == "go:2");
+		CHECK(debugger.stops[0].place == GraphDebug::make_source(graph.script->get_path(), "go") + ":2");
+	}
 	heap_delete(entity);
 }
 

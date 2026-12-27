@@ -59,7 +59,7 @@ void list_breakpoint(Tree *in_tree, const String &in_path, int in_line, bool in_
 void ScriptEditorDebugger::_build_breakpoints_tree(Control *in_parent) {
 	Tree *tree = heap_new(Tree);
 	stack.breakpoints = tree;
-	tree->set_custom_minimum_size(Size2(100, 0) * EDSCALE);
+	tree->set_custom_minimum_size(Size2(0, 96) * EDSCALE);
 	tree->set_h_size_flags(SIZE_EXPAND_FILL);
 	tree->set_column_titles_visible(true);
 	tree->set_column_title(0, TTRC("Breakpoints"));
@@ -89,6 +89,7 @@ void ScriptEditorDebugger::set_breakpoint(const String &in_path, int in_line, bo
 	const Array msg = { in_path, in_line, in_enabled };
 	_put_msg("breakpoint", msg, _debugging_or_main_thread());
 	list_breakpoint(stack.breakpoints, in_path, in_line, in_enabled);
+	_update_stop_places();
 }
 
 // The script editor owns breakpoints. It hears of the change here and calls
