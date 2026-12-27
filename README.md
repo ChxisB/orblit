@@ -37,7 +37,7 @@ Linux, Windows and macOS.
 ## At a glance
 
 These are the questions teams ask before they choose an engine. The answers
-describe Orblit 2.4.1.
+describe Orblit 2.8.0.
 
 | Question | Answer |
 | --- | --- |
@@ -208,7 +208,8 @@ does not do.
 | Clustered lights | Shades each pixel with only the lights near it | On |
 | Automatic batching | Draws copies of one mesh and material together | On |
 | `MultiMesh` | Draws thousands of copies in one call, with indirect draws if you want them | Opt in |
-| Mesh LOD | Drops triangles as a mesh gets smaller on screen | On |
+| Mesh LOD | Drops triangles as a mesh gets smaller on screen. Far trees also draw fewer twigs and leaves | On |
+| GPU culling | The graphics card skips unseen copies in a `MultiMesh` of 1,024 or more. Forward+ and Mobile only | On |
 | Visibility ranges | Swaps far groups for a simple stand-in | Opt in |
 | Frustum culling | Skips what is off screen, on several threads in big scenes | On |
 | Occlusion culling | Skips what is behind walls. Runs on the CPU | Opt in |
@@ -216,6 +217,8 @@ does not do.
 | Texture streaming | Loads only the detail in view, within a memory budget | Opt in |
 | Pipeline precompile | Builds shaders at load and draws with a general one until they are ready | On |
 | Upscaling | FSR 1, FSR 2 and MetalFX, plus variable rate shading | Opt in |
+| Quality tiers | Five tiers from Potato to Ultra set the render costs to suit the machine | Opt in |
+| Dynamic resolution | Lowers and raises the 3D render scale to hold a target frame rate | Opt in |
 | Swarm | Keeps thousands of objects in packed tables. C++ systems can run on worker threads | Opt in |
 | Process groups | Run the callbacks of a group of entities on worker threads | Opt in |
 
@@ -237,18 +240,26 @@ nothing in a frame.
 
 ## What else is in it
 
-- **World building:** terrain, voxels, tile maps, block-out shapes, water and a
-  day and night sky.
+- **World building:** terrain with grass, voxels, tile maps, block-out shapes and
+  a day and night sky.
+- **Water:** lakes, rivers and an ocean to the horizon, with reflections, ripples
+  and floating bodies.
+- **Weather:** rain, snow, wet ground and lightning. One wind moves trees, grass,
+  water and clouds.
+- **Buildings:** flat windows that show rooms behind them.
 - **Gameplay:** first and third person controllers, camera shots, quests,
   inventory, attributes, interaction and input rebinding.
 - **Networking:** sessions with host and join over ENet or WebSocket,
-  replication, rollback, host migration and WebRTC peers.
+  replication, rollback, host migration and WebRTC peers. There is also a Photon
+  transport. It needs the Photon SDK and has not run against a real Photon server.
 - **Animation:** players, blend trees and state machines.
 - **Audio:** buses, effects and positional sound.
 - **Interface:** containers, controls, rich text and themes.
 - **Import:** glTF, FBX, Blend, Collada, OBJ, SVG, common image formats, WAV, MP3
   and Ogg.
 - **XR:** OpenXR, WebXR and visionOS.
+- **AI assistants:** an MCP server in the editor. An assistant can edit the
+  project, run the game and take screenshots. It is off until you turn it on.
 
 ## Platforms
 
