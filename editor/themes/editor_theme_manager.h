@@ -129,6 +129,7 @@ private:
 	static Ref<EditorTheme> _create_base_theme(const Ref<EditorTheme> &in_old_theme);
 	static void _populate_text_editor_styles(const Ref<EditorTheme> &in_theme, const ThemeConfiguration &in_config);
 	static void _populate_visual_shader_styles(const Ref<EditorTheme> &in_theme);
+	static void _populate_dock_styles(const Ref<EditorTheme> &in_theme, const ThemeConfiguration &in_config);
 
 	static void _reset_dirty_flag();
 
