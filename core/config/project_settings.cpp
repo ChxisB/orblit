@@ -8,7 +8,7 @@
 #include "core/object/class_registry.h"
 #include "core/object/message_queue.h"
 #include "core/os/os.h"
-#include "core/variant/typed_array.h"
+#include "core/variant/typed_array.h" // IWYU pragma: keep. `TypedArray` return types.
 
 // One setting as the inspector lists it, sorted by the setting's place and then by name.
 struct ListedProjectSetting {

@@ -9,7 +9,7 @@
 #include "core/io/resource_importer.h"
 #include "core/io/resource_loader_constants.h"
 #include "core/os/semaphore.h"
-#include "core/os/thread.h"
+#include "core/os/thread.h" // IWYU pragma: keep. The scans run on threads.
 #include "core/os/thread_safe.h"
 #include "editor/file_system/editor_file_system_cache.h"
 #include "editor/file_system/editor_file_system_rules.h"
