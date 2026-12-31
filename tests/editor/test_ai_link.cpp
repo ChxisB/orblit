@@ -224,7 +224,7 @@ TEST_CASE("[Editor][AiLink] A client that opens with initialize gets the version
 		params["protocolVersion"] = in_version_arg;
 		return Dictionary(_ask(server, "initialize", params)["result"]);
 	};
-	for (const String &known : { "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05" }) {
+	for (const char *known : { "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05" }) {
 		CHECK(String(open_with(known)["protocolVersion"]) == known);
 	}
 	CHECK(String(open_with("1999-01-01")["protocolVersion"]) == "2025-11-25");
@@ -287,7 +287,7 @@ TEST_CASE("[Editor][AiLink] A request that names its version is served without i
 TEST_CASE("[Editor][AiLink] A request that names its version is refused what that version leaves out") {
 	Tools tools;
 	AiMcpServer server(tools.catalog, "9.9.9");
-	for (const String &gone : { "initialize", "ping", "logging/setLevel", "subscriptions/listen" }) {
+	for (const char *gone : { "initialize", "ping", "logging/setLevel", "subscriptions/listen" }) {
 		CHECK(_get_code(_ask(server, gone, _make_params(NEWEST_VERSION))) == -32601);
 	}
 	CHECK(_get_code(_ask(server, "tools/call", _make_call("nothing"))) == -32602);
@@ -304,7 +304,7 @@ TEST_CASE("[Editor][AiLink] A version the server does not know is an error that 
 	Tools tools;
 	AiMcpServer server(tools.catalog, "9.9.9");
 	// The second one is known, but only to a client that opens with initialize.
-	for (const String &asked : { "1900-01-01", "2025-11-25" }) {
+	for (const char *asked : { "1900-01-01", "2025-11-25" }) {
 		const Dictionary reply = _ask(server, "server/discover", _make_params(asked));
 		CHECK(_get_code(reply) == -32022);
 		CHECK(int(reply["id"]) == 5);
