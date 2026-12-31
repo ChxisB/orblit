@@ -11,7 +11,8 @@
 		When the entity is ready it adds two internal [DirectionalLight3D] children, one for the sun and one for the moon. They are not saved with the scene. The sun light takes the colour of the sun after the air it crosses, so a low sun is red. It fades out at the horizon. The moon light follows the phase of the moon and is off in the day.
 		At night the sky shows stars. They come from a hash in the shader, so no picture is needed. They turn about the celestial pole, which stands at [member latitude] above the north horizon, and they shift with the season. They twinkle a little while the clock runs. By day they cost nothing. A bright moon hides the faint ones.
 		The sky is also the ambient light. At night the ambient light is a cool blue of strength [member night_ambient]. The entity sets the exposure of the [Environment] to open up as the light goes. It also sets the fog, which takes the colour of the horizon and leaves the sky itself alone. These settings overwrite the ones the [Environment] had. The entity changes the [Environment] in place and does not copy it. An [Environment] that two scenes share changes in both, and the file that holds it stores the sky. Give each scene its own. An [Environment] set after the entity is ready gets the sky the next time the sky updates.
-		The sky has two layers of cloud. The low layer is lit cumulus with a bright rim toward the sun and a dark base. The high layer is thin cirrus. The clouds are cut from a noise picture that the entity bakes once, so no picture is needed. They are drawn at half the resolution of the screen, and they hide the stars and the discs behind them. In a game the wind moves them, even when the clock is stopped. In the editor they stay still. With [member clouds_enabled] off, the shader has no cloud code and the sky pays nothing for them.
+		The sky has two layers of cloud. The low layer is cumulus with volume, between [member cloud_altitude] and [member cloud_thickness] above it. It shades itself, has a silver lining toward the sun and is lit from inside by lightning. The high layer is thin cirrus. The entity bakes the noise once, so no picture is needed. The clouds are drawn at half the resolution of the screen, and they hide the stars and the discs behind them.
+		In a game the clouds are seen from the camera of the sky's viewport, so it can climb into them and above them. The wind moves them, even when the clock is stopped. The reflections see them from the world origin and catch up every [code]10[/code] seconds of drift. In the editor they stay still and are seen from the origin. The camera can fly through the clouds. While it is near [member cloud_altitude] or above it, cloud also covers the things inside and below the layer. That costs GPU time only up there. The renderer cannot lay volumetric fog over that cloud, so the fog leaves the sky too: [member Environment.volumetric_fog_sky_affect] falls to [code]0[/code] as the camera climbs and returns as it comes down. With split screen, every view shares one camera position for the sky's clouds, the camera of the sky's viewport. [member QualityProfile.cloud_quality] sets how finely they are sampled. With [member clouds_enabled] off, the shader has no cloud code and the sky pays nothing for them.
 	</description>
 	<tutorials>
 	</tutorials>
@@ -20,7 +21,7 @@
 			<return type="void" />
 			<param index="0" name="seconds" type="float" />
 			<description>
-				Moves the clouds on by [param seconds] of real time with [member cloud_wind]. Moves the clock on too, so a day passes in [member day_length] seconds. A negative value moves both back. The clock does nothing while [member day_length] is [code]0[/code]. Nothing moves if [param seconds] is not finite. The sky moves on at most twice a second, because each move makes the engine draw its reflections again. Calls that add up to less than half a second wait, and take effect together with the call that crosses it. While a change from [method change_weather] runs, the sky moves on up to ten times a second.
+				Moves the clouds on by [param seconds] of real time with [member cloud_wind]. Moves the clock on too, so a day passes in [member day_length] seconds. A negative value moves both back. The clock does nothing while [member day_length] is [code]0[/code]. Nothing moves if [param seconds] is not finite. The clouds move on every call. The rest of the sky moves on at most twice a second, because each move makes the engine draw its reflections again. Calls that add up to less than half a second wait, and take effect together with the call that crosses it. While a change from [method change_weather] runs, the sky moves on up to ten times a second.
 			</description>
 		</method>
 		<method name="change_weather">
@@ -59,7 +60,7 @@
 			<return type="void" />
 			<param index="0" name="position" type="Vector3" />
 			<description>
-				Strikes [param position] now. A bolt comes down from the cloud, the world and the sky flash, [signal lightning_struck] is emitted and [signal thunder] follows. It does nothing in the editor, outside the tree or when [param position] is not finite. [member lightning] does not have to be above [code]0[/code].
+				Strikes [param position] now. A bolt comes down from [member cloud_altitude], the world and the sky flash, [signal lightning_struck] is emitted and [signal thunder] follows. It does nothing in the editor, outside the tree or when [param position] is not finite. [member lightning] does not have to be above [code]0[/code].
 			</description>
 		</method>
 	</methods>
@@ -74,10 +75,13 @@
 			The height of the base of the cumulus in meters. It is clamped from [code]100[/code] to [code]6000[/code]. Low cloud looks bigger and passes over the sky faster.
 		</member>
 		<member name="cloud_coverage" type="float" setter="set_cloud_coverage" getter="get_cloud_coverage" default="0.5">
-			How much of the sky the cumulus covers, from [code]0[/code] for a clear sky to [code]1[/code] for overcast. Values outside the range are clamped.
+			How much of the sky the cumulus covers, from [code]0[/code] for a clear sky to [code]1[/code] for overcast. Values outside the range are clamped. Over [code]0.45[/code] the sky at the horizon also dims, where the far clouds fade into the air.
 		</member>
 		<member name="cloud_density" type="float" setter="set_cloud_density" getter="get_cloud_density" default="1.0">
-			How thick the cumulus is. Thick cloud hides the sky and is dark at the base. A negative value becomes [code]0[/code].
+			How much light a meter of cumulus stops, where [code]1[/code] is normal. Dense cloud hides the sky and is dark at the base. A negative value becomes [code]0[/code].
+		</member>
+		<member name="cloud_thickness" type="float" setter="set_cloud_thickness" getter="get_cloud_thickness" default="900.0">
+			The meters from the base of the cumulus to its tallest top. It is clamped from [code]100[/code] to [code]6000[/code]. A thin layer makes flat cloud and a thick one makes towers.
 		</member>
 		<member name="cloud_wind" type="Vector2" setter="set_cloud_wind" getter="get_cloud_wind" default="Vector2(6, 2)">
 			How fast the clouds move, in meters a second along [code]X[/code] and [code]Z[/code]. The thin high cloud moves twice as fast. The clouds move in a game and stay still in the editor. A vector that is not finite is refused. While a [Wind3D] blows, clouds follow it instead.
@@ -107,7 +111,7 @@
 			The latitude in degrees, north positive. It is clamped from [code]-90[/code] to [code]90[/code].
 		</member>
 		<member name="lightning" type="float" setter="set_lightning" getter="get_lightning" default="0.0">
-			How many times a minute lightning strikes, on average. Strikes come at random, from [code]150[/code] to [code]2000[/code] meters around the camera of the sky's viewport, and take the highest collider there. A strike does not damage anything. Connect [signal lightning_struck] to do that. Nothing is made while it is [code]0[/code], and nothing strikes in the editor. It is clamped from [code]0[/code] to [code]60[/code].
+			How many times a minute lightning strikes, on average. Strikes come at random, from [code]150[/code] to [code]2000[/code] meters around the camera of the sky's viewport, and take the highest collider there. With nothing to hit, they land at a height of [code]0[/code], or just under a camera that is lower. A strike does not damage anything. Connect [signal lightning_struck] to do that. Nothing is made while it is [code]0[/code], and nothing strikes in the editor. It is clamped from [code]0[/code] to [code]60[/code].
 		</member>
 		<member name="longitude" type="float" setter="set_longitude" getter="get_longitude" default="0.0">
 			The longitude in degrees, east positive. It wraps into the range from [code]-180[/code] up to [code]180[/code].
@@ -159,6 +163,9 @@
 		</member>
 		<member name="sun_energy" type="float" setter="set_sun_energy" getter="get_sun_energy" default="1.0">
 			The strength of the sun light. The light at noon is a little under this, because the air takes some. A negative value becomes [code]0[/code].
+		</member>
+		<member name="sun_halo" type="float" setter="set_sun_halo" getter="get_sun_halo" default="0.76">
+			How tightly the haze glows around the sun and the moon. It is clamped from [code]0[/code] to [code]0.99[/code]. Near [code]0[/code] the glow spreads over the whole sky. A larger value pulls it into a smaller, brighter ring. [member haze] sets how much haze there is to glow.
 		</member>
 		<member name="sun_shadows" type="bool" setter="set_sun_shadows" getter="has_sun_shadows" default="true">
 			If [code]true[/code], the sun light casts shadows. The shadows turn round as the day runs.

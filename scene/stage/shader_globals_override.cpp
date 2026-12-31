@@ -4,6 +4,7 @@
 #include "shader_globals_override.h"
 
 #include "core/object/class_registry.h"
+#include "scene/resources/world_clouds.h"
 #include "scene/resources/world_weather.h"
 #include "scene/resources/world_wind.h"
 #include "scene/stage/stage.h"
@@ -72,7 +73,7 @@ void ShaderGlobalsOverride::_get_property_list(List<PropertyInfo> *in_list_arg) 
 	variables = RS::get_singleton()->global_shader_parameter_get_list();
 	for (int i = 0; i < variables.size(); i++) {
 		// The engine writes these every frame, so a scene value would only fight it.
-		if (WorldWind::is_shader_value(variables[i]) || WorldWeather::is_engine_value(variables[i])) {
+		if (WorldWind::is_shader_value(variables[i]) || WorldWeather::is_engine_value(variables[i]) || WorldClouds::is_engine_value(variables[i])) {
 			continue;
 		}
 		PropertyInfo pinfo;

@@ -51,6 +51,9 @@
 		<member name="anisotropic_filtering" type="int" setter="set_value" getter="get_value" default="2">
 			The texture filtering level at steep angles. See [member Viewport.anisotropic_filtering_level].
 		</member>
+		<member name="cloud_quality" type="int" setter="set_value" getter="get_value" default="2">
+			How finely [SkyCycle] clouds are sampled, from 0 to 4. A higher level takes more samples along the view and toward the sun. The Compatibility renderer always takes the fewest.
+		</member>
 		<member name="dof_quality" type="int" setter="set_value" getter="get_value" default="1">
 			The depth of field blur quality. See [method RenderingSystem.camera_attributes_set_dof_blur_quality].
 		</member>
@@ -206,7 +209,10 @@
 		<constant name="LIGHTMAP_BICUBIC" value="22" enum="Setting">
 			See [member lightmap_bicubic].
 		</constant>
-		<constant name="SETTING_MAX" value="23" enum="Setting">
+		<constant name="CLOUD_QUALITY" value="23" enum="Setting">
+			See [member cloud_quality].
+		</constant>
+		<constant name="SETTING_MAX" value="24" enum="Setting">
 			The number of settings.
 		</constant>
 	</constants>

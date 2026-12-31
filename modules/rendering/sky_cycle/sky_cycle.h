@@ -5,16 +5,18 @@
 
 #include "sky_calendar.h"
 #include "sky_ephemeris.h"
+#include "sky_scatter.h"
 #include "sky_uniforms.h"
 #include "sky_weather.h"
 
 #include "scene/resources/texture.h"
 #include "scene/spatial/world_environment.h"
 
+class Camera3D;
 class DirectionalLight3D;
+class SkyCloudFront;
 class SkyLightning;
 class SkyPrecipitation;
-struct SkyScatterState;
 
 // A clock, a place on Earth and the sun and moon that follow from them.
 // The clock is local time. `utc_offset` says how far local time is ahead of
@@ -33,10 +35,13 @@ struct SkyScatterState;
 // Stars come from a hash in the shader and turn with the hours and the season.
 // The twinkle phase moves with the running clock, and a paused night writes
 // nothing to the material.
-// Clouds are drawn in the half resolution pass from noise baked once on the CPU.
-// The wind scrolls the noise, so the clouds drift in a game and stand still in
-// the editor. With clouds off the shader has no cloud code and no half
-// resolution pass.
+// Clouds are a volume marched in the half resolution pass, from noise baked once
+// on the CPU. A camera near the cloud layer or above it also gets a
+// SkyCloudFront, which puts cloud in front of solid things. In a game each frame gives the shader the camera and how far the
+// wind has carried the clouds, as global values that redraw nothing else. The
+// reflection map sees them from the world origin and catches up every
+// `REFLECTION_STEP`. In the editor they stand still, seen from the origin. With
+// clouds off the shader has no cloud code and no half resolution pass.
 // The engine draws the sky into its reflection map again when a uniform or the
 // fog changes, and that takes GPU time on many frames. A moving sky therefore
 // moves on in steps of `WRITE_STEP`, not on every frame.
@@ -58,6 +63,7 @@ class SkyCycle final : public WorldEnvironment {
 
 	real_t air_thickness = 1.0;
 	real_t haze = 1.0;
+	real_t sun_halo = SkyScatterOptions::DEFAULT_SUN_HALO;
 	Color ground_color = Color(0.3, 0.28, 0.25);
 	real_t sun_disk_size = 2.0;
 	real_t moon_disk_size = 3.0;
@@ -81,10 +87,16 @@ class SkyCycle final : public WorldEnvironment {
 	real_t cloud_coverage = 0.5;
 	real_t cloud_density = 1.0;
 	real_t cloud_altitude = 1500.0;
+	real_t cloud_thickness = 900.0;
 	Vector2 cloud_wind = Vector2(6, 2);
 	real_t cirrus_coverage = 0.3;
 	Vector2 cloud_offset;
+	// The drift the reflection map sees, and the seconds since it was written.
+	Vector2 reflected_offset;
+	double reflected_age = 0.0;
 	Ref<Texture2D> cloud_noise;
+	Ref<Texture3D> cloud_shape;
+	Ref<Texture3D> cloud_detail;
 
 	real_t overcast = 0.0;
 	real_t rain = 0.0;
@@ -94,11 +106,16 @@ class SkyCycle final : public WorldEnvironment {
 	real_t lightning = 0.0;
 	SkyPrecipitation *precipitation = nullptr;
 	SkyLightning *bolts = nullptr;
+	SkyCloudFront *cloud_front = nullptr;
 	SkyWeatherChange weather_change;
 
 	DirectionalLight3D *sun_light = nullptr;
 	DirectionalLight3D *moon_light = nullptr;
 	Ref<Environment> own_environment;
+	// The Environment whose volumetric fog is off the sky for the clouds in
+	// front, and how much of the sky it covered before.
+	Ref<Environment> unhazed_environment;
+	real_t authored_sky_haze = 1.0;
 	Ref<Shader> sky_shader;
 	Ref<ShaderMaterial> sky_material;
 	SkyUniforms uniforms;
@@ -116,7 +133,12 @@ class SkyCycle final : public WorldEnvironment {
 	void write_uniforms(const SkyScatterState &in_state_arg);
 	void write_stars(const SkyScatterState &in_state_arg, real_t in_moon_glow);
 	void write_lighting(const SkyScatterState &in_state_arg);
+	void bake_cloud_noise();
 	void write_clouds();
+	void write_cloud_view();
+	void write_cloud_front(const Camera3D *in_camera);
+	void fade_sky_haze(real_t in_fade);
+	real_t get_cloud_brightness() const;
 	void write_surface();
 	void write_precipitation(const Color &in_light);
 	void write_lightning();
@@ -135,6 +157,8 @@ protected:
 public:
 	static constexpr double WRITE_STEP = 0.5;
 	static constexpr double WEATHER_STEP = 0.1;
+	// Seconds of drift between redraws of the reflection map for the clouds.
+	static constexpr double REFLECTION_STEP = 10.0;
 
 	void set_year(int in_year);
 	int get_year() const;
@@ -161,6 +185,8 @@ public:
 	real_t get_air_thickness() const;
 	void set_haze(real_t in_haze);
 	real_t get_haze() const;
+	void set_sun_halo(real_t in_asymmetry);
+	real_t get_sun_halo() const;
 	void set_ground_color(const Color &in_color);
 	Color get_ground_color() const;
 	void set_sun_disk_size(real_t in_degrees);
@@ -200,6 +226,8 @@ public:
 	real_t get_cloud_density() const;
 	void set_cloud_altitude(real_t in_meters);
 	real_t get_cloud_altitude() const;
+	void set_cloud_thickness(real_t in_meters);
+	real_t get_cloud_thickness() const;
 	void set_cloud_wind(const Vector2 &in_meters_per_second);
 	Vector2 get_cloud_wind() const;
 	void set_cirrus_coverage(real_t in_coverage);

@@ -9,6 +9,7 @@
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/inspector/editor_inspector.h"
+#include "scene/resources/world_clouds.h"
 #include "scene/resources/world_weather.h"
 #include "scene/resources/world_wind.h"
 #include "scene/ui/label.h"
@@ -112,7 +113,7 @@ protected:
 		Vector<StringName> variables;
 		variables = RS::get_singleton()->global_shader_parameter_get_list();
 		for (int i = 0; i < variables.size(); i++) {
-			if (WorldWind::is_shader_value(variables[i]) || WorldWeather::is_engine_value(variables[i])) {
+			if (WorldWind::is_shader_value(variables[i]) || WorldWeather::is_engine_value(variables[i]) || WorldClouds::is_engine_value(variables[i])) {
 				continue;
 			}
 			PropertyInfo pinfo;

@@ -37,16 +37,16 @@ real_t mean_light(real_t in_depth) {
 	return in_depth < NO_DEPTH ? 1.0 : (1.0 - Math::exp(-in_depth)) / in_depth;
 }
 
-real_t mie_phase(real_t in_cos_angle) {
-	const real_t g2 = SkyScatter::MIE_G * SkyScatter::MIE_G;
-	return (1.0 - g2) / Math::pow(1.0 + g2 - 2.0 * SkyScatter::MIE_G * in_cos_angle, 1.5);
+real_t mie_phase(real_t in_cos_angle, real_t in_asymmetry) {
+	const real_t g2 = in_asymmetry * in_asymmetry;
+	return (1.0 - g2) / Math::pow(1.0 + g2 - 2.0 * in_asymmetry * in_cos_angle, 1.5);
 }
 
 // A level ray goes through the most air there is, so the in-scatter along it
 // is saturated. The view is side-on to the sun, where the angle term is flat.
-Vector3 level_radiance(const Vector3 &in_light, const Vector3 &in_rayleigh, const Vector3 &in_mie) {
-	const Vector3 extinction = in_rayleigh + in_mie * SkyScatter::MIE_EXTINCTION;
-	const Vector3 scatter = in_rayleigh * 0.75 + in_mie * mie_phase(0.0);
+Vector3 level_radiance(const Vector3 &in_light, const SkyScatterState &in_air, real_t in_halo) {
+	const Vector3 extinction = in_air.rayleigh + in_air.mie * SkyScatter::MIE_EXTINCTION;
+	const Vector3 scatter = in_air.rayleigh * 0.75 + in_air.mie * mie_phase(0.0, in_halo);
 	const Vector3 reached = Vector3(1, 1, 1) - exp_negative(extinction * air_mass(0.0));
 	return in_light * scatter * reached / (extinction + Vector3(NO_DEPTH, NO_DEPTH, NO_DEPTH));
 }
@@ -70,7 +70,7 @@ SkyScatterState SkyScatter::solve(real_t in_sun_height, const SkyScatterOptions 
 	state.sun_color = reaching * SUN_DISK_GAIN;
 
 	state.night_sky = NIGHT_SKY * state.night_amount;
-	state.horizon_color = level_radiance(reaching, state.rayleigh, state.mie) + state.night_sky;
+	state.horizon_color = level_radiance(reaching, state, in_options.sun_halo) + state.night_sky;
 
 	// The moon is seen against the day sky too, only fainter.
 	state.moon_color = MOON_TINT * (MOON_GAIN * (MOON_DAY_SHARE + (1.0 - MOON_DAY_SHARE) * state.night_amount));

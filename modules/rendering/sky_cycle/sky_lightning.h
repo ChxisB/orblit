@@ -54,7 +54,7 @@ private:
 	double charge = 0.0;
 	double needed = 1.0;
 	real_t per_minute = 0.0;
-	real_t cloud_height = 1500.0;
+	real_t cloud_base = 1500.0;
 	// Toward the strike, and how strongly a near one shows.
 	Vector3 flash_direction;
 	real_t closeness = 0.0;
@@ -73,8 +73,8 @@ protected:
 public:
 	SkyLightning();
 
-	// Strikes a minute, and how far above the camera the bolts start.
-	void set_weather(real_t in_per_minute, real_t in_cloud_height);
+	// Strikes a minute, and the height in the world of the cloud base the bolts come from.
+	void set_weather(real_t in_per_minute, real_t in_cloud_base);
 	// Strikes a point now. The editor shows none.
 	void strike(const Vector3 &in_at);
 };

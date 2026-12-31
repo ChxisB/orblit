@@ -10,6 +10,8 @@
 struct SkyWeatherValues {
 	real_t cloud_coverage = 0.5;
 	real_t cloud_density = 1.0;
+	// Meters from the base of the cumulus to its tallest top.
+	real_t cloud_thickness = 900.0;
 	real_t cirrus_coverage = 0.3;
 	Vector2 cloud_wind = Vector2(6, 2);
 	real_t haze = 1.0;
@@ -21,6 +23,9 @@ struct SkyWeatherValues {
 	real_t snow_cover = 0.0;
 	// Strikes a minute.
 	real_t lightning = 0.0;
+
+	static constexpr real_t CLOUD_THICKNESS_MIN = 100.0;
+	static constexpr real_t CLOUD_THICKNESS_MAX = 6000.0;
 
 	[[nodiscard]] SkyWeatherValues lerp(const SkyWeatherValues &in_to, real_t in_amount) const;
 	bool operator==(const SkyWeatherValues &in_other) const;
@@ -83,6 +88,8 @@ public:
 	real_t get_cloud_coverage() const;
 	void set_cloud_density(real_t in_density);
 	real_t get_cloud_density() const;
+	void set_cloud_thickness(real_t in_meters);
+	real_t get_cloud_thickness() const;
 	void set_cirrus_coverage(real_t in_coverage);
 	real_t get_cirrus_coverage() const;
 	void set_cloud_wind(const Vector2 &in_meters_per_second);
