@@ -1,14 +1,14 @@
 /**************************************************************************/
 /*  editor_file_system_scan.cpp                                           */
 
-#include "core/config/project_settings.h"
+#include "core/config/project_settings.h" // IWYU pragma: keep. Android uses it.
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/io/resource_importer.h"
 #include "core/io/resource_loader.h"
 #include "core/native_extension/native_extension_manager.h"
 #include "core/object/class_registry.h"
-#include "core/os/os.h"
+#include "core/os/os.h" // IWYU pragma: keep. Android uses it.
 #include "editor/editor_node.h"
 #include "editor/file_system/editor_file_system.h"
 #include "editor/file_system/editor_file_system_cache.h"
@@ -134,6 +134,27 @@ int EditorFileSystem::_scan_new_dir(ScannedDirectory *scanned, Ref<DirAccess> &a
 	}
 	scanned->files = listing.files;
 	return file_count;
+}
+
+void EditorFileSystem::_collect_paths(const ScannedDirectory &in_scanned, const String &in_extension, Vector<String> &out_paths) {
+	for (const String &file : in_scanned.files) {
+		if (file.get_extension() == in_extension) {
+			out_paths.push_back(in_scanned.full_path.path_join(file));
+		}
+	}
+	for (const ScannedDirectory *child : in_scanned.subdirs) {
+		_collect_paths(*child, in_extension, out_paths);
+	}
+}
+
+Vector<String> EditorFileSystem::find_files_on_disk(const String &in_extension) {
+	Vector<String> paths;
+	Ref<DirAccess> access = DirAccess::create(DirAccess::ACCESS_RESOURCES);
+	ScannedDirectory root;
+	root.full_path = "res://";
+	_scan_new_dir(&root, access);
+	_collect_paths(root, in_extension, paths);
+	return paths;
 }
 
 void EditorFileSystem::_load_first_scan_root_dir() {

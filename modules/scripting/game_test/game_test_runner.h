@@ -48,6 +48,9 @@ public:
 	GameTestRunner(Stage *in_stage, const GameTestOptions &in_options);
 
 	void add_case(const String &in_name_arg, const Ref<TestCase> &in_case);
+	// Adds the test cases the engine has classes for.
 	void discover();
+	// Adds every script under a folder that extends TestCase and has no class name, under its path. A graph script has none.
+	void discover_scripts(const String &in_folder);
 	Vector<GameTestResult> run();
 };

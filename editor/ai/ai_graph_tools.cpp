@@ -10,6 +10,7 @@
 #include "core/io/resource_saver.h"
 #include "core/math/math_funcs.h"
 #include "core/object/class_registry.h"
+#include "core/variant/variant_parser.h"
 #include "editor/ai/ai_catalogue.h"
 #include "editor/ai/ai_graph_shapes.h"
 #include "editor/ai/ai_path.h"
@@ -19,7 +20,6 @@
 namespace {
 
 constexpr int SEARCH_LIMIT = 40;
-constexpr int STRING_TYPE = 4;
 // A new step with no place goes this far right of the others, so a row of steps stays readable.
 constexpr float COLUMN = 260.0f;
 
@@ -143,8 +143,56 @@ float _next_column(const Dictionary &in_function) {
 	return right + COLUMN;
 }
 
-// The engine reads Variant text. A parameter that holds text is text, so a plain string given for it is quoted.
-bool _value_text(const Variant &in_value, bool in_holds_text, String &out_text) {
+// What a parameter takes a string for. The engine reads only Variant text.
+enum class TextUse {
+	// Variant text, such as Vector2(1, 2).
+	VALUE,
+	// Text, so 5 is the text "5".
+	TEXT,
+	// Variant text when it is that, and else text.
+	EITHER,
+};
+
+// The parser stops after the first value, so "5 lives" is no Variant text although it starts with one.
+bool _is_variant_text(const String &in_text) {
+	VariantParser::StreamString stream;
+	stream.s = in_text;
+	Variant value;
+	String error;
+	int line = 0;
+	VariantParser::Token rest;
+	return VariantParser::parse(&stream, value, error, line) == OK && VariantParser::get_token(&stream, rest, line, error) == OK && rest.type == VariantParser::TK_EOF;
+}
+
+// A name read from the engine comes as &"Input", and that is quoted too.
+bool _is_quoted(const String &in_text) {
+	return in_text.begins_with("\"") || in_text.begins_with("&\"");
+}
+
+bool _needs_quotes(const String &in_text, TextUse in_use) {
+	if (in_use == TextUse::VALUE) {
+		return false;
+	}
+	// A list or a map with a slip in it is refused and not kept as text.
+	const bool is_collection = in_text.begins_with("[") || in_text.begins_with("{");
+	const bool may_be_value = in_use == TextUse::EITHER || _is_quoted(in_text);
+	return !(in_use == TextUse::EITHER && is_collection) && !(may_be_value && _is_variant_text(in_text));
+}
+
+TextUse _get_use(int in_type_arg) {
+	switch (in_type_arg) {
+		case Variant::STRING:
+		case Variant::STRING_NAME:
+			return TextUse::TEXT;
+		case Variant::NIL:
+		case Variant::ENTITY_PATH:
+			return TextUse::EITHER;
+		default:
+			return TextUse::VALUE;
+	}
+}
+
+bool _value_text(const Variant &in_value, TextUse in_use, String &out_text) {
 	switch (in_value.get_type()) {
 		case Variant::STRING:
 			out_text = String(in_value);
@@ -164,7 +212,8 @@ bool _value_text(const Variant &in_value, bool in_holds_text, String &out_text) 
 		default:
 			return false;
 	}
-	if (in_holds_text && !out_text.begins_with("\"")) {
+	const bool is_given_as_text = in_value.get_type() == Variant::STRING;
+	if (is_given_as_text ? _needs_quotes(out_text, in_use) : in_use == TextUse::TEXT) {
 		out_text = out_text.c_escape().quote();
 	}
 	return true;
@@ -174,36 +223,48 @@ AiResult _bad_value(const String &in_name_arg) {
 	return _bad_argument(vformat("The value of %s must be text, a number, or true or false. Variant text such as Vector2(1, 2) is given as a string.", in_name_arg));
 }
 
-// A new step has no parameters yet, so a text parameter is known by the type of the input it feeds as well as by its value.
-bool _holds_text(const GraphEdit &in_edit, const Dictionary &in_step_arg, const String &in_parameter) {
-	// A name picked from a list, such as an input action, is text.
-	// shortcut: a name is not seen while its list is empty, ask the module which parameters are names if that matters.
-	if (!PackedStringArray(in_edit.script->call("get_parameter_names", in_edit.function, in_step_arg["id"], in_parameter)).is_empty()) {
-		return true;
-	}
-	const Dictionary parameters = in_step_arg["parameters"];
-	if (String(parameters.get(in_parameter, String())).begins_with("\"")) {
-		return true;
-	}
+TextUse _find_use(const GraphEdit &in_edit, const Dictionary &in_step_arg, const String &in_parameter) {
 	for (const Variant &input : Array(in_step_arg["inputs"])) {
 		const Dictionary port = input;
-		if (String(port.get("parameter", String())) == in_parameter && int(port["type"]) == STRING_TYPE) {
-			return true;
+		if (String(port.get("parameter", String())) == in_parameter) {
+			return _get_use(port["type"]);
 		}
 	}
-	return false;
+	// A name picked from a list, such as an input action, is text. So is what replaces a text.
+	const bool is_name = !PackedStringArray(in_edit.script->call("get_parameter_names", in_edit.function, in_step_arg["id"], in_parameter)).is_empty();
+	const Dictionary parameters = in_step_arg["parameters"];
+	return is_name || _is_quoted(parameters.get(in_parameter, String())) ? TextUse::TEXT : TextUse::EITHER;
+}
+
+// These decide which inputs a step has, each with the help of the ones before it, so they are set first.
+const char *const SHAPING_PARAMETERS[] = { "class", "type", "method", "property", "signal", "function" };
+
+Vector<String> _order_parameters(const Dictionary &in_parameters) {
+	Vector<String> names;
+	for (const char *name : SHAPING_PARAMETERS) {
+		if (in_parameters.has(name)) {
+			names.push_back(name);
+		}
+	}
+	for (const Variant &key : in_parameters.keys()) {
+		if (!names.has(key)) {
+			names.push_back(key);
+		}
+	}
+	return names;
 }
 
 AiResult _set_parameters(const GraphEdit &in_edit, int in_id_arg) {
-	AiResult failure = AiResult::ok();
-	const Dictionary step = _step_of(in_edit, in_id_arg, failure);
-	if (failure.is_error()) {
-		return failure;
-	}
 	const Dictionary parameters = in_edit.args.get_object("parameters");
-	for (const Variant &key : parameters.keys()) {
+	for (const String &key : _order_parameters(parameters)) {
+		AiResult failure = AiResult::ok();
+		// Read again each time, because the last parameter may have given the step new inputs.
+		const Dictionary step = _step_of(in_edit, in_id_arg, failure);
+		if (failure.is_error()) {
+			return failure;
+		}
 		String text;
-		if (!_value_text(parameters[key], _holds_text(in_edit, step, key), text)) {
+		if (!_value_text(parameters[key], _find_use(in_edit, step, key), text)) {
 			return _bad_value(key);
 		}
 		const Error error = in_edit.run("set_step_parameter", Array{ in_edit.function, in_id_arg, key, text });
@@ -274,7 +335,7 @@ AiResult _set_parameter(const GraphEdit &in_edit) {
 	}
 	const String parameter = in_edit.args.get_text("parameter");
 	String text;
-	if (!_value_text(in_edit.args.get_raw("value"), _holds_text(in_edit, step, parameter), text)) {
+	if (!_value_text(in_edit.args.get_raw("value"), _find_use(in_edit, step, parameter), text)) {
 		return _bad_value(parameter);
 	}
 	const Error error = in_edit.run("set_step_parameter", Array{ in_edit.function, id, parameter, text });
@@ -454,7 +515,7 @@ AiResult _set_default(const GraphEdit &in_edit) {
 	const String name = in_edit.args.get_text("name");
 	const Dictionary variable = _find_variable(in_edit, name);
 	String text;
-	if (!_value_text(in_edit.args.get_raw("value"), String(variable.get("default", String())).begins_with("\""), text)) {
+	if (!_value_text(in_edit.args.get_raw("value"), _get_use(variable.get("type", Variant::VARIANT_MAX)), text)) {
 		return _bad_value("value");
 	}
 	return _variable_result(in_edit, in_edit.run("set_variable_default", Array{ name, text }), name);
@@ -807,7 +868,7 @@ void AiGraphTools::add_tools(AiCatalogue &in_catalogue) {
 	in_catalogue.add({ "graph_list", "Lists the graph scripts of the project by path.", {}, AiKind::READ, [this](const AiArgs &a) { return _list(a); } });
 	in_catalogue.add({ "graph_create", "Writes a new, empty graph script that extends a class, such as Entity3D. Add a function with graph_function before steps.", { path_arg(), AiArg::text("base_type", "The class the script extends. The classes tool lists them.") }, AiKind::WRITES_FILE, [this](const AiArgs &a) { return _create(a); } });
 	in_catalogue.add({ "graph_read", "Reads a graph script: its base class, variables, signals and the name and step count of each function. Give a function to read its steps with their named ports, parameters and wires.", { path_arg(), AiArg::text("function", "The function whose steps and wires to read.").optional() }, AiKind::READ, [this](const AiArgs &a) { return _read(a); } });
-	in_catalogue.add({ "graph_steps_find", "Searches the steps a function can have, by text. Say which side of a wire you hold to list only steps that fit it: output when you hold an output port and need a step to wire it into, input for a step that feeds an input port.", { path_arg(), AiArg::text("text", "Part of the step's label. Every step when left out.").optional(), AiArg::text("side", "The side of the wire you hold. none when left out.").with_choices({ "none", "input", "output" }).optional(), AiArg::text("type", "The type of the value on the wire you hold. Any when left out.").with_choices(AiGraphShapes::list_type_names()).optional(), AiArg::text("sort", "Whether the wire carries the order steps run in or a value. flow when left out.").with_choices({ "flow", "data" }).optional() }, AiKind::READ, [this](const AiArgs &a) { return _find(a); } });
+	in_catalogue.add({ "graph_steps_find", "Searches the steps a function can have, by text. Say which side of a wire you hold to list only steps that fit it: output when you hold an output port and need a step to wire it into, input for a step that feeds an input port. A method, property or signal of a class acts on the script's own entity, or on the engine's one object of that class, such as Input. Wire its target to act on another object.", { path_arg(), AiArg::text("text", "Part of the step's label. Every step when left out.").optional(), AiArg::text("side", "The side of the wire you hold. none when left out.").with_choices({ "none", "input", "output" }).optional(), AiArg::text("type", "The type of the value on the wire you hold. Any when left out.").with_choices(AiGraphShapes::list_type_names()).optional(), AiArg::text("sort", "Whether the wire carries the order steps run in or a value. flow when left out.").with_choices({ "flow", "data" }).optional() }, AiKind::READ, [this](const AiArgs &a) { return _find(a); } });
 	in_catalogue.add({ "graph_check", "Asks the engine whether the script compiles. Answers every problem with its function and step, and the warnings. Call it after a run of edits.", { path_arg() }, AiKind::READ, [this](const AiArgs &a) { return _check(a); } });
 	in_catalogue.add({ "graph_save", "Writes the open script to its file. Edits stay in memory until this runs or an edit asks to save.", { path_arg() }, AiKind::WRITES_FILE, [this](const AiArgs &a) { return _save(a); } });
 
@@ -817,7 +878,7 @@ void AiGraphTools::add_tools(AiCatalogue &in_catalogue) {
 	static const ActionList variable_actions = { VARIABLE_ACTIONS, int(std::size(VARIABLE_ACTIONS)), false };
 	static const ActionList signal_actions = { SIGNAL_ACTIONS, int(std::size(SIGNAL_ACTIONS)), false };
 
-	_add_editing(in_catalogue, { "graph_step", "Adds, removes, moves or changes a step of a function. add takes a kind, optional x and y, and optional parameters, and answers the step with its ports. Parameters are Variant text such as 2.5 or Vector2(1, 2). Plain text for a parameter that holds text is quoted for you. set changes one parameter. pins sets how many pins a growing step has. A function's arguments, locals, returns and description are the parameters of its entry step.", { AiArg::text("kind", "The step kind, for add. graph_steps_find lists kinds.").optional(), AiArg::whole("id", "The step's id, for remove, move, set and pins.").optional(), AiArg::number("x", "The step's x, for add and move. New steps go right of the others when left out.").optional(), AiArg::number("y", "The step's y, for add and move.").optional(), AiArg::object("parameters", "Parameter names mapped to values, for add.").optional(), AiArg::text("parameter", "The parameter's name, for set.").optional(), AiArg::any("value", "The new value, for set. A number or true or false is also taken.").optional(), AiArg::whole("count", "The number of pins, for pins.").optional() }, AiKind::GRAPH, nullptr }, step_actions);
+	_add_editing(in_catalogue, { "graph_step", "Adds, removes, moves or changes a step of a function. add takes a kind, optional x and y, and optional parameters, and answers the step with its ports. It takes the parameters of a step from graph_steps_find as they are. Parameters are Variant text such as 2.5 or Vector2(1, 2). Plain text for a parameter that can hold text, such as a name or what print shows, is quoted for you. set changes one parameter. pins sets how many pins a growing step has. A function's arguments, locals, returns and description are the parameters of its entry step.", { AiArg::text("kind", "The step kind, for add. graph_steps_find lists kinds.").optional(), AiArg::whole("id", "The step's id, for remove, move, set and pins.").optional(), AiArg::number("x", "The step's x, for add and move. New steps go right of the others when left out.").optional(), AiArg::number("y", "The step's y, for add and move.").optional(), AiArg::object("parameters", "Parameter names mapped to values, for add.").optional(), AiArg::text("parameter", "The parameter's name, for set.").optional(), AiArg::any("value", "The new value, for set. A number or true or false is also taken.").optional(), AiArg::whole("count", "The number of pins, for pins.").optional() }, AiKind::GRAPH, nullptr }, step_actions);
 	_add_editing(in_catalogue, { "graph_wire", "Connects or disconnects two ports. A port is its name or its index, both as graph_read shows them. A flow wire sets the order steps run in. A data wire carries a value. An input takes one wire.", { AiArg::whole("from_step", "The id of the step the wire leaves.").optional(), AiArg::any("from_port", "The output port's name or index.").optional(), AiArg::whole("to_step", "The id of the step the wire enters.").optional(), AiArg::any("to_port", "The input port's name or index.").optional() }, AiKind::GRAPH, nullptr }, wire_actions);
 	_add_editing(in_catalogue, { "graph_function", "Adds, removes or renames a function. A new function has no steps. Add a step of the kind entry so it can run and take arguments. A function added with an engine callback's name, such as _frame, already has its entry step.", { name_arg(), new_name_arg() }, AiKind::GRAPH, nullptr }, function_actions);
 	_add_editing(in_catalogue, { "graph_variable", "Adds, removes or changes a variable. default is Variant text, and plain text for a String variable is quoted for you. exported shows the variable in the Inspector.", { name_arg(), new_name_arg(), AiArg::text("type", "The type, for add and type.").with_choices(AiGraphShapes::list_type_names()).optional(), AiArg::any("value", "The default, for default.").optional(), AiArg::flag("exported", "Whether it shows in the Inspector, for exported. True when left out.").optional(), AiArg::text("category", "The Inspector group, for info.").optional(), AiArg::text("description", "The text shown on hover, for info.").optional() }, AiKind::GRAPH, nullptr }, variable_actions);

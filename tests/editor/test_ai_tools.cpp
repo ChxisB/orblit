@@ -23,6 +23,10 @@ TEST_FORCE_LINK(test_ai_tools)
 #include "editor/ai/ai_render_tools.h"
 #include "editor/ai/ai_run_tools.h"
 #include "editor/ai/ai_scene_tools.h"
+#include "scene/resources/material.h"
+#include "scene/resources/shader.h"
+#include "scene/resources/spatial/primitive_meshes.h"
+#include "scene/spatial/mesh_instance_spatial.h"
 #include "scene/stage/entity.h"
 #include "tests/test_utils.h"
 
@@ -281,6 +285,93 @@ TEST_CASE("[Editor][AiTools] A path cannot leave the project and a value cannot 
 	const AiResult plain = fixture.call("entity_set", "{\"path\": \"Wall\", \"values\": {\"custom_aabb\": \"AABB(1, 2, 3, 4, 5, 6)\"}}");
 	REQUIRE_FALSE_MESSAGE(plain.is_error(), plain.get_message());
 	CHECK(fixture.find("Wall")->get("custom_aabb") == Variant(AABB(Vector3(1, 2, 3), Vector3(4, 5, 6))));
+}
+
+// Reads a property with entity_get and gives the value back with entity_set, as a client does through JSON.
+static AiResult give_back(Fixture &in_fixture, const String &in_path, const String &in_property) {
+	const Dictionary read = JSON::parse_string(in_fixture.call("entity_get", vformat("{\"path\": \"%s\"}", in_path)).get_text());
+	Dictionary values;
+	for (const Variant &entry : Array(read["properties"])) {
+		const Dictionary property = entry;
+		if (String(property["name"]) == in_property) {
+			values[in_property] = property["value"];
+		}
+	}
+	REQUIRE(values.size() == 1);
+	Dictionary args;
+	args["path"] = in_path;
+	args["values"] = values;
+	return in_fixture.call("entity_set", JSON::stringify(args));
+}
+
+static MeshInstance3D *add_mesh_entity(Fixture &in_fixture) {
+	REQUIRE_FALSE(in_fixture.call("entity_add", "{\"class\": \"MeshInstance3D\", \"name\": \"Box\"}").is_error());
+	MeshInstance3D *box = Object::cast_to<MeshInstance3D>(in_fixture.find("Box"));
+	REQUIRE(box);
+	return box;
+}
+
+TEST_CASE("[Stage][Editor][AiTools] A resource made in the scene is shown with its properties and can be given back") {
+	Fixture fixture;
+	MeshInstance3D *box = add_mesh_entity(fixture);
+	const AiResult set = fixture.call("entity_set", R"json({"path": "Box", "values": {"mesh": {"class": "BoxMesh", "properties": {"size": [2, 1, 3], "material": {"class": "StandardMaterial3D", "properties": {"emission": [0, 1, 0, 1], "emission_enabled": true}}}}}})json");
+	REQUIRE_MESSAGE(!set.is_error(), set.get_message());
+	const Dictionary shown = Dictionary(Dictionary(set.get_value())["values"])["mesh"];
+	CHECK(String(shown["class"]) == "BoxMesh");
+	CHECK_FALSE(shown.has("left_out"));
+	const Dictionary properties = shown["properties"];
+	CHECK(properties.size() == 2);
+	CHECK(Array(properties["size"])[2] == Variant(3.0));
+
+	const Ref<BoxMesh> before = box->get_mesh();
+	const AiResult again = give_back(fixture, "Box", "mesh");
+	REQUIRE_MESSAGE(!again.is_error(), again.get_message());
+	const Ref<BoxMesh> after = box->get_mesh();
+	REQUIRE(after.is_valid());
+	CHECK(after != before);
+	CHECK(after->get_size() == Vector3(2, 1, 3));
+	const Ref<StandardMaterial3D> material = after->get_material();
+	REQUIRE(material.is_valid());
+	CHECK(material->get_emission() == Color(0, 1, 0, 1));
+	CHECK(material->get_feature(BaseMaterial3D::FEATURE_EMISSION));
+}
+
+TEST_CASE("[Stage][Editor][AiTools] The parameters a shader gives a material come back with it") {
+	Fixture fixture;
+	MeshInstance3D *box = add_mesh_entity(fixture);
+	Ref<Shader> shader;
+	shader.instantiate();
+	shader->set_code("shader_type spatial;\nuniform float amount = 1.0;\n");
+	// The path stands for a shader saved in the project, and the cache answers for it.
+	shader->set_path("res://test_ai_tools_wave.oshader");
+	Ref<ShaderMaterial> material;
+	material.instantiate();
+	material->set_shader(shader);
+	material->set_shader_parameter("amount", 0.25);
+	box->set_material_override(material);
+
+	const AiResult again = give_back(fixture, "Box", "material_override");
+	REQUIRE_MESSAGE(!again.is_error(), again.get_message());
+	const Ref<ShaderMaterial> after = box->get_material_override();
+	REQUIRE(after.is_valid());
+	CHECK(after != material);
+	CHECK(after->get_shader() == shader);
+	CHECK(double(after->get_shader_parameter("amount")) == doctest::Approx(0.25));
+}
+
+TEST_CASE("[Stage][Editor][AiTools] A resource that JSON cannot hold says what is left out and is not replaced") {
+	Fixture fixture;
+	MeshInstance3D *box = add_mesh_entity(fixture);
+	Ref<BoxMesh> mesh;
+	mesh.instantiate();
+	mesh->set_meta("made_by", "a person");
+	box->set_mesh(mesh);
+
+	const AiResult refused = give_back(fixture, "Box", "mesh");
+	CHECK(refused.get_code() == "bad_argument");
+	CHECK(refused.get_message().contains("metadata/made_by"));
+	CHECK(box->get_mesh() == mesh);
+	CHECK(fixture.call("entity_set", R"json({"path": "Box", "values": {"mesh": {"class": "BoxMesh", "properties": {"nothing": 1}}}})json").get_code() == "bad_argument");
 }
 
 // The tools that need no scene: the project, the graph scripts and the guide. A graph script lives under a res://
@@ -559,6 +650,72 @@ TEST_CASE("[Editor][AiTools] Plain text for a parameter picked by name is quoted
 	CHECK_FALSE(fixture.call("input_map", "{\"action\": \"remove\", \"name\": \"test_jump\"}").is_error());
 }
 
+// A script with one function to add steps to, and the parameters a new step ends up with.
+class StepFixture {
+	String named;
+
+public:
+	ToolsFixture tools;
+
+	explicit StepFixture(const String &in_file) :
+			named(vformat("\"path\": \"res://%s.ograph\"", in_file)) {
+		REQUIRE_FALSE(tools.call("graph_create", vformat("{%s, \"base_type\": \"Entity3D\"}", named)).is_error());
+		REQUIRE_FALSE(tools.call("graph_function", vformat("{%s, \"action\": \"add\", \"name\": \"run\"}", named)).is_error());
+	}
+
+	AiResult call(const String &in_tool, const String &in_rest) {
+		return tools.call(in_tool, vformat("{%s, %s}", named, in_rest));
+	}
+
+	Dictionary add(const String &in_kind, const String &in_parameters) {
+		const AiResult added = call("graph_step", vformat("\"action\": \"add\", \"kind\": \"%s\", \"parameters\": %s", in_kind, in_parameters));
+		CAPTURE(in_parameters);
+		REQUIRE_MESSAGE(!added.is_error(), added.get_message());
+		return Dictionary(Dictionary(added.get_value())["step"])["parameters"];
+	}
+};
+
+TEST_CASE("[Editor][AiTools] A step from graph_steps_find is added with its parameters as they are") {
+	if (!has_graph_scripts()) {
+		return;
+	}
+	StepFixture fixture("found_steps");
+	const Array found = Dictionary(fixture.call("graph_steps_find", "\"text\": \"is action pressed\"").get_value())["steps"];
+	REQUIRE_FALSE(found.is_empty());
+	const Dictionary entry = found[0];
+	const Dictionary given = entry["parameters"];
+	CHECK(String(given["class"]) == "&\"Input\"");
+	const Dictionary kept = fixture.add(entry["kind"], JSON::stringify(given));
+	CHECK(kept == given);
+}
+
+TEST_CASE("[Editor][AiTools] Plain text is taken where a parameter can hold text") {
+	if (!has_graph_scripts()) {
+		return;
+	}
+	StepFixture fixture("plain_text");
+	CHECK(String(fixture.add("print", R"json({"text": "hello"})json")["text"]) == "\"hello\"");
+	CHECK(String(fixture.add("print", R"json({"text": "5 lives (left)"})json")["text"]) == "\"5 lives (left)\"");
+	CHECK(String(fixture.add("print", R"json({"text": ""})json")["text"]) == "\"\"");
+	CHECK(String(fixture.add("print", R"json({"text": "\"hello\""})json")["text"]) == "\"hello\"");
+	CHECK(String(fixture.add("print", R"json({"text": "Vector2(1, 2)"})json")["text"]) == "Vector2(1, 2)");
+	CHECK(String(fixture.add("print", R"json({"text": 5})json")["text"]) == "5");
+	CHECK(String(fixture.add("input_action", R"json({"action": "ui_accept", "state": "just_pressed"})json")["state"]) == "\"just_pressed\"");
+	// The argument comes first here, and the step has that input only once it has its class and method.
+	const Dictionary pressed = fixture.add("query_method", R"json({"argument_0": "jump", "class": "Input", "method": "is_action_pressed"})json");
+	CHECK(String(pressed["argument_0"]) == "\"jump\"");
+	CHECK(String(fixture.add("query_method", R"json({"argument_0": "&\"jump\"", "class": "Input", "method": "is_action_pressed"})json")["argument_0"]) == "&\"jump\"");
+}
+
+TEST_CASE("[Editor][AiTools] Text is refused where a parameter holds another kind of value") {
+	if (!has_graph_scripts()) {
+		return;
+	}
+	StepFixture fixture("no_text");
+	CHECK(fixture.call("graph_step", R"json("action": "add", "kind": "wait", "parameters": {"seconds": "soon"})json").is_error());
+	CHECK(fixture.call("graph_step", R"json("action": "add", "kind": "entry", "parameters": {"arguments": "[{"})json").is_error());
+}
+
 TEST_CASE("[Editor][AiTools] An edit that asks to save tells the hook, and one that does not stays in memory") {
 	if (!has_graph_scripts()) {
 		return;
@@ -616,8 +773,10 @@ TEST_CASE("[Editor][AiTools] autoload takes a file of the project under a name t
 	CHECK(fixture.call("autoload", "{\"action\": \"set\", \"name\": \"TestMusic\", \"path\": \"res://nope.oscn\"}").get_code() == "not_found");
 	REQUIRE_FALSE(fixture.call("autoload", "{\"action\": \"set\", \"name\": \"TestMusic\", \"path\": \"res://field.oscn\"}").is_error());
 	CHECK(String(ProjectSettings::get_singleton()->get_setting("globals/TestMusic")) == "*res://field.oscn");
+	CHECK(JSON::stringify(fixture.call("project_info").get_value()).contains("TestMusic"));
 	REQUIRE_FALSE(fixture.call("autoload", "{\"action\": \"remove\", \"name\": \"TestMusic\"}").is_error());
 	CHECK_FALSE(ProjectSettings::get_singleton()->has_setting("globals/TestMusic"));
+	CHECK_FALSE(JSON::stringify(fixture.call("project_info").get_value()).contains("TestMusic"));
 }
 
 TEST_CASE("[Editor][AiTools] A graph path outside res:// or without the extension is refused") {

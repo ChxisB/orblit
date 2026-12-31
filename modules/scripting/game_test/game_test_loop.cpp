@@ -37,6 +37,7 @@ void GameTestLoop::run_tests() {
 
 	GameTestRunner runner(this, options);
 	runner.discover();
+	runner.discover_scripts("res://");
 	const Vector<GameTestResult> results = runner.run();
 	print_line(GameTestReport::to_text(results, options.seed));
 

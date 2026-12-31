@@ -9,7 +9,7 @@
 #include "core/io/resource_importer.h"
 #include "core/io/resource_loader_constants.h"
 #include "core/os/semaphore.h"
-#include "core/os/thread.h"
+#include "core/os/thread.h" // IWYU pragma: keep. The scans run on threads.
 #include "core/os/thread_safe.h"
 #include "editor/file_system/editor_file_system_cache.h"
 #include "editor/file_system/editor_file_system_rules.h"
@@ -360,6 +360,7 @@ class EditorFileSystem : public Entity {
 	static String _settings_file(const String &file_name);
 	static int _scan_new_subdir(ScannedDirectory *parent, Ref<DirAccess> &access, const String &enclosing, const String &name);
 	static int _scan_new_dir(ScannedDirectory *scanned, Ref<DirAccess> &access);
+	static void _collect_paths(const ScannedDirectory &in_scanned, const String &in_extension, Vector<String> &out_paths);
 	static void _load_first_scan_root_dir();
 	static void _scan_for_uid_directory(const ScannedDirectory *scanned, const HashSet<String> &importable_extensions);
 	void _first_scan_filesystem();
@@ -551,6 +552,9 @@ public:
 	Error copy_directory(const String &in_from, const String &in_to);
 
 	static bool _should_skip_directory(const String &in_path);
+
+	// Every project file with this extension, without the dot. It reads the disk, so it is complete before the first scan is.
+	static Vector<String> find_files_on_disk(const String &in_extension);
 
 	static void scan_for_uid();
 

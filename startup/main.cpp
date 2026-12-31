@@ -23,7 +23,6 @@
 #include "core/object/message_queue.h"
 #include "core/object/script_language.h"
 #include "core/os/os.h"
-#include "core/os/process_id.h"
 #include "core/profiling/profiling.h"
 #include "core/register_core_types.h"
 #include "core/string/translation_system.h"
@@ -2330,7 +2329,8 @@ static bool pick_main_scene(StartRequest &io_request) {
 // Reaching this far with nothing to run means the arguments were not understood.
 // It is a brittle check. If valid usage triggers it, it needs more care.
 static bool has_something_to_run(const StartRequest &in_request) {
-	if (cli.editor || cli.project_manager || cli.cmdline_tool || !in_request.script.is_empty() || !in_request.game_path.is_empty()) {
+	const bool names_a_loop = !in_request.script.is_empty() || !in_request.main_loop_type.is_empty();
+	if (cli.editor || cli.project_manager || cli.cmdline_tool || names_a_loop || !in_request.game_path.is_empty()) {
 		return true;
 	}
 	const String message = "Couldn't detect whether to run the editor, the project manager or a specific project. Aborting.";

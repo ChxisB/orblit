@@ -3,8 +3,11 @@
 
 #include "game_test_runner.h"
 
+#include "core/config/project_settings.h"
 #include "core/containers/hash_map.h"
 #include "core/containers/local_vector.h"
+#include "core/error/error_macros.h"
+#include "core/io/file_access.h"
 #include "core/io/resource_loader.h"
 #include "core/object/class_registry.h"
 #include "core/object/script_language.h"
@@ -62,6 +65,78 @@ Ref<TestCase> instantiate_script(const StringName &in_class) {
 	return test_case;
 }
 
+bool is_script_file(const String &in_name_arg) {
+	for (int i = 0; i < ScriptSystem::get_language_count(); i++) {
+		if (ScriptSystem::get_language(i)->get_extension() == in_name_arg.get_extension()) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// The editor leaves the same folders alone.
+bool is_project_folder(const String &in_folder) {
+	return !in_folder.get_file().begins_with(".") && in_folder != ProjectSettings::get_singleton()->get_project_data_path() && !FileAccess::exists(in_folder.path_join(".oignore")) && !FileAccess::exists(in_folder.path_join("project.orblit"));
+}
+
+void collect_scripts(const String &in_folder, Vector<String> &out_paths) {
+	for (const String &name : ResourceLoader::list_directory(in_folder)) {
+		const String path = in_folder.path_join(name.trim_suffix("/"));
+		if (!name.ends_with("/")) {
+			if (is_script_file(name)) {
+				out_paths.push_back(path);
+			}
+		} else if (is_project_folder(path)) {
+			collect_scripts(path, out_paths);
+		}
+	}
+}
+
+// Null for a script that is no test case. One with a class name is found by that name.
+Ref<TestCase> instantiate_unnamed(const String &in_path) {
+	const Ref<Script> script = ResourceLoader::load(in_path);
+	if (script.is_null() || script->get_global_name() != StringName() || !script->can_instantiate() || !ClassRegistry::is_parent_class(script->get_instance_base_type(), "TestCase")) {
+		return Ref<TestCase>();
+	}
+	Ref<TestCase> test_case = instantiate_native(script->get_instance_base_type());
+	if (test_case.is_valid()) {
+		test_case->set_script(script);
+	}
+	return test_case;
+}
+
+// Keeps the errors that scripts report while it lives. A script that stops at an error returns like any other, so
+// without this a broken test would pass.
+class ScriptErrors {
+	ErrorHandlerList handler;
+	Vector<String> errors;
+
+	static void keep(void *in_self, const char *, const char *, int, const char *in_error_arg, const char *in_message, bool, ErrorHandlerType in_type_arg) {
+		if (in_type_arg == ERR_HANDLER_SCRIPT) {
+			const String message = String::utf8(in_message);
+			static_cast<ScriptErrors *>(in_self)->errors.push_back(message.is_empty() ? String::utf8(in_error_arg) : message);
+		}
+	}
+
+public:
+	ScriptErrors() {
+		handler.errfunc = keep;
+		handler.userdata = this;
+		add_error_handler(&handler);
+	}
+	~ScriptErrors() { remove_error_handler(&handler); }
+	ScriptErrors(const ScriptErrors &) = delete;
+	ScriptErrors &operator=(const ScriptErrors &) = delete;
+
+	const Vector<String> &get_errors() const { return errors; }
+};
+
+// A graph function that waits hands back its call, and the rest of the test has not run.
+bool is_waiting(const Variant &in_result) {
+	const Object *result = in_result.get_validated_object();
+	return result && result->is_class("GraphCall");
+}
+
 Vector<String> test_names(const Ref<TestCase> &in_case) {
 	List<MethodInfo> methods;
 	in_case->get_method_list(&methods);
@@ -109,6 +184,17 @@ void GameTestRunner::discover() {
 	}
 }
 
+void GameTestRunner::discover_scripts(const String &in_folder) {
+	Vector<String> paths;
+	collect_scripts(in_folder, paths);
+	for (const String &path : paths) {
+		const Ref<TestCase> test_case = instantiate_unnamed(path);
+		if (test_case.is_valid()) {
+			add_case(path, test_case);
+		}
+	}
+}
+
 void GameTestRunner::clear_root() {
 	Window *root = stage->get_root();
 	for (int i = root->get_child_count() - 1; i >= 0; i--) {
@@ -126,14 +212,20 @@ Vector<String> GameTestRunner::run_once(Entry &in_entry, const String &in_test, 
 	TestCase *test_case = in_entry.test_case.ptr();
 	test_case->clear_failures();
 	test_case->attach(stage, in_seed);
+	const ScriptErrors script_errors;
 	test_case->before_each();
 	Callable::CallError error;
-	test_case->callp(in_test, nullptr, 0, error);
+	if (is_waiting(test_case->callp(in_test, nullptr, 0, error))) {
+		test_case->fail(vformat("%s waits, and a test must end in its call. Let frames pass with step.", in_test));
+	}
 	if (error.error != Callable::CallError::CALL_OK) {
 		test_case->fail(vformat("%s could not be called without arguments.", in_test));
 	}
 	test_case->after_each();
 	clear_root();
+	for (const String &script_error : script_errors.get_errors()) {
+		test_case->fail(script_error);
+	}
 	return test_case->get_failures();
 }
 

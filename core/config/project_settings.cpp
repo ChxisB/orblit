@@ -8,7 +8,7 @@
 #include "core/object/class_registry.h"
 #include "core/object/message_queue.h"
 #include "core/os/os.h"
-#include "core/variant/typed_array.h"
+#include "core/variant/typed_array.h" // IWYU pragma: keep. `TypedArray` return types.
 
 // One setting as the inspector lists it, sorted by the setting's place and then by name.
 struct ListedProjectSetting {
@@ -363,7 +363,7 @@ bool ProjectSettings::is_builtin_setting(const String &in_name_arg) const {
 
 void ProjectSettings::clear(const String &in_name_arg) {
 	RETURN_IF_MSG(!props.has(in_name_arg), vformat("Request for nonexistent project setting: '%s'.", in_name_arg));
-	props.erase(in_name_arg);
+	_erase_setting(in_name_arg);
 	_queue_changed(in_name_arg);
 }
 

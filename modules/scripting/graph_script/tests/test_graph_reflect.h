@@ -6,6 +6,7 @@
 #include "../graph_step_catalogue.h"
 #include "test_graph_script_run.h"
 
+#include "core/config/engine.h"
 #include "core/object/object.h"
 #include "scene/stage/entity.h"
 
@@ -114,6 +115,44 @@ TEST_CASE("[Stage][GraphScript] A call with no target wired runs on the owner of
 	entity->add_child(heap_new(Entity));
 	entity->add_child(heap_new(Entity));
 	CHECK(entity->call("go") == Variant(2));
+	heap_delete(entity);
+}
+
+TEST_CASE("[Stage][GraphScript] A call to a singleton's class runs on the singleton when no target is wired") {
+	Graph graph("go");
+	graph.add(1, "entry");
+	add_method(graph, 2, "call_method", "Engine", "set_max_fps");
+	graph.set(2, "argument_0", "77");
+	add_method(graph, 3, "query_method", "Engine", "get_max_fps");
+	add_return(graph, 4, 3, OUT_PORT);
+	graph.wire(1, THEN, 2, RUN);
+	graph.wire(2, THEN, 4, RUN);
+
+	Entity *entity = attach(graph.script);
+	const int before = Engine::get_singleton()->get_max_fps();
+	ErrorDetector errors;
+	CHECK(entity->call("go") == Variant(77));
+	CHECK(Engine::get_singleton()->get_max_fps() == 77);
+	CHECK_FALSE(errors.has_error);
+	Engine::get_singleton()->set_max_fps(before);
+	heap_delete(entity);
+}
+
+TEST_CASE("[Stage][GraphScript] A property of a singleton's class is written on the singleton when no target is wired") {
+	Graph graph("go");
+	graph.add(1, "entry");
+	add_member(graph, 2, "set_property", "Engine", "property", "max_fps");
+	graph.set(2, "value", "77");
+	add_member(graph, 3, "get_property", "Engine", "property", "max_fps");
+	add_return(graph, 4, 3, OUT_PORT);
+	graph.wire(1, THEN, 2, RUN);
+	graph.wire(2, THEN, 4, RUN);
+
+	Entity *entity = attach(graph.script);
+	const int before = Engine::get_singleton()->get_max_fps();
+	CHECK(entity->call("go") == Variant(77));
+	CHECK(Engine::get_singleton()->get_max_fps() == 77);
+	Engine::get_singleton()->set_max_fps(before);
 	heap_delete(entity);
 }
 

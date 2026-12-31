@@ -29,6 +29,8 @@ namespace TestAiLink {
 
 const char *CALL_ECHO = R"json({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"echo","arguments":{}}})json";
 
+const char *NEWEST_VERSION = "2026-07-28";
+
 // A catalog with two tools. One answers and one fails, and the fixture counts the calls to the first.
 class Tools {
 	AiUndo undo;
@@ -59,6 +61,51 @@ public:
 
 Dictionary _parse(const String &in_json) {
 	return JSON::parse_string(in_json);
+}
+
+int _get_code(const Dictionary &in_reply) {
+	return Dictionary(in_reply.get("error", Dictionary())).get("code", 0);
+}
+
+// The params of a request that names its version, as a client that sends no initialize writes them.
+Dictionary _make_params(const Variant &in_version_arg) {
+	Dictionary meta;
+	meta["io.modelcontextprotocol/protocolVersion"] = in_version_arg;
+	meta["io.modelcontextprotocol/clientCapabilities"] = Dictionary();
+	Dictionary params;
+	params["_meta"] = meta;
+	return params;
+}
+
+String _make_request(const String &in_method, const Dictionary &in_params) {
+	Dictionary request;
+	request["jsonrpc"] = "2.0";
+	request["id"] = 5;
+	request["method"] = in_method;
+	request["params"] = in_params;
+	return JSON::stringify(request);
+}
+
+Dictionary _ask(AiMcpServer &in_server, const String &in_method, const Dictionary &in_params) {
+	return _parse(in_server.handle(_make_request(in_method, in_params)));
+}
+
+Dictionary _make_call(const String &in_tool) {
+	Dictionary params = _make_params(NEWEST_VERSION);
+	params["name"] = in_tool;
+	return params;
+}
+
+void _check_complete(const Dictionary &in_result) {
+	CHECK(String(in_result["resultType"]) == "complete");
+	const Dictionary about = Dictionary(in_result["_meta"])["io.modelcontextprotocol/serverInfo"];
+	CHECK(String(about["name"]) == "orblit-editor");
+	CHECK(String(about["version"]) == "9.9.9");
+}
+
+void _check_cache_hints(const Dictionary &in_result) {
+	CHECK(int(in_result["ttlMs"]) > 0);
+	CHECK(String(in_result["cacheScope"]) == "public");
 }
 
 Vector<uint8_t> _bytes_of(const String &in_text) {
@@ -167,6 +214,126 @@ TEST_CASE("[Editor][AiLink] The server gives a notification no answer and a bad 
 	CHECK(tools.echoed == 1);
 	CHECK(int(Dictionary(_parse(server.handle(R"json({"jsonrpc":"2.0","id":2,"method":"nothing"})json"))["error"])["code"]) == -32601);
 	CHECK(int(Dictionary(_parse(server.handle(R"json({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{}})json"))["error"])["code"]) == -32602);
+}
+
+TEST_CASE("[Editor][AiLink] A client that opens with initialize gets the version it asks for") {
+	Tools tools;
+	AiMcpServer server(tools.catalog, "9.9.9");
+	const auto open_with = [&server](const String &in_version_arg) {
+		Dictionary params;
+		params["protocolVersion"] = in_version_arg;
+		return Dictionary(_ask(server, "initialize", params)["result"]);
+	};
+	for (const char *known : { "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05" }) {
+		CHECK(String(open_with(known)["protocolVersion"]) == known);
+	}
+	CHECK(String(open_with("1999-01-01")["protocolVersion"]) == "2025-11-25");
+	// This one has no initialize, so a client that sends one is offered the newest that has.
+	CHECK(String(open_with(NEWEST_VERSION)["protocolVersion"]) == "2025-11-25");
+}
+
+TEST_CASE("[Editor][AiLink] Answers to a client that opened with initialize keep their old shape") {
+	Tools tools;
+	AiMcpServer server(tools.catalog, "9.9.9");
+	const Dictionary pinged = _ask(server, "ping", Dictionary());
+	REQUIRE(pinged.has("result"));
+	CHECK(Dictionary(pinged["result"]).is_empty());
+	const Dictionary listed = _ask(server, "tools/list", Dictionary())["result"];
+	CHECK(listed.size() == 1);
+	CHECK(listed.has("tools"));
+	Dictionary unknown;
+	unknown["name"] = "nothing";
+	const Dictionary called = _ask(server, "tools/call", unknown)["result"];
+	CHECK(called.size() == 2);
+	CHECK(bool(called["isError"]));
+	// A client of any version may send _meta, such as a progress token, and that alone does not name a version.
+	Dictionary meta;
+	meta["progressToken"] = 1;
+	Dictionary params;
+	params["_meta"] = meta;
+	CHECK_FALSE(Dictionary(_ask(server, "tools/list", params)["result"]).has("resultType"));
+}
+
+TEST_CASE("[Editor][AiLink] A request that names its version is served without initialize") {
+	Tools tools;
+	AiMcpServer server(tools.catalog, "9.9.9");
+
+	const String discovered = server.handle(_make_request("server/discover", _make_params(NEWEST_VERSION)));
+	CHECK(discovered.contains("\"ttlMs\":300000"));
+	const Dictionary found = _parse(discovered)["result"];
+	_check_complete(found);
+	_check_cache_hints(found);
+	const Array versions = found["supportedVersions"];
+	REQUIRE(versions.size() == 1);
+	CHECK(String(versions[0]) == NEWEST_VERSION);
+	CHECK(Dictionary(found["capabilities"]).has("tools"));
+	CHECK(String(found["instructions"]).contains("guide"));
+
+	const Dictionary listed = _ask(server, "tools/list", _make_params(NEWEST_VERSION))["result"];
+	_check_complete(listed);
+	_check_cache_hints(listed);
+
+	const Dictionary done = _ask(server, "tools/call", _make_call("echo"))["result"];
+	_check_complete(done);
+	CHECK_FALSE(done.has("ttlMs"));
+	CHECK_FALSE(bool(done["isError"]));
+	CHECK(tools.echoed == 1);
+
+	const Dictionary failed = _ask(server, "tools/call", _make_call("broken"))["result"];
+	_check_complete(failed);
+	CHECK(bool(failed["isError"]));
+}
+
+TEST_CASE("[Editor][AiLink] A request that names its version is refused what that version leaves out") {
+	Tools tools;
+	AiMcpServer server(tools.catalog, "9.9.9");
+	for (const char *gone : { "initialize", "ping", "logging/setLevel", "subscriptions/listen" }) {
+		CHECK(_get_code(_ask(server, gone, _make_params(NEWEST_VERSION))) == -32601);
+	}
+	CHECK(_get_code(_ask(server, "tools/call", _make_call("nothing"))) == -32602);
+	CHECK(_get_code(_ask(server, "tools/call", _make_params(NEWEST_VERSION))) == -32602);
+	CHECK(_get_code(_ask(server, "server/discover", Dictionary())) == -32602);
+	CHECK(_get_code(_ask(server, "tools/list", _make_params(3))) == -32602);
+	Dictionary bare = _make_params(NEWEST_VERSION);
+	Dictionary(bare["_meta"]).erase("io.modelcontextprotocol/clientCapabilities");
+	CHECK(_get_code(_ask(server, "tools/list", bare)) == -32602);
+	CHECK(tools.echoed == 0);
+}
+
+TEST_CASE("[Editor][AiLink] A version the server does not know is an error that lists the ones it does") {
+	Tools tools;
+	AiMcpServer server(tools.catalog, "9.9.9");
+	// The second one is known, but only to a client that opens with initialize.
+	for (const char *asked : { "1900-01-01", "2025-11-25" }) {
+		const Dictionary reply = _ask(server, "server/discover", _make_params(asked));
+		CHECK(_get_code(reply) == -32022);
+		CHECK(int(reply["id"]) == 5);
+		const Dictionary data = Dictionary(reply["error"])["data"];
+		CHECK(String(data["requested"]) == asked);
+		const Array supported = data["supported"];
+		REQUIRE(supported.size() == 1);
+		CHECK(String(supported[0]) == NEWEST_VERSION);
+	}
+	Dictionary call = _make_params("1900-01-01");
+	call["name"] = "echo";
+	CHECK(_get_code(_ask(server, "tools/call", call)) == -32022);
+	CHECK(tools.echoed == 0);
+	// An error with no details has no data at all.
+	CHECK_FALSE(Dictionary(_ask(server, "nothing", Dictionary())["error"]).has("data"));
+}
+
+TEST_CASE("[Editor][AiLink] The tools are listed in the order they were added, every time") {
+	Tools tools;
+	AiMcpServer server(tools.catalog, "9.9.9");
+	const String request = _make_request("tools/list", _make_params(NEWEST_VERSION));
+	const String first = server.handle(request);
+	const Array listed = Dictionary(_parse(first)["result"])["tools"];
+	REQUIRE(listed.size() == 3);
+	CHECK(String(Dictionary(listed[0])["name"]) == "batch");
+	CHECK(String(Dictionary(listed[1])["name"]) == "echo");
+	CHECK(String(Dictionary(listed[2])["name"]) == "broken");
+	CHECK_FALSE(server.handle(CALL_ECHO).is_empty());
+	CHECK(server.handle(request) == first);
 }
 
 TEST_CASE("[Editor][AiLink] The call log keeps the newest calls and no arguments") {
@@ -368,6 +535,29 @@ TEST_CASE("[Editor][AiLink] The relay answers a client for every way the editor 
 	const Dictionary refused = _parse(AiMcpAttach::answer(open, _make_post(true, 401, String()), line));
 	CHECK(String(Dictionary(refused["error"])["message"]).contains("401"));
 	CHECK(AiMcpAttach::answer(open, _make_post(true, 401, String()), notice).is_empty());
+}
+
+// A client that probes takes any error but the protocol's own as a server that needs initialize. The server answers
+// both ways of opening, so the client connects by either one once the editor is open.
+TEST_CASE("[Editor][AiLink] A client that probed a closed editor connects once it opens") {
+	Tools tools;
+	AiMcpServer server(tools.catalog, "9.9.9");
+	const AiMcpAttach::Post post = [&server](int, const String &, const String &in_message) {
+		AiMcpAttach::Reply reply;
+		reply.reached = true;
+		reply.status = 200;
+		reply.body = server.handle(in_message);
+		return reply;
+	};
+	const AiLinkRecord open(4000, "tok");
+	CHECK((AiMcpAttach::UNAVAILABLE > -32020 || AiMcpAttach::UNAVAILABLE < -32099));
+
+	const String probe = _make_request("server/discover", _make_params(NEWEST_VERSION));
+	const String start = R"json({"jsonrpc":"2.0","id":5,"method":"initialize","params":{"protocolVersion":"2025-11-25"}})json";
+	for (const String &line : { probe, start }) {
+		CHECK(_get_code(_parse(AiMcpAttach::answer(AiLinkRecord(), post, line))) == AiMcpAttach::UNAVAILABLE);
+		CHECK(_parse(AiMcpAttach::answer(open, post, line)).has("result"));
+	}
 }
 
 TEST_CASE("[Editor][AiLink] The relay reads the record again for each line") {
