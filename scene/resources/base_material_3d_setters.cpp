@@ -146,6 +146,10 @@ void BaseMaterial3D::set_wind_flutter(float in_flutter) {
 	_store_uniform(wind_flutter, in_flutter, CACHED_NAME("wind_flutter"));
 }
 
+void BaseMaterial3D::set_wind_sway(float in_sway) {
+	_store_uniform(wind_sway, MAX(in_sway, 0.0f), CACHED_NAME("wind_sway"));
+}
+
 void BaseMaterial3D::set_point_size(float in_point_size) {
 	_store_uniform(point_size, in_point_size, CACHED_NAME("point_size"));
 }

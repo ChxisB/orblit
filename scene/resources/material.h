@@ -455,6 +455,7 @@ private:
 	float wind_bend = 0.0f;
 	float wind_height = 0.0f;
 	float wind_flutter = 0.0f;
+	float wind_sway = 0.0f;
 	float point_size = 0.0f;
 	float z_clip_scale = 1.0f;
 	float fov_override = 75.0f;
@@ -706,6 +707,8 @@ public:
 	float get_wind_height() const { return wind_height; }
 	void set_wind_flutter(float in_flutter);
 	float get_wind_flutter() const { return wind_flutter; }
+	void set_wind_sway(float in_sway);
+	float get_wind_sway() const { return wind_sway; }
 	void set_point_size(float in_point_size);
 	float get_point_size() const { return point_size; }
 	void set_z_clip_scale(float in_z_clip_scale);
