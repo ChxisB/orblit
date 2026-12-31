@@ -272,6 +272,12 @@ public:
 			return (uses_depth_prepass_alpha || uses_alpha_antialiasing) && !(no_depth_draw || no_depth_test);
 		}
 
+		// A smoothed cut-out is drawn in the alpha pass, but it writes depth and hides what is behind it.
+		_FORCE_INLINE_ bool is_smoothed_cutout() const {
+			bool reads_screen = uses_screen_texture || uses_depth_texture || uses_normal_texture;
+			return uses_alpha_antialiasing && uses_alpha_clip && !uses_blend_alpha && !reads_screen && uses_depth_in_alpha_pass();
+		}
+
 		_FORCE_INLINE_ bool uses_shared_shadow_material() const {
 			bool backface_culling = cull_mode == RenderingSystemEnums::CULL_MODE_BACK;
 			return !uses_particle_trails && !writes_modelview_or_projection && !uses_vertex && !uses_position && !uses_discard && !uses_depth_prepass_alpha && !uses_alpha_clip && !uses_alpha_antialiasing && backface_culling && !uses_point_size && !uses_world_coordinates && !wireframe && !uses_z_clip_scale && !stencil_enabled;

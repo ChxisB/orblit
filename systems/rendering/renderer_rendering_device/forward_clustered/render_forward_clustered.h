@@ -497,6 +497,7 @@ private:
 			FLAG_USES_PARTICLE_TRAILS = 65536,
 			FLAG_USES_MOTION_VECTOR = 131072,
 			FLAG_USES_STENCIL = 262144,
+			FLAG_USES_SMOOTHED_CUTOUT = 524288,
 		};
 
 		union {
@@ -532,6 +533,7 @@ private:
 		uint32_t surface_index = 0;
 		bool uses_lightmap_specular = false;
 		uint32_t color_pass_inclusion_mask = 0;
+		bool draws_before_screen_copy = false;
 
 		void *surface = nullptr;
 		RID material_uniform_set;
@@ -745,6 +747,23 @@ private:
 
 		_FORCE_INLINE_ void add_element(GeometryInstanceSurfaceDataCache *in_element) {
 			elements.push_back(in_element);
+		}
+
+		// Puts the elements drawn before the screen copy first, both halves in their order. Gives their count.
+		uint32_t bring_early_draws_to_front() {
+			LocalVector<GeometryInstanceSurfaceDataCache *> rest;
+			uint32_t early = 0;
+			for (uint32_t i = 0; i < elements.size(); i++) {
+				if (elements[i]->draws_before_screen_copy) {
+					elements[early++] = elements[i];
+				} else {
+					rest.push_back(elements[i]);
+				}
+			}
+			for (uint32_t i = 0; i < rest.size(); i++) {
+				elements[early + i] = rest[i];
+			}
+			return early;
 		}
 	};
 

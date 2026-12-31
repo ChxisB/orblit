@@ -1148,6 +1148,8 @@ void RenderForwardClustered::_fill_render_list(RenderListType in_render_list, co
 
 				if (force_alpha || (surf->flags & GeometryInstanceSurfaceDataCache::FLAG_PASS_ALPHA)) {
 					surf->color_pass_inclusion_mask = COLOR_PASS_FLAG_TRANSPARENT;
+					// A faded cut-out has no depth of its own yet, so it keeps its place among the see-through.
+					surf->draws_before_screen_copy = !force_alpha && (surf->flags & GeometryInstanceSurfaceDataCache::FLAG_USES_SMOOTHED_CUTOUT);
 					render_list[RENDER_LIST_ALPHA].add_element(surf);
 					if (uses_gi) {
 						surf->sort.uses_forward_gi = 1;
@@ -1977,6 +1979,9 @@ void RenderForwardClustered::_render_scene(RenderDataRD *in_render_data, const C
 	render_list[RENDER_LIST_OPAQUE].sort_by_key();
 	render_list[RENDER_LIST_MOTION].sort_by_key();
 	render_list[RENDER_LIST_ALPHA].sort_by_reverse_depth_and_priority();
+	// Water and glass read a copy of the screen. Cut-outs drawn after it would be missing from it,
+	// though their depth is there, so they would read as black holes.
+	const uint32_t early_alpha_count = scene_state.used_screen_texture ? render_list[RENDER_LIST_ALPHA].bring_early_draws_to_front() : 0;
 
 	int *render_info = in_render_data->render_info ? in_render_data->render_info->info[RenderingSystemEnums::VIEWPORT_RENDER_INFO_TYPE_VISIBLE] : (int *)nullptr;
 	_fill_instance_data(RENDER_LIST_OPAQUE, render_info);
@@ -2437,6 +2442,32 @@ void RenderForwardClustered::_render_scene(RenderDataRD *in_render_data, const C
 		rb->ensure_upscaled();
 	}
 
+	// Draws `in_count` elements of the see-through list, from `in_from`.
+	const auto draw_alpha = [&](uint32_t in_from, uint32_t in_count) {
+		const uint32_t uniform_buffer_index = _setup_environment(in_render_data, is_reflection_probe, screen_size, screen_size, in_default_bg_color, false);
+		const RID alpha_uniform_set = _setup_render_pass_uniform_set(RENDER_LIST_ALPHA, in_render_data, is_multiview, radiance_texture, samplers, uniform_buffer_index, true);
+
+		uint32_t transparent_color_pass_flags = (color_pass_flags | uint32_t(COLOR_PASS_FLAG_TRANSPARENT)) & ~uint32_t(COLOR_PASS_FLAG_SEPARATE_SPECULAR);
+		// Motion vectors should not be overwritten by transparent objects.
+		transparent_color_pass_flags &= ~uint32_t(COLOR_PASS_FLAG_MOTION_VECTORS);
+
+		const RID alpha_framebuffer = rb_data.is_valid() ? rb_data->get_color_pass_fb(transparent_color_pass_flags) : color_only_framebuffer;
+		RenderList &alpha_list = render_list[RENDER_LIST_ALPHA];
+		RenderListParameters render_list_params(alpha_list.elements.ptr() + in_from, alpha_list.element_info.ptr() + in_from, in_count, reverse_cull, PASS_MODE_COLOR, transparent_color_pass_flags, rb_data.is_null(), in_render_data->directional_light_soft_shadows, alpha_uniform_set, get_debug_draw_mode() == RenderingSystemEnums::VIEWPORT_DEBUG_DRAW_WIREFRAME, Vector2(), in_render_data->scene_data->lod_distance_multiplier, in_render_data->scene_data->screen_mesh_lod_threshold, in_render_data->scene_data->view_count, in_from, base_specialization, !is_reflection_probe);
+		render_list_params.cull_run = camera_cull_run;
+		_render_list_with_draw_list(&render_list_params, alpha_framebuffer, RenderingDevice::DRAW_DEFAULT_ALL, Vector<Color>(), 0.0f, 0u, in_render_data->render_region);
+	};
+
+	if (early_alpha_count > 0) {
+		RENDER_TIMESTAMP("Render 3D Cut-outs");
+		draw_alpha(0, early_alpha_count);
+		if (use_msaa) {
+			for (uint32_t v = 0; v < rb->get_view_count(); v++) {
+				RenderingDevice::get_singleton()->texture_resolve_multisample(rb->get_color_msaa(v), rb->get_internal_texture(v));
+			}
+		}
+	}
+
 	if (scene_state.used_screen_texture || global_surface_data.screen_texture_used) {
 		RENDER_TIMESTAMP("Copy Screen Texture");
 
@@ -2486,20 +2517,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *in_render_data, const C
 
 	RenderingDevice::get_singleton()->draw_command_begin_label("Render 3D Transparent Pass");
 
-	uint32_t transparent_pass_uniform_buffer_index = _setup_environment(in_render_data, is_reflection_probe, screen_size, screen_size, in_default_bg_color, false);
-
-	rp_uniform_set = _setup_render_pass_uniform_set(RENDER_LIST_ALPHA, in_render_data, is_multiview, radiance_texture, samplers, transparent_pass_uniform_buffer_index, true);
-
-	{
-		uint32_t transparent_color_pass_flags = (color_pass_flags | uint32_t(COLOR_PASS_FLAG_TRANSPARENT)) & ~uint32_t(COLOR_PASS_FLAG_SEPARATE_SPECULAR);
-		// Motion vectors should not be overwritten by transparent objects.
-		transparent_color_pass_flags &= ~uint32_t(COLOR_PASS_FLAG_MOTION_VECTORS);
-
-		RID alpha_framebuffer = rb_data.is_valid() ? rb_data->get_color_pass_fb(transparent_color_pass_flags) : color_only_framebuffer;
-		RenderListParameters render_list_params(render_list[RENDER_LIST_ALPHA].elements.ptr(), render_list[RENDER_LIST_ALPHA].element_info.ptr(), render_list[RENDER_LIST_ALPHA].elements.size(), reverse_cull, PASS_MODE_COLOR, transparent_color_pass_flags, rb_data.is_null(), in_render_data->directional_light_soft_shadows, rp_uniform_set, get_debug_draw_mode() == RenderingSystemEnums::VIEWPORT_DEBUG_DRAW_WIREFRAME, Vector2(), in_render_data->scene_data->lod_distance_multiplier, in_render_data->scene_data->screen_mesh_lod_threshold, in_render_data->scene_data->view_count, 0, base_specialization, !is_reflection_probe);
-		render_list_params.cull_run = camera_cull_run;
-		_render_list_with_draw_list(&render_list_params, alpha_framebuffer, RenderingDevice::DRAW_DEFAULT_ALL, Vector<Color>(), 0.0f, 0u, in_render_data->render_region);
-	}
+	draw_alpha(early_alpha_count, render_list[RENDER_LIST_ALPHA].elements.size() - early_alpha_count);
 
 	RenderingDevice::get_singleton()->draw_command_end_label();
 
@@ -4396,6 +4414,10 @@ void RenderForwardClustered::_geometry_instance_add_surface_with_material(Geomet
 
 	if (in_material->shader_data->stencil_enabled) {
 		flags |= GeometryInstanceSurfaceDataCache::FLAG_USES_STENCIL;
+	}
+
+	if (in_material->shader_data->is_smoothed_cutout()) {
+		flags |= GeometryInstanceSurfaceDataCache::FLAG_USES_SMOOTHED_CUTOUT;
 	}
 
 	if (in_material->shader_data->uses_alpha_pass()) {

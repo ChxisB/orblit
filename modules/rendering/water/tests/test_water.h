@@ -357,7 +357,7 @@ TEST_CASE("[WaterShader] The sea shader compiles for every renderer") {
 }
 
 TEST_CASE("[WaterShader] The renderer decides how far a reflection searches") {
-	CHECK_EQ(WaterShader::reflect_steps_for_renderer("forward_plus"), 16);
+	CHECK_EQ(WaterShader::reflect_steps_for_renderer("forward_plus"), 64);
 	CHECK_EQ(WaterShader::reflect_steps_for_renderer("mobile"), 8);
 	CHECK_EQ(WaterShader::reflect_steps_for_renderer("gl_compatibility"), 0);
 }
@@ -420,7 +420,7 @@ TEST_CASE("[WaterShader] The lake and river shaders compile") {
 		check_compiles(WaterShader::lake_code(count, 8));
 		check_compiles(WaterShader::underwater_code(count));
 	}
-	for (const int steps : { 0, 8, 16 }) {
+	for (const int steps : { 0, 8, 64 }) {
 		check_compiles(WaterShader::river_code(steps));
 	}
 }
