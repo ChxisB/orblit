@@ -4,6 +4,7 @@
 #pragma once
 
 #include "core/containers/rid_owner.h"
+#include "systems/rendering/renderer_rendering_device/effects/sky_occlusion.h"
 #include "systems/rendering/renderer_rendering_device/pipeline_cache_rendering_device.h"
 #include "systems/rendering/renderer_rendering_device/shaders/environment/sky.glsl.gen.h"
 #include "systems/rendering/renderer_rendering_device/storage_rendering_device/material_storage.h"
@@ -287,6 +288,7 @@ public:
 	Sky *dirty_sky_list = nullptr;
 	mutable RID_Owner<Sky, true> sky_owner;
 	int roughness_layers;
+	RendererRD::SkyOcclusion *occlusion = nullptr;
 
 	RendererRD::MaterialStorage::ShaderData *_create_sky_shader_func();
 	static RendererRD::MaterialStorage::ShaderData *_create_sky_shader_funcs();
@@ -301,7 +303,9 @@ public:
 
 	void setup_sky(const RenderDataRD *in_render_data, const Size2i in_screen_size);
 	void update_radiance_buffers(Ref<RenderSceneBuffersRD> in_render_buffers, RID in_env, const Vector3 &in_global_pos, double in_time, float in_luminance_multiplier = 1.0, float in_brightness_multiplier = 1.0);
-	void update_res_buffers(Ref<RenderSceneBuffersRD> in_render_buffers, RID in_env, double in_time, float in_luminance_multiplier = 1.0, float in_brightness_multiplier = 1.0);
+	// Given the world's depth, the half size pass skips the sky that is hidden behind it.
+	// It takes one more parameter, not an options object, to keep the shape of those around it.
+	void update_res_buffers(Ref<RenderSceneBuffersRD> in_render_buffers, RID in_env, double in_time, float in_luminance_multiplier = 1.0, float in_brightness_multiplier = 1.0, RID in_scene_depth = RID());
 	void draw_sky(RenderingDevice::DrawListID in_draw_list, Ref<RenderSceneBuffersRD> in_render_buffers, RID in_env, RID in_fb, double in_time, float in_luminance_multiplier = 1.0, float in_brightness_multiplier = 1.0);
 
 	void invalidate_sky(Sky *in_sky);

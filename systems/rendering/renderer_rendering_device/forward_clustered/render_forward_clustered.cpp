@@ -2149,11 +2149,6 @@ void RenderForwardClustered::_render_scene(RenderDataRD *in_render_data, const C
 				draw_sky = false;
 			}
 
-			if (draw_sky || draw_sky_fog_only) {
-				// update sky half/quarter res buffers (if required)
-				sky.update_res_buffers(rb, in_render_data->environment, time, sky_luminance_multiplier, sky_brightness_multiplier);
-			}
-
 			RenderingDevice::get_singleton()->draw_command_end_label();
 		}
 
@@ -2225,6 +2220,17 @@ void RenderForwardClustered::_render_scene(RenderDataRD *in_render_data, const C
 			}
 			RenderingDevice::get_singleton()->draw_command_end_label();
 		}
+	}
+
+	if (draw_sky || draw_sky_fog_only) {
+		// Updates the sky's half and quarter size buffers. After the depth pre-pass, so the half size
+		// one can skip the sky that the world hides.
+		RENDER_TIMESTAMP("Setup Sky Buffers");
+		RID scene_depth;
+		if (depth_pre_pass && !is_reflection_probe) {
+			scene_depth = use_msaa ? rb->get_depth_msaa() : rb->get_depth_texture();
+		}
+		sky.update_res_buffers(rb, in_render_data->environment, time, sky_luminance_multiplier, sky_brightness_multiplier, scene_depth);
 	}
 
 	{

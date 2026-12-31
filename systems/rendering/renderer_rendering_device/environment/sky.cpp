@@ -22,6 +22,7 @@ using namespace RendererRD;
 #define RB_SCOPE_SKY CACHED_NAME("sky_buffers")
 #define RB_HALF_TEXTURE CACHED_NAME("half_texture")
 #define RB_QUARTER_TEXTURE CACHED_NAME("quarter_texture")
+#define RB_HALF_DEPTH_TEXTURE CACHED_NAME("half_depth_texture")
 
 ////////////////////////////////////////////////////////////////////////////////
 // SKY SHADER
@@ -697,6 +698,8 @@ void SkyRD::init() {
 	RendererRD::TextureStorage *texture_storage = RendererRD::TextureStorage::get_singleton();
 	RendererRD::MaterialStorage *material_storage = RendererRD::MaterialStorage::get_singleton();
 
+	occlusion = heap_new(RendererRD::SkyOcclusion);
+
 	{
 		// Start with the directional lights for the sky
 		sky_scene_state.max_directional_lights = 4;
@@ -936,6 +939,9 @@ SkyRD::~SkyRD() {
 	RenderingDevice::get_singleton()->free_rid(sky_scene_state.uniform_buffer);
 	heap_delete_array(sky_scene_state.directional_lights);
 	heap_delete_array(sky_scene_state.last_frame_directional_lights);
+	if (occlusion) {
+		heap_delete(occlusion);
+	}
 	material_storage->shader_free(sky_shader.default_shader);
 	material_storage->material_free(sky_shader.default_material);
 	material_storage->shader_free(sky_scene_state.fog_shader);
@@ -1373,7 +1379,7 @@ void SkyRD::update_radiance_buffers(Ref<RenderSceneBuffersRD> in_render_buffers,
 	}
 }
 
-void SkyRD::update_res_buffers(Ref<RenderSceneBuffersRD> in_render_buffers, RID in_env, double in_time, float in_luminance_multiplier, float in_brightness_multiplier) {
+void SkyRD::update_res_buffers(Ref<RenderSceneBuffersRD> in_render_buffers, RID in_env, double in_time, float in_luminance_multiplier, float in_brightness_multiplier, RID in_scene_depth) {
 	RETURN_IF(in_render_buffers.is_null());
 	RETURN_IF(in_env.is_null());
 
@@ -1429,11 +1435,25 @@ void SkyRD::update_res_buffers(Ref<RenderSceneBuffersRD> in_render_buffers, RID 
 		uint32_t usage_bits = RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT;
 		Size2i half_size = sky->screen_size / 2;
 		RID texture = in_render_buffers->create_texture(RB_SCOPE_SKY, RB_HALF_TEXTURE, res_format, usage_bits, RenderingDevice::TEXTURE_SAMPLES_1, half_size);
-		RID framebuffer = FramebufferCacheRD::get_singleton()->get_cache_multiview(sky_scene_state.view_count, texture);
+		// A depth buffer on the framebuffer turns on the sky pipeline's own depth test.
+		// shortcut: one view only. Stereo shades the hidden sky too.
+		const bool occluded = in_scene_depth.is_valid() && !is_multiview;
+		RID framebuffer;
+		if (occluded) {
+			RID depth = in_render_buffers->create_texture(RB_SCOPE_SKY, RB_HALF_DEPTH_TEXTURE, RenderingDevice::DATA_FORMAT_D32_SFLOAT, RenderingDevice::TEXTURE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, RenderingDevice::TEXTURE_SAMPLES_1, half_size);
+			framebuffer = FramebufferCacheRD::get_singleton()->get_cache(texture, depth);
+		} else {
+			framebuffer = FramebufferCacheRD::get_singleton()->get_cache_multiview(sky_scene_state.view_count, texture);
+		}
 
 		RID texture_uniform_set = sky->get_textures(SKY_TEXTURE_SET_HALF_RES, sky_shader.get_default_shader_rd(is_multiview), is_multiview, in_render_buffers);
 
-		RenderingDevice::DrawListID draw_list = RenderingDevice::get_singleton()->draw_list_begin(framebuffer, RenderingDevice::DRAW_IGNORE_COLOR_ALL);
+		// The hidden pixels are never read. Clearing them keeps the last frame out of them.
+		const BitField<RenderingDevice::DrawFlags> load = occluded ? RenderingDevice::DRAW_CLEAR_COLOR_ALL | RenderingDevice::DRAW_IGNORE_DEPTH : RenderingDevice::DRAW_IGNORE_COLOR_ALL;
+		RenderingDevice::DrawListID draw_list = RenderingDevice::get_singleton()->draw_list_begin(framebuffer, load, Vector<Color>({ Color(0, 0, 0, 0) }));
+		if (occluded) {
+			occlusion->draw(draw_list, framebuffer, in_scene_depth, half_size);
+		}
 		_render_sky(draw_list, in_time, framebuffer, pipeline, material_data->uniform_set, texture_uniform_set, projection, sky_transform, sky_scene_state.cam_transform.origin, in_luminance_multiplier, in_brightness_multiplier, sky->uv_border_size);
 		RenderingDevice::get_singleton()->draw_list_end();
 	}
