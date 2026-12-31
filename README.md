@@ -27,7 +27,7 @@
 </p>
 
 <p align="center">
-  <img src=".github/readme/editor.webp" alt="The Orblit editor with a Paris street scene open in the World view" width="100%">
+  <img src=".github/readme/editor.webp" alt="The Orblit editor with the Ruined City scene open in the World view" width="100%">
 </p>
 
 You build scenes in the World view, wire their logic in the Logic view and press
@@ -37,7 +37,7 @@ Linux, Windows and macOS.
 ## At a glance
 
 These are the questions teams ask before they choose an engine. The answers
-describe Orblit 2.8.1.
+describe Orblit 2.9.0.
 
 | Question | Answer |
 | --- | --- |
@@ -107,13 +107,15 @@ When one API is missing, the engine tries the next one.
 
 1. Update SDFGI and the sky.
 2. Depth pre-pass.
-3. Shadow maps. Omni lights go first, then directional and spot lights.
-4. SSAO, SSIL, contact shadows and SSR, then volumetric fog.
-5. Opaque meshes, lit from the clusters.
-6. Motion vectors, when TAA or FSR 2 needs them.
-7. Sky, MSAA resolve and subsurface scattering.
-8. Transparent meshes, back to front.
-9. TAA or FSR 2, then tone mapping.
+3. The half size sky, such as `SkyCycle` clouds. It skips what solid things hide,
+   except in stereo.
+4. Shadow maps. Omni lights go first, then directional and spot lights.
+5. SSAO, SSIL, contact shadows and SSR, then volumetric fog.
+6. Opaque meshes, lit from the clusters.
+7. Motion vectors, when TAA or FSR 2 needs them.
+8. Sky, MSAA resolve and subsurface scattering.
+9. Transparent meshes, back to front.
+10. TAA or FSR 2, then tone mapping.
 
 A pass that nothing uses is skipped.
 
@@ -242,10 +244,14 @@ nothing in a frame.
 
 - **World building:** terrain with grass, voxels, tile maps, block-out shapes and
   a day and night sky.
+- **Clouds:** volumetric cumulus that a camera can fly through, with thin high
+  cloud above.
 - **Water:** lakes, rivers and an ocean to the horizon, with reflections, ripples
-  and floating bodies.
+  and floating bodies. Forward+ reflections mirror far shores and cut-out plants.
 - **Weather:** rain, snow, wet ground and lightning. One wind moves trees, grass,
-  water and clouds.
+  water and clouds. A material with `wind` on sways branches with `wind_sway`.
+- **Destruction:** `Destructible3D` blasts a wall, roof or crate apart, along the
+  pieces you model.
 - **Buildings:** flat windows that show rooms behind them.
 - **Gameplay:** first and third person controllers, camera shots, quests,
   inventory, attributes, interaction and input rebinding.
@@ -371,6 +377,4 @@ Orblit is under [Shield 1.0.0](LICENSE.md), a source-available license.
 This table is a summary, and [LICENSE.md](LICENSE.md) is the license.
 [COPYRIGHT.md](COPYRIGHT.md) lists the libraries that Orblit includes.
 
-<sub>The street scene is the Amazon Lumberyard Bistro, released by Amazon through
-NVIDIA ORCA under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
-Block Wilds uses textures from the Faithful 32x pack.</sub>
+<sub>Block Wilds uses textures from the Faithful 32x pack.</sub>
