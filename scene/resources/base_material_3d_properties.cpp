@@ -24,6 +24,7 @@ bool BaseMaterial3D::_is_property_hidden(const String &in_name) const {
 		{ "wind_bend", !wind_enabled },
 		{ "wind_height", !wind_enabled },
 		{ "wind_flutter", !wind_enabled },
+		{ "wind_sway", !wind_enabled },
 		{ "point_size", !flags[FLAG_USE_POINT_SIZE] },
 		{ "proximity_fade_distance", !proximity_fade_enabled },
 		{ "msdf_pixel_range", !msdf },
@@ -205,6 +206,7 @@ void BaseMaterial3D::_bind_effect_methods() {
 	BIND_MATERIAL_VALUE(wind_bend, "bend");
 	BIND_MATERIAL_VALUE(wind_height, "height");
 	BIND_MATERIAL_VALUE(wind_flutter, "flutter");
+	BIND_MATERIAL_VALUE(wind_sway, "sway");
 	ClassRegistry::bind_method(D_METHOD("set_wind_enabled", "enable"), &BaseMaterial3D::set_wind_enabled);
 	ClassRegistry::bind_method(D_METHOD("is_wind_enabled"), &BaseMaterial3D::is_wind_enabled);
 	BIND_MATERIAL_VALUE(emission_operator, "operator");
@@ -427,6 +429,7 @@ void BaseMaterial3D::_add_geometry_properties() {
 	_add_value_property(PropertyInfo(Variant::FLOAT, "wind_bend", PROPERTY_HINT_RANGE, "0,4,0.001,or_greater,suffix:m"), "wind_bend");
 	_add_value_property(PropertyInfo(Variant::FLOAT, "wind_height", PROPERTY_HINT_RANGE, "0.01,50,0.01,or_greater,suffix:m"), "wind_height");
 	_add_value_property(PropertyInfo(Variant::FLOAT, "wind_flutter", PROPERTY_HINT_RANGE, "0,0.5,0.001,or_greater,suffix:m"), "wind_flutter");
+	_add_value_property(PropertyInfo(Variant::FLOAT, "wind_sway", PROPERTY_HINT_RANGE, "0,2,0.001,or_greater,suffix:m"), "wind_sway");
 
 	ADD_GROUP("Transform", "");
 	_add_flag("fixed_size", FLAG_FIXED_SIZE);

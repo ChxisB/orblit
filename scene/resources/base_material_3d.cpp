@@ -434,6 +434,7 @@ void BaseMaterial3D::_apply_default_effects() {
 	set_wind_bend(0.3);
 	set_wind_height(4.0);
 	set_wind_flutter(0.02);
+	set_wind_sway(0.0);
 	set_z_clip_scale(1.0);
 	set_fov_override(75.0);
 	set_proximity_fade_distance(1);

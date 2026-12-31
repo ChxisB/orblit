@@ -84,6 +84,10 @@ TEST_CASE("[Stage][BaseMaterial3D] Only a material with wind reads the wind") {
 	material->set_wind_enabled(true);
 	CHECK(declares(material, "wind_bend"));
 	CHECK(material->get_wind_bend() == doctest::Approx(0.3f));
+	CHECK(declares(material, "wind_sway"));
+	CHECK(material->get_wind_sway() == 0.0f);
+	material->set_wind_sway(-1.0f);
+	CHECK(material->get_wind_sway() == 0.0f);
 
 	material->set_wind_height(0.0f);
 	CHECK(material->get_wind_height() > 0.0f);

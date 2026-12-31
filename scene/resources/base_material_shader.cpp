@@ -207,16 +207,30 @@ constexpr const char *WIND_UNIFORMS = R"(
 uniform float wind_bend : hint_range(0.0, 4.0, 0.001);
 uniform float wind_height : hint_range(0.01, 50.0, 0.01);
 uniform float wind_flutter : hint_range(0.0, 0.5, 0.001);
+uniform float wind_sway : hint_range(0.0, 2.0, 0.001);
 )";
-// Bend is the lean at full height in a wind of 10 meters per second.
+// Bend is the lean at full height in a wind of 10 meters per second. Sway is the
+// travel of a branch tip in that wind. The trunk stands at x = z = 0, so reach is
+// the distance from it. The limb phase turns a whole number of times round the
+// trunk, so a mesh never tears where the angle wraps.
 // shortcut: the slow lean writes no motion vectors. Add them if temporal
 // filters smear swaying trunks.
 constexpr const char *WIND = R"(
 	// Wind: Enabled
 	float wind_lean = clamp(VERTEX.y / wind_height, 0.0, 1.0);
 	float wind_beat = sin(TIME * 13.0 + dot(VERTEX, vec3(3.1, 2.3, 2.7)));
-	vec3 wind_push = world_wind_at(MODEL_MATRIX[3].xyz) * (0.1 * wind_bend * wind_lean * wind_lean);
+	vec3 wind_here = world_wind_at(MODEL_MATRIX[3].xyz);
+	vec3 wind_push = wind_here * (0.1 * wind_bend * wind_lean * wind_lean);
 	wind_push += wind_beat * wind_flutter * wind_lean * min(length(orblit_wind.xyz) * 0.1, 1.0);
+	float wind_own = dot(MODEL_MATRIX[3].xz, vec2(0.73, 1.17));
+	float wind_reach = smoothstep(0.05, 0.3, length(VERTEX.xz) / wind_height) * min(wind_lean * 3.0, 1.0);
+	float wind_limb = atan(VERTEX.z, VERTEX.x + 0.00001) * 3.0 + VERTEX.y * 1.7 + wind_own;
+	float wind_bob = (sin(TIME * 2.1 + wind_limb) * 0.7 + sin(TIME * 3.4 + wind_limb * 2.0) * 0.3) * wind_reach;
+	float wind_rock = sin(TIME * 1.3 + wind_own) * wind_lean * wind_lean;
+	float wind_travel = wind_sway * min(length(wind_here) * 0.1, 2.0);
+	vec2 wind_along = wind_here.xz / max(length(wind_here.xz), 0.001);
+	wind_push.xz += wind_along * ((wind_rock * 0.5 + wind_bob * 0.6) * wind_travel);
+	wind_push.y += wind_bob * wind_travel;
 )";
 // The push is in the world, so it goes back through the basis that places the vertex.
 constexpr const char *WIND_MODEL_BASIS = R"(	mat3 wind_basis = mat3(MODEL_MATRIX);
