@@ -1,8 +1,8 @@
 short_name = "orblit"
 name = "Orblit Engine"
 major = 2
-minor = 8
-patch = 1
+minor = 9
+patch = 0
 status = "stable"
 module_config = ""
 website = "https://orblitengine.com"
