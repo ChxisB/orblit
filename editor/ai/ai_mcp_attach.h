@@ -25,7 +25,8 @@ public:
 	using ReadLine = std::function<bool(String &out_line_arg)>;
 	using WriteLine = std::function<void(const String &in_line)>;
 
-	// The JSON-RPC code of an error that says the editor could not be reached.
+	// The JSON-RPC code of an error that says the editor could not be reached. It is outside -32020 to -32099, which the
+	// protocol keeps for its own errors, so a client that probes with server/discover goes on to initialize.
 	static constexpr int UNAVAILABLE = -32000;
 
 	// The line to write back for one line read, or an empty string when there is none to write. A notification has
