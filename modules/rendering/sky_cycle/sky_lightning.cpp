@@ -23,6 +23,8 @@ namespace {
 // The rate strikes this far from the camera, in meters.
 constexpr real_t NEAREST = 150.0;
 constexpr real_t FARTHEST = 2000.0;
+// A point up in the cloud still gets a bolt long enough to see.
+constexpr real_t SHORTEST_BOLT = 100.0;
 // A strike nearer than this lights the world in full.
 constexpr real_t FULL_LIGHT_RANGE = 600.0;
 constexpr real_t LIGHT_ENERGY = 1.2;
@@ -184,7 +186,9 @@ void SkyLightning::strike(const Vector3 &in_at) {
 	const Camera3D *camera = get_viewport()->get_camera_3d();
 	const Vector3 eye = camera ? camera->get_global_position() : Vector3();
 	const real_t distance = eye.distance_to(in_at);
-	const Vector3 top(in_at.x + (random.randf() - 0.5) * cloud_height * 0.3, eye.y + cloud_height, in_at.z + (random.randf() - 0.5) * cloud_height * 0.3);
+	const real_t top_height = MAX(cloud_base, in_at.y + SHORTEST_BOLT);
+	const real_t lean = (top_height - in_at.y) * 0.3;
+	const Vector3 top(in_at.x + (random.randf() - 0.5) * lean, top_height, in_at.z + (random.randf() - 0.5) * lean);
 	draw_bolt(top, in_at, MAX(distance, NEAREST) * WIDTH_PER_METER);
 
 	// The light comes from a third of the way up the bolt.
@@ -209,12 +213,14 @@ void SkyLightning::strike_near_camera() {
 	const Vector3 eye = camera->get_global_position();
 	const real_t angle = random.randf() * Math::TAU;
 	const real_t range = Math::lerp(NEAREST, FARTHEST, real_t(Math::sqrt(random.randf())));
-	Vector3 at(eye.x + Math::cos(angle) * range, eye.y - 2.0, eye.z + Math::sin(angle) * range);
+	// With nothing to hit, the land is at sea level, or just under a camera that is lower.
+	Vector3 at(eye.x + Math::cos(angle) * range, MIN(eye.y - 2.0, 0.0), eye.z + Math::sin(angle) * range);
 #ifndef PHYSICS_SPATIAL_DISABLED
 	PhysicsDirectSpaceState3D *space = get_viewport()->find_world_3d()->get_direct_space_state();
 	PS3DT::RayParameters ray;
-	ray.from = Vector3(at.x, eye.y + cloud_height, at.z);
-	ray.to = Vector3(at.x, eye.y - cloud_height, at.z);
+	// From well above the cloud base and the camera, so a peak that stands up into the cloud is found.
+	ray.from = Vector3(at.x, MAX(cloud_base, eye.y) + FARTHEST, at.z);
+	ray.to = Vector3(at.x, MIN(eye.y, real_t(0)) - cloud_base, at.z);
 	PS3DT::RayResult hit;
 	// Lightning takes the highest thing under it.
 	if (space && space->intersect_ray(ray, hit)) {
@@ -263,9 +269,9 @@ void SkyLightning::update_processing() {
 	set_internal_frame_enabled(waiting && !Engine::get_singleton()->is_editor_hint());
 }
 
-void SkyLightning::set_weather(real_t in_per_minute, real_t in_cloud_height) {
+void SkyLightning::set_weather(real_t in_per_minute, real_t in_cloud_base) {
 	per_minute = in_per_minute;
-	cloud_height = in_cloud_height;
+	cloud_base = in_cloud_base;
 	update_processing();
 }
 

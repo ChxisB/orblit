@@ -9,14 +9,26 @@
 
 #include "core/object/callable_mp.h"
 #include "scene/spatial/camera_spatial.h"
+#include "scene/spatial/mesh_instance_spatial.h"
 #include "tests/signal_watcher.h"
+
+#include "modules/modules_enabled.gen.h" // For physics 3D.
+
+#ifdef MODULE_PHYSICS_SPATIAL_ENABLED
+#include "scene/resources/spatial/box_shape_spatial.h"
+#include "scene/spatial/physics/collision_shape_spatial.h"
+#include "scene/spatial/physics/static_body_spatial.h"
+#include "systems/physics_spatial/physics_system_spatial.h"
+#endif
 
 namespace TestSkyCycle {
 
 static int strikes_counted = 0;
+static Vector3 last_strike;
 
 static void count_strike(const Vector3 &p_at) {
 	strikes_counted++;
+	last_strike = p_at;
 }
 
 static int count_strikes(SkyCycle *p_sky, double p_seconds) {
@@ -111,5 +123,74 @@ TEST_CASE("[Sky][SkyCycle][Stage] Strikes come as often as the rate says, and ne
 	heap_delete(camera);
 	leave_stage(sky);
 }
+
+TEST_CASE("[Sky][SkyCycle][Stage] Above the clouds a bolt still runs from the cloud base to the land") {
+	SkyCycle *sky = make_equinox_sky(12.0);
+	sky->set_cloud_altitude(1500.0);
+	enter_stage(sky);
+	Camera3D *camera = add_camera();
+	camera->set_position(Vector3(0, 4000, 0));
+
+	sky->strike_lightning(Vector3(300, 0, 0));
+	const MeshInstance3D *bolt = Object::cast_to<MeshInstance3D>(sky->find_child("Bolt", true, false));
+	REQUIRE(bolt);
+	const AABB drawn = bolt->get_mesh()->get_aabb();
+	// The jagged path and its branches stray a little past the two ends.
+	CHECK(drawn.get_end().y >= 1500.0);
+	CHECK(drawn.get_end().y < 1600.0);
+	CHECK(drawn.position.y <= 0.0);
+	CHECK(drawn.position.y > -100.0);
+
+	// With no ground to hit, the rate strikes the land and not the air beside the camera.
+	sky->set_lightning(60.0);
+	REQUIRE(count_strikes(sky, 30.0) > 0);
+	CHECK(last_strike.y == doctest::Approx(0.0));
+
+	heap_delete(camera);
+	leave_stage(sky);
+}
+
+#ifdef MODULE_PHYSICS_SPATIAL_ENABLED
+
+// The height of the last strike on a floor at `in_top` that covers all the rate can reach.
+static real_t strike_on_floor(real_t in_camera_height, real_t in_top) {
+	StaticBody3D *ground = heap_new(StaticBody3D);
+	CollisionShape3D *shape = heap_new(CollisionShape3D);
+	Ref<BoxShape3D> box;
+	box.instantiate();
+	box->set_size(Vector3(8000, 2, 8000));
+	shape->set_shape(box);
+	ground->add_child(shape);
+	ground->set_position(Vector3(0, in_top - 1, 0));
+	Stage::get_singleton()->get_root()->add_child(ground);
+	Camera3D *camera = add_camera();
+	camera->set_position(Vector3(0, in_camera_height, 0));
+	SkyCycle *sky = make_equinox_sky(12.0);
+	sky->set_cloud_altitude(1500.0);
+	enter_stage(sky);
+	PhysicsSystem3D *physics = PhysicsSystem3D::get_singleton();
+	Stage::get_singleton()->flush_transform_notifications();
+	physics->step(1.0 / 60.0);
+	physics->flush_queries();
+
+	last_strike = Vector3();
+	sky->set_lightning(60.0);
+	CHECK(count_strikes(sky, 30.0) > 0);
+
+	leave_stage(sky);
+	heap_delete(camera);
+	heap_delete(ground);
+	return last_strike.y;
+}
+
+TEST_CASE("[Sky][SkyCycle][Stage][Physics] A camera above the clouds still strikes the ground under them") {
+	CHECK(strike_on_floor(4000, 41) == doctest::Approx(41.0));
+}
+
+TEST_CASE("[Sky][SkyCycle][Stage][Physics] A peak that stands up into the cloud takes the strike") {
+	CHECK(strike_on_floor(100, 2500) == doctest::Approx(2500.0));
+}
+
+#endif // MODULE_PHYSICS_SPATIAL_ENABLED
 
 } // namespace TestSkyCycle
