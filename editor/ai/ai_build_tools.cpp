@@ -5,6 +5,7 @@
 
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
+#include "core/io/xml_parser.h"
 #include "core/os/os.h"
 #include "editor/ai/ai_catalogue.h"
 #include "editor/ai/ai_path.h"
@@ -21,6 +22,33 @@ String _get_log_file(const char *in_kind) {
 	return os->get_temp_path().path_join(vformat("orblit-%s-%d.log", in_kind, os->get_process_id()));
 }
 
+struct TestCount {
+	int total = 0;
+	int failed = 0;
+};
+
+// Reads the counts at the top of a JUnit file. False when the file is not there or is no such file.
+bool _read_test_count(const String &in_path, TestCount &out_count) {
+	Ref<XMLParser> parser;
+	parser.instantiate();
+	if (!FileAccess::exists(in_path) || parser->open(in_path) != OK) {
+		return false;
+	}
+	while (parser->read() == OK) {
+		if (parser->get_node_type() == XMLParser::NODE_ELEMENT && parser->get_node_name() == "testsuites") {
+			out_count.total = parser->get_named_attribute_value_safe("tests").to_int();
+			out_count.failed = parser->get_named_attribute_value_safe("failures").to_int();
+			return true;
+		}
+	}
+	return false;
+}
+
+AiResult _no_test(const String &in_filter, const String &in_report) {
+	const String reason = in_filter.is_empty() ? String("The project has no test.") : vformat("No test has \"%s\" in its name.", in_filter);
+	return AiResult::fail("not_found", vformat("%s A test is a function whose name starts with test_ in a graph script that extends TestCase, or such a method of a TestCase class in C++.\n%s", reason, in_report));
+}
+
 Vector<String> _start_arguments(const String &in_folder, const String &in_log) {
 	Vector<String> arguments;
 	arguments.push_back("--headless");
@@ -35,12 +63,16 @@ Vector<String> _start_arguments(const String &in_folder, const String &in_log) {
 
 AiResult AiBuildTools::_test(const AiArgs &in_args) const {
 	const String log = _get_log_file("tests");
+	const String results = log.get_basename() + ".xml";
+	const String filter = in_args.get_text("filter", String());
 	Vector<String> arguments = _start_arguments(hooks.get_project_folder(), log);
 	arguments.push_back("--main-loop");
 	arguments.push_back("GameTestLoop");
 	arguments.push_back("--");
-	arguments.push_back("--filter=" + in_args.get_text("filter", String()));
+	arguments.push_back("--filter=" + filter);
+	arguments.push_back("--report=" + results);
 	DirAccess::remove_absolute(log);
+	DirAccess::remove_absolute(results);
 	const AiEngineRun run = hooks.run_engine(arguments, TEST_LIMIT_SECONDS);
 	if (!run.started) {
 		return AiResult::fail("refused", "The engine could not be started to run the tests.");
@@ -49,8 +81,19 @@ AiResult AiBuildTools::_test(const AiArgs &in_args) const {
 	if (run.timed_out) {
 		return AiResult::fail("refused", vformat("The tests did not end in %d seconds and were stopped.\n%s", TEST_LIMIT_SECONDS, report));
 	}
+	// The exit code alone is not enough. An engine that stopped before the tests can end with 0 too.
+	TestCount count;
+	if (!_read_test_count(results, count)) {
+		return AiResult::fail("refused", vformat("The engine stopped before it had run the tests.\n%s", report));
+	}
+	DirAccess::remove_absolute(results);
+	if (count.total == 0) {
+		return _no_test(filter, report);
+	}
 	Dictionary answer;
-	answer["passed"] = run.exit_code == 0;
+	answer["passed"] = run.exit_code == 0 && count.failed == 0;
+	answer["tests"] = count.total;
+	answer["failed"] = count.failed;
 	answer["report"] = report;
 	return AiResult::ok(answer);
 }
@@ -114,8 +157,8 @@ AiResult AiBuildTools::_export_state() const {
 void AiBuildTools::add_tools(AiCatalogue &in_catalogue) {
 	AiTool test;
 	test.name = "tests_run";
-	test.description = vformat("Runs the project's TestCase classes in an engine of its own and answers whether they passed, with the report. It tests the files as saved. The editor waits, and stops it after %d seconds.", TEST_LIMIT_SECONDS);
-	test.args.push_back(AiArg::text("filter", "Run only the tests with this in their name.").optional());
+	test.description = vformat("Runs the project's tests in an engine of its own and answers whether they passed, how many ran, how many failed, and the report. A test is a function whose name starts with test_ in a graph script that extends TestCase, or such a method of a TestCase class in C++. No test to run is an error. It tests the files as saved. The editor waits, and stops it after %d seconds.", TEST_LIMIT_SECONDS);
+	test.args.push_back(AiArg::text("filter", "Run only the tests with this in their name, which for a graph script is its path and then the function, as in res://tests/jump.ograph.test_height.").optional());
 	test.kind = AiKind::RUN;
 	test.slow = true;
 	test.run = [this](const AiArgs &in_args) { return _test(in_args); };

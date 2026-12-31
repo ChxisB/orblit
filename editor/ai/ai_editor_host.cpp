@@ -125,6 +125,10 @@ void _collect_files(EditorFileSystemDirectory *in_directory, const String &in_ex
 }
 
 Vector<String> _find_files(const String &in_extension) {
+	// The editor's own list stays empty until its first scan ends.
+	if (EditorFileSystem::get_singleton()->doing_first_scan()) {
+		return EditorFileSystem::find_files_on_disk(in_extension);
+	}
 	Vector<String> files;
 	_collect_files(EditorFileSystem::get_singleton()->get_filesystem(), in_extension, files);
 	return files;

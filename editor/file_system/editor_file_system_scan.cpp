@@ -136,6 +136,27 @@ int EditorFileSystem::_scan_new_dir(ScannedDirectory *scanned, Ref<DirAccess> &a
 	return file_count;
 }
 
+void EditorFileSystem::_collect_paths(const ScannedDirectory &in_scanned, const String &in_extension, Vector<String> &out_paths) {
+	for (const String &file : in_scanned.files) {
+		if (file.get_extension() == in_extension) {
+			out_paths.push_back(in_scanned.full_path.path_join(file));
+		}
+	}
+	for (const ScannedDirectory *child : in_scanned.subdirs) {
+		_collect_paths(*child, in_extension, out_paths);
+	}
+}
+
+Vector<String> EditorFileSystem::find_files_on_disk(const String &in_extension) {
+	Vector<String> paths;
+	Ref<DirAccess> access = DirAccess::create(DirAccess::ACCESS_RESOURCES);
+	ScannedDirectory root;
+	root.full_path = "res://";
+	_scan_new_dir(&root, access);
+	_collect_paths(root, in_extension, paths);
+	return paths;
+}
+
 void EditorFileSystem::_load_first_scan_root_dir() {
 	Ref<DirAccess> access = DirAccess::create(DirAccess::ACCESS_RESOURCES);
 	first_scan_root_dir = heap_new(ScannedDirectory);

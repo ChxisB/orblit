@@ -10,6 +10,7 @@ TEST_FORCE_LINK(test_editor_file_system_units)
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/io/resource_uid.h"
+#include "editor/file_system/editor_file_system.h"
 #include "editor/file_system/editor_file_system_cache.h"
 #include "editor/file_system/editor_file_system_import_info.h"
 #include "editor/file_system/editor_file_system_import_writer.h"
@@ -31,6 +32,30 @@ void write_text(const String &path, const String &text) {
 	Ref<FileAccess> file = FileAccess::open(path, FileAccess::WRITE);
 	REQUIRE(file.is_valid());
 	file->store_string(text);
+}
+
+TEST_CASE("[Editor][FileSystem] The files on disk are found before a scan, without the folders a scan skips") {
+	const String folder = make_folder("files_on_disk");
+	for (const String &name : { String("levels"), String("build"), String("other"), String(".hidden") }) {
+		DirAccess::make_dir_recursive_absolute(folder.path_join(name));
+	}
+	write_text(folder.path_join("main.oscn"), "");
+	write_text(folder.path_join("levels/one.oscn"), "");
+	write_text(folder.path_join("levels/notes.txt"), "");
+	write_text(folder.path_join("build/.oignore"), "");
+	write_text(folder.path_join("build/copy.oscn"), "");
+	write_text(folder.path_join("other/project.orblit"), "");
+	write_text(folder.path_join("other/main.oscn"), "");
+	write_text(folder.path_join(".hidden/secret.oscn"), "");
+
+	const String before = TestProjectSettingsInternalsAccessor::resource_path();
+	TestProjectSettingsInternalsAccessor::resource_path() = folder;
+	const Vector<String> found = EditorFileSystem::find_files_on_disk("oscn");
+	TestProjectSettingsInternalsAccessor::resource_path() = before;
+
+	REQUIRE(found.size() == 2);
+	CHECK(found[0] == "res://main.oscn");
+	CHECK(found[1] == "res://levels/one.oscn");
 }
 
 EditorFileSystemCacheEntry sample_entry() {

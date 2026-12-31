@@ -63,6 +63,11 @@ class Fixture {
 	AiEngineRun _run_engine(const Vector<String> &in_arguments) {
 		arguments = in_arguments;
 		FileAccess::open(in_arguments[in_arguments.find("--log-file") + 1], FileAccess::WRITE)->store_string("2 passed");
+		for (const String &argument : in_arguments) {
+			if (argument.begins_with("--report=") && !results.is_empty()) {
+				FileAccess::open(argument.trim_prefix("--report="), FileAccess::WRITE)->store_string(results);
+			}
+		}
 		return run;
 	}
 
@@ -108,6 +113,8 @@ public:
 	bool connected = true;
 	Dictionary answer;
 	AiEngineRun run;
+	// The JUnit file the engine writes, or empty when it stopped before the tests.
+	String results = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites tests=\"2\" failures=\"0\">\n</testsuites>\n";
 	bool running = false;
 	Vector<String> arguments;
 	DocData::ClassDoc lamp;
@@ -255,9 +262,25 @@ TEST_CASE("[Editor][AiEditorTools] tests_run answers the engine's report and whe
 	Dictionary passed = fixture.value_of("tests_run", "{\"filter\": \"jump\"}");
 	CHECK(bool(passed["passed"]));
 	CHECK(String(passed["report"]) == "2 passed");
+	CHECK(int(passed["tests"]) == 2);
+	CHECK(int(passed["failed"]) == 0);
 	CHECK(fixture.arguments.has("--filter=jump"));
 	fixture.run.exit_code = 1;
 	CHECK_FALSE(bool(fixture.value_of("tests_run")["passed"]));
+}
+
+TEST_CASE("[Editor][AiEditorTools] tests_run fails when no test ran, whatever the exit code") {
+	Fixture fixture;
+	fixture.results = fixture.results.replace("tests=\"2\"", "tests=\"0\"");
+	const AiResult none = fixture.call("tests_run");
+	CHECK(none.get_code() == "not_found");
+	CHECK(none.get_message().contains("TestCase"));
+	CHECK(fixture.call("tests_run", "{\"filter\": \"jmup\"}").get_message().contains("jmup"));
+	// The results of the run before must not be read again.
+	fixture.results = String();
+	const AiResult stopped = fixture.call("tests_run");
+	CHECK(stopped.get_code() == "refused");
+	CHECK(stopped.get_message().contains("2 passed"));
 }
 
 TEST_CASE("[Editor][AiEditorTools] class_reference lists signatures and describes the filtered ones") {

@@ -11,11 +11,13 @@
 class Object;
 
 // Turns property values to JSON values and back. A vector is an array of its parts and a colour is an array of
-// red, green, blue and alpha. A resource is its path, or a class to make. Every other kind is a string in the
-// engine's text form, such as "Rect2(0, 0, 4, 4)".
+// red, green, blue and alpha. A resource is its path, or a class to make with its properties. Every other kind is a
+// string in the engine's text form, such as "Rect2(0, 0, 4, 4)".
 namespace AiPropertyJson {
 
-// A value as the JSON a client reads.
+// A value as the JSON a client reads, which from_json takes back. A resource made in a scene lists the properties that
+// are not at their default. What the JSON cannot hold is named under left_out, and from_json refuses such a value, so
+// giving it back never loses anything.
 Variant to_json(const Variant &in_value);
 
 bool can_set(const PropertyInfo &in_info);

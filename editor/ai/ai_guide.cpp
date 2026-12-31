@@ -44,7 +44,7 @@ For a 3D scene use an `Entity3D` root. Add a `Camera3D` and a light such as `Dir
 
 `entity_get` shows each property with its type. A property with `settable` false cannot be changed with `entity_set`.
 
-A resource such as a mesh or a material takes a file's path under `res://`, a new one written as `{"class": "BoxMesh", "properties": {"size": [2, 1, 1]}}`, or null to clear it. A type such as a rectangle or a transform takes its Variant text, such as `Rect2(0, 0, 32, 32)`.
+A resource such as a mesh or a material takes a file's path under `res://`, a new one written as `{"class": "BoxMesh", "properties": {"size": [2, 1, 1]}}`, or null to clear it. `entity_get` shows a resource made in the scene in that form, with the properties that differ from the default. When it also has `left_out`, the value does not hold those parts, and `entity_set` refuses it. A type such as a rectangle or a transform takes its Variant text, such as `Rect2(0, 0, 32, 32)`.
 
 `entity_instance` places a scene file as a scene of its own, not a copy. Use `entity_duplicate` for a copy.
 
@@ -62,7 +62,7 @@ Each scene edit is one undo step in the editor, labeled `AI: ` and the tool's na
 
 The engine calls `_start` once, `_frame` every frame and `_step` every physics step. A function added with such a name already has its `entry` step, with the arguments the engine passes. Do not add another.
 
-To read a control, use the `input_action` step. The methods of `Input` in `graph_steps_find` do not run.
+To read a control, use the `input_action` step or a method of `Input`. A step for a method, property or signal acts on the script's own entity. For a class the engine has one object of, such as `Input`, it acts on that object. Wire the target of the step to act on another one.
 
 A function's arguments, locals, returns and description are the parameters of its `entry` step. There is no separate signature. Change them with `graph_step` and the action `set` on that step.
 
@@ -72,7 +72,7 @@ A function's arguments, locals, returns and description are the parameters of it
 
 `graph_wire` joins an output port to an input port. A port is its name or its index, as `graph_read` shows them. An input takes one wire.
 
-Step parameters and variable defaults are Variant text such as `2.5` or `Vector2(1, 2)`. Plain text for a parameter that holds text is quoted for you. It may also be given already quoted.
+Step parameters and variable defaults are Variant text such as `2.5` or `Vector2(1, 2)`. Plain text for a parameter that can hold text is quoted for you. It may also be given already quoted. Where any value fits, such as what `print` shows, `5` is the number and `"5"` is the text.
 
 `graph_variable` and `graph_signal` declare the variables and signals of the script.
 
@@ -94,7 +94,7 @@ After a file is changed by something else, such as an image dropped into the fol
 
 `game_run` starts the game and does not wait. `game_output` says whether it runs and gives what it printed and its errors. `game_entity` reads an entity of the running game, `game_screenshot` shows its screen and `game_input` holds an input action for a time. `game_stop` ends it.
 
-`tests_run` runs the project's test classes. `project_export` builds the game with a preset the person made, and `export_state` shows how it went.)guide" },
+`tests_run` runs the project's tests. A test is a function whose name starts with `test_` in a graph script that extends `TestCase`. Give it an `entry` step, and check with the `assert_` methods of `TestCase`. A run that finds no test is an error. `project_export` builds the game with a preset the person made, and `export_state` shows how it went.)guide" },
 };
 
 constexpr const char *CLASSES_INTRO = "`entity_add` creates these classes. The same list is the `classes` tool's answer.\n\n";
