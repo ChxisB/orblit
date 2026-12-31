@@ -27,7 +27,7 @@
 </p>
 
 <p align="center">
-  <img src=".github/readme/editor.webp" alt="The Orblit editor with a Paris street scene open in the World view" width="100%">
+  <img src=".github/readme/editor.webp" alt="The Orblit editor with the Ruined City scene open in the World view" width="100%">
 </p>
 
 You build scenes in the World view, wire their logic in the Logic view and press
@@ -377,6 +377,4 @@ Orblit is under [Shield 1.0.0](LICENSE.md), a source-available license.
 This table is a summary, and [LICENSE.md](LICENSE.md) is the license.
 [COPYRIGHT.md](COPYRIGHT.md) lists the libraries that Orblit includes.
 
-<sub>The street scene is the Amazon Lumberyard Bistro, released by Amazon through
-NVIDIA ORCA under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
-Block Wilds uses textures from the Faithful 32x pack.</sub>
+<sub>Block Wilds uses textures from the Faithful 32x pack.</sub>
