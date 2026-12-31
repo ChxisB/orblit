@@ -72,7 +72,7 @@ constexpr GraphPortSpec BOOL_OUT[] = { data("value", Variant::BOOL) };
 constexpr GraphPortSpec INSTANTIATE_IN[] = { flow("run"), data("prefab", Variant::OBJECT) };
 constexpr GraphPortSpec INSTANTIATE_OUT[] = { flow("then"), data("entity", Variant::OBJECT) };
 constexpr GraphPortSpec PRINT_IN[] = { flow("run"), data("text") };
-// A call with no target wired runs on the owner of the script.
+// A call with no target wired runs on the owner of the script, or on the engine singleton its class names.
 constexpr GraphPortSpec TARGET_IN[] = { optional_object("target") };
 constexpr GraphPortSpec TARGET_RUN_IN[] = { flow("run"), optional_object("target") };
 constexpr GraphPortSpec ENTITY_IN[] = { data("entity", Variant::OBJECT) };

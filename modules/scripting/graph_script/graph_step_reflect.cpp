@@ -318,6 +318,18 @@ bool is_engine_singleton(const Object *in_object) {
 	return false;
 }
 
+// The object a step that names a class acts on. The class of an engine singleton, such as Input, means the singleton
+// when nothing is wired, unless the owner is of that class itself.
+Object *read_member_target(GraphCall &in_call, const GraphCompiledStep &in_step_arg, int in_port_arg, const StringName &in_class) {
+	const GraphCompiledInput &source = in_step_arg.inputs[in_port_arg];
+	const bool is_open = source.step < 0 && source.value.get_type() == Variant::NIL;
+	const Object *owner = in_call.get_owner();
+	if (is_open && Engine::get_singleton()->has_singleton(in_class) && !(owner && owner->is_class(in_class))) {
+		return live_object(in_call, in_step_arg, Engine::get_singleton()->get_singleton_object(in_class));
+	}
+	return GraphStepReflect::read_target(in_call, in_step_arg, in_port_arg);
+}
+
 String free_problem(const Object *in_object, const Object *in_owner) {
 	if (in_object->is_ref_counted()) {
 		return "cannot free an object that counts its references. It frees itself.";
@@ -544,7 +556,7 @@ String resolve_call_function(GraphCompiledStep &in_step_arg, const Vector<String
 }
 
 Variant eval_call_method(GraphCall &in_call, const GraphCompiledStep &in_step_arg) {
-	Object *target = read_target(in_call, in_step_arg, in_step_arg.operation - 1);
+	Object *target = read_member_target(in_call, in_step_arg, in_step_arg.operation - 1, in_step_arg.values[OWNER]);
 	if (!target) {
 		return Variant();
 	}
@@ -579,7 +591,7 @@ Variant eval_call_utility(GraphCall &in_call, const GraphCompiledStep &in_step_a
 }
 
 Variant eval_get_property(GraphCall &in_call, const GraphCompiledStep &in_step_arg) {
-	Object *target = read_target(in_call, in_step_arg, 0);
+	Object *target = read_member_target(in_call, in_step_arg, 0, in_step_arg.parameters["class"]);
 	if (!target) {
 		return Variant();
 	}
@@ -628,7 +640,7 @@ int run_call_function(GraphCall &in_call, const GraphCompiledStep &in_step_arg) 
 }
 
 int run_set_property(GraphCall &in_call, const GraphCompiledStep &in_step_arg) {
-	Object *target = read_target(in_call, in_step_arg, SET_TARGET);
+	Object *target = read_member_target(in_call, in_step_arg, SET_TARGET, in_step_arg.parameters["class"]);
 	if (!target) {
 		return GraphFlow::END;
 	}
@@ -676,7 +688,7 @@ int run_emit(GraphCall &in_call, const GraphCompiledStep &in_step_arg) {
 }
 
 int run_emit_on(GraphCall &in_call, const GraphCompiledStep &in_step_arg) {
-	Object *target = read_target(in_call, in_step_arg, EMIT_ON_TARGET);
+	Object *target = read_member_target(in_call, in_step_arg, EMIT_ON_TARGET, in_step_arg.parameters["class"]);
 	return target ? emit_from(in_call, in_step_arg, target, EMIT_ON_FIRST_ARGUMENT) : GraphFlow::END;
 }
 
