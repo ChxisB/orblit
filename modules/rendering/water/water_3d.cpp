@@ -239,6 +239,11 @@ void Water3D::_validate_property(PropertyInfo &in_property) const {
 	}
 }
 
+// An ocean has no mesh on purpose, so it skips the warning that asks for one.
+PackedStringArray Water3D::get_configuration_warnings() const {
+	return ocean ? GeometryInstance3D::get_configuration_warnings() : MeshInstance3D::get_configuration_warnings();
+}
+
 void Water3D::_notification(int in_what) {
 	switch (in_what) {
 		case NOTIFICATION_ENTER_STAGE: {

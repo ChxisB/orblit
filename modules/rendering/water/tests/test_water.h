@@ -394,6 +394,16 @@ TEST_CASE("[Stage][Water3D] An ocean has no edge and draws the clipmap") {
 	heap_delete(water);
 }
 
+TEST_CASE("[Stage][Water3D] An ocean asks for no mesh and keeps the other warnings") {
+	Water3D *water = heap_new(Water3D);
+	water->set_ocean(true);
+	CHECK(water->get_configuration_warnings().is_empty());
+	water->set_visibility_range_begin(10.0f);
+	water->set_visibility_range_end(5.0f);
+	CHECK_EQ(water->get_configuration_warnings().size(), 1);
+	heap_delete(water);
+}
+
 // A material keeps its values only when the shader it is given already has code.
 TEST_CASE("[Stage][Water3D] A new surface gives the material a new shader with code") {
 	Water3D *water = heap_new(Water3D);
