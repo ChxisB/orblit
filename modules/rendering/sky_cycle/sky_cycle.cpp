@@ -3,6 +3,7 @@
 
 #include "sky_cycle.h"
 
+#include "sky_cloud_front.h"
 #include "sky_lighting.h"
 #include "sky_lightning.h"
 #include "sky_noise.h"
@@ -17,9 +18,12 @@
 #include "scene/resources/image_texture.h"
 #include "scene/resources/shader.h"
 #include "scene/resources/sky.h"
+#include "scene/resources/world_clouds.h"
 #include "scene/resources/world_weather.h"
 #include "scene/resources/world_wind.h"
+#include "scene/spatial/camera_spatial.h"
 #include "scene/spatial/light_spatial.h"
+#include "scene/stage/viewport.h"
 
 namespace {
 
@@ -33,14 +37,27 @@ constexpr real_t STAR_MOON_WASH = 0.7;
 // star a whole number of turns, so the phase can wrap at one turn.
 constexpr double TWINKLE_RATE = Math::PI;
 
-// The cloud noise is one picture for every sky, so its seed is fixed. The
-// cloud pattern is the same from one run to the next.
+// The cloud noise is the same for every sky, so its seed is fixed. The cloud
+// pattern is the same from one run to the next.
 constexpr int CLOUD_NOISE_SIZE = 256;
+constexpr int CLOUD_SHAPE_SIZE = 64;
+constexpr int CLOUD_DETAIL_SIZE = 32;
 constexpr uint32_t CLOUD_NOISE_SEED = 2024;
 // Past this a halo is a second sun, and at 1 the glare has no width at all.
 constexpr real_t SUN_HALO_MAX = 0.99;
 constexpr real_t CLOUD_ALTITUDE_MIN = 100.0;
 constexpr real_t CLOUD_ALTITUDE_MAX = 6000.0;
+
+Ref<Texture3D> bake_volume_texture(int in_size_arg, uint32_t in_seed) {
+	Ref<ImageTexture3D> volume;
+	volume.instantiate();
+	volume->create(Image::FORMAT_RG8, in_size_arg, in_size_arg, in_size_arg, true, SkyNoise::bake_volume(in_size_arg, in_seed));
+	return volume;
+}
+
+bool is_opengl() {
+	return OS::get_singleton()->get_current_rendering_method() == "gl_compatibility";
+}
 
 // A light shines along its -Z axis, so +Z points at the body that lights.
 Basis face_toward(const Vector3 &in_direction) {
@@ -99,8 +116,7 @@ DirectionalLight3D *SkyCycle::add_light(const StringName &in_name_arg) {
 }
 
 String SkyCycle::get_shader_code() const {
-	const bool opengl = OS::get_singleton()->get_current_rendering_method() == "gl_compatibility";
-	return SkyShader::get_code(clouds_enabled, opengl);
+	return SkyShader::get_code(clouds_enabled, is_opengl());
 }
 
 void SkyCycle::build_sky() {
@@ -269,19 +285,96 @@ void SkyCycle::strike_lightning(const Vector3 &in_at) {
 	bolts->strike(in_at);
 }
 
+void SkyCycle::bake_cloud_noise() {
+	if (cloud_noise.is_null()) {
+		cloud_noise = ImageTexture::create_from_image(SkyNoise::bake(CLOUD_NOISE_SIZE, CLOUD_NOISE_SEED));
+		cloud_shape = bake_volume_texture(CLOUD_SHAPE_SIZE, CLOUD_NOISE_SEED);
+		cloud_detail = bake_volume_texture(CLOUD_DETAIL_SIZE, CLOUD_NOISE_SEED + 1);
+	}
+}
+
 void SkyCycle::write_clouds() {
 	if (!clouds_enabled) {
 		return;
 	}
-	if (cloud_noise.is_null()) {
-		cloud_noise = ImageTexture::create_from_image(SkyNoise::bake(CLOUD_NOISE_SIZE, CLOUD_NOISE_SEED));
-	}
+	bake_cloud_noise();
 	uniforms.set(CACHED_NAME("cloud_noise"), cloud_noise);
+	uniforms.set(CACHED_NAME("cloud_shape"), cloud_shape);
+	uniforms.set(CACHED_NAME("cloud_detail"), cloud_detail);
 	uniforms.set(CACHED_NAME("cloud_coverage"), cloud_coverage);
 	uniforms.set(CACHED_NAME("cloud_density"), cloud_density);
 	uniforms.set(CACHED_NAME("cloud_altitude"), cloud_altitude);
+	uniforms.set(CACHED_NAME("cloud_thickness"), cloud_thickness);
 	uniforms.set(CACHED_NAME("cirrus_coverage"), cirrus_coverage);
-	uniforms.set(CACHED_NAME("cloud_offset"), cloud_offset);
+	uniforms.set(CACHED_NAME("cloud_offset"), reflected_offset);
+}
+
+// Only a sky in a running game says where the clouds are seen from, and only one
+// of them at a time. The editor sees them from the world origin, as no frame
+// would keep them with its camera. These are global values, so no write redraws
+// the sky's reflection map.
+void SkyCycle::write_cloud_view() {
+	if (!clouds_enabled || !is_inside_stage() || Engine::get_singleton()->is_editor_hint()) {
+		return;
+	}
+	const ObjectID sky = get_instance_id();
+	WorldClouds::claim(sky);
+	if (!WorldClouds::is_writer(sky)) {
+		return;
+	}
+	WorldClouds::set_drift(cloud_offset);
+	const Camera3D *camera = get_viewport()->get_camera_3d();
+	if (camera) {
+		WorldClouds::set_camera(camera->get_global_position());
+	}
+	write_cloud_front(camera);
+}
+
+// Shows the clouds in front of solid things while a camera is near them. They
+// are made the first time one is, so a game on the ground pays nothing.
+void SkyCycle::write_cloud_front(const Camera3D *in_camera) {
+	// Their values come from the sky's material, which is built when the sky is ready.
+	const bool cloudy = clouds_enabled && cloud_coverage > 0.0 && sky_material.is_valid();
+	const real_t fade = cloudy && in_camera ? SkyCloudFront::get_fade(in_camera->get_global_position().y, cloud_altitude) : real_t(0);
+	fade_sky_haze(fade);
+	if (!cloud_front) {
+		if (fade <= 0.0) {
+			return;
+		}
+		cloud_front = heap_new(SkyCloudFront);
+		cloud_front->set_name(CACHED_NAME("CloudFront"));
+		add_child(cloud_front, false, INTERNAL_MODE_FRONT);
+		uniforms.follow(cloud_front->get_material());
+	}
+	cloud_front->set_view(fade, get_cloud_brightness());
+}
+
+// The renderer lays volumetric fog over the sky but cannot lay it over the
+// clouds in front, which leaves a line where the two meet. So the fog leaves the
+// sky as they fade in, and comes back as they go.
+void SkyCycle::fade_sky_haze(real_t in_fade) {
+	const Ref<Environment> wanted = in_fade > 0.0 ? get_environment() : Ref<Environment>();
+	if (unhazed_environment != wanted) {
+		if (unhazed_environment.is_valid()) {
+			unhazed_environment->set_volumetric_fog_sky_affect(authored_sky_haze);
+		}
+		unhazed_environment = wanted;
+		if (wanted.is_valid()) {
+			authored_sky_haze = wanted->get_volumetric_fog_sky_affect();
+		}
+	}
+	if (unhazed_environment.is_valid()) {
+		unhazed_environment->set_volumetric_fog_sky_affect(authored_sky_haze * (1.0 - in_fade));
+	}
+}
+
+// The renderer brightens the sky pass by the background energy. Where the sky
+// has a half resolution pass, that pass is brightened too, so its clouds get the
+// energy twice. The clouds in front must match them.
+real_t SkyCycle::get_cloud_brightness() const {
+	const Ref<Environment> active_environment = get_environment();
+	const real_t energy = active_environment.is_valid() ? active_environment->get_bg_energy_multiplier() : 1.0f;
+	return is_opengl() ? energy : energy * energy;
 }
 
 void SkyCycle::drift_clouds(double in_seconds) {
@@ -289,20 +382,24 @@ void SkyCycle::drift_clouds(double in_seconds) {
 		return;
 	}
 	// A Wind3D blows the clouds too. Their own wind applies while none does.
-	// shortcut: a sky with no cloud wind and a stopped clock runs no frames, so it does not
-	// start when a Wind3D arrives. Watch the wind if that is wanted.
 	const Vector3 world = WorldWind::get_state().velocity;
 	const Vector2 blowing(world.x, world.z);
 	const Vector2 wind = blowing.is_zero_approx() ? cloud_wind : blowing;
 	// The noise at a point of the sky moves against the offset, so the offset runs backwards to carry the clouds with the wind.
 	const Vector2 step = wind * real_t(in_seconds / SkyShader::CLOUD_TILE);
 	cloud_offset = Vector2(Math::fposmod(cloud_offset.x - step.x, real_t(1)), Math::fposmod(cloud_offset.y - step.y, real_t(1)));
-	uniforms.set(CACHED_NAME("cloud_offset"), cloud_offset);
+	// The reflection map is redrawn for a material write, so it gets one now and then.
+	reflected_age += Math::abs(in_seconds);
+	if (reflected_age >= REFLECTION_STEP) {
+		reflected_age = 0.0;
+		reflected_offset = cloud_offset;
+		uniforms.set(CACHED_NAME("cloud_offset"), reflected_offset);
+	}
 }
 
+// Clouds are seen from the camera, so a sky with them follows it on every frame.
 bool SkyCycle::needs_frame() const {
-	const bool drifting = clouds_enabled && cloud_wind != Vector2();
-	return (day_length > 0.0 || drifting || weather_change.is_running()) && !Engine::get_singleton()->is_editor_hint();
+	return (day_length > 0.0 || clouds_enabled || weather_change.is_running()) && !Engine::get_singleton()->is_editor_hint();
 }
 
 void SkyCycle::update_frame_processing() {
@@ -314,10 +411,13 @@ void SkyCycle::_notification(int in_what) {
 		case NOTIFICATION_ENTER_STAGE: {
 			update_frame_processing();
 			write_surface();
+			write_cloud_view();
 		} break;
 
 		case NOTIFICATION_EXIT_STAGE: {
 			WorldWeather::release(get_instance_id());
+			WorldClouds::release(get_instance_id());
+			write_cloud_front(nullptr);
 		} break;
 
 		case NOTIFICATION_START: {
@@ -593,12 +693,17 @@ void SkyCycle::set_clouds_enabled(bool in_enabled) {
 		return;
 	}
 	clouds_enabled = in_enabled;
+	if (!clouds_enabled) {
+		WorldClouds::release(get_instance_id());
+		write_cloud_front(nullptr);
+	}
 	// The shader without clouds has no half resolution pass, so the code is swapped, not only switched.
 	if (sky_shader.is_valid()) {
 		sky_shader->set_code(get_shader_code());
 	}
 	update_frame_processing();
 	update_sky();
+	write_cloud_view();
 }
 
 bool SkyCycle::is_clouds_enabled() const {
@@ -635,10 +740,19 @@ real_t SkyCycle::get_cloud_altitude() const {
 	return cloud_altitude;
 }
 
+void SkyCycle::set_cloud_thickness(real_t in_meters) {
+	RETURN_IF(!Math::is_finite(in_meters));
+	cloud_thickness = CLAMP(in_meters, SkyWeatherValues::CLOUD_THICKNESS_MIN, SkyWeatherValues::CLOUD_THICKNESS_MAX);
+	update_sky();
+}
+
+real_t SkyCycle::get_cloud_thickness() const {
+	return cloud_thickness;
+}
+
 void SkyCycle::set_cloud_wind(const Vector2 &in_meters_per_second) {
 	RETURN_IF(!in_meters_per_second.is_finite());
 	cloud_wind = in_meters_per_second;
-	update_frame_processing();
 }
 
 Vector2 SkyCycle::get_cloud_wind() const {
@@ -719,6 +833,7 @@ SkyWeatherValues SkyCycle::get_weather_values() const {
 	SkyWeatherValues values;
 	values.cloud_coverage = cloud_coverage;
 	values.cloud_density = cloud_density;
+	values.cloud_thickness = cloud_thickness;
 	values.cirrus_coverage = cirrus_coverage;
 	values.cloud_wind = cloud_wind;
 	values.haze = haze;
@@ -737,6 +852,7 @@ SkyWeatherValues SkyCycle::get_weather_values() const {
 void SkyCycle::apply_weather(const SkyWeatherValues &in_values) {
 	cloud_coverage = in_values.cloud_coverage;
 	cloud_density = in_values.cloud_density;
+	cloud_thickness = in_values.cloud_thickness;
 	cirrus_coverage = in_values.cirrus_coverage;
 	cloud_wind = in_values.cloud_wind;
 	haze = in_values.haze;
@@ -777,6 +893,9 @@ void SkyCycle::advance_clock(double in_seconds) {
 	if (!Math::is_finite(in_seconds)) {
 		return;
 	}
+	// The clouds move on every call, as moving them redraws nothing but the view.
+	drift_clouds(in_seconds);
+	write_cloud_view();
 	pending_seconds += in_seconds;
 	if (Math::abs(pending_seconds) >= (weather_change.is_running() ? WEATHER_STEP : WRITE_STEP)) {
 		apply_pending_time();
@@ -788,7 +907,6 @@ void SkyCycle::apply_pending_time() {
 	pending_seconds = 0.0;
 
 	advance_weather(seconds);
-	drift_clouds(seconds);
 	if (day_length <= 0.0) {
 		return;
 	}
@@ -889,6 +1007,8 @@ void SkyCycle::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_cloud_density"), &SkyCycle::get_cloud_density);
 	ClassRegistry::bind_method(D_METHOD("set_cloud_altitude", "meters"), &SkyCycle::set_cloud_altitude);
 	ClassRegistry::bind_method(D_METHOD("get_cloud_altitude"), &SkyCycle::get_cloud_altitude);
+	ClassRegistry::bind_method(D_METHOD("set_cloud_thickness", "meters"), &SkyCycle::set_cloud_thickness);
+	ClassRegistry::bind_method(D_METHOD("get_cloud_thickness"), &SkyCycle::get_cloud_thickness);
 	ClassRegistry::bind_method(D_METHOD("set_cloud_wind", "meters_per_second"), &SkyCycle::set_cloud_wind);
 	ClassRegistry::bind_method(D_METHOD("get_cloud_wind"), &SkyCycle::get_cloud_wind);
 	ClassRegistry::bind_method(D_METHOD("set_cirrus_coverage", "coverage"), &SkyCycle::set_cirrus_coverage);
@@ -951,6 +1071,7 @@ void SkyCycle::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cloud_coverage", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_cloud_coverage", "get_cloud_coverage");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cloud_density", PROPERTY_HINT_RANGE, "0,4,0.01,or_greater"), "set_cloud_density", "get_cloud_density");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cloud_altitude", PROPERTY_HINT_RANGE, "100,6000,1,suffix:m"), "set_cloud_altitude", "get_cloud_altitude");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cloud_thickness", PROPERTY_HINT_RANGE, "100,6000,1,suffix:m"), "set_cloud_thickness", "get_cloud_thickness");
 	ADD_PROPERTY(PropertyInfo(Variant::VECTOR2, "cloud_wind", PROPERTY_HINT_NONE, "suffix:m/s"), "set_cloud_wind", "get_cloud_wind");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cirrus_coverage", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_cirrus_coverage", "get_cirrus_coverage");
 

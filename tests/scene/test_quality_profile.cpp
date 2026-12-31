@@ -7,6 +7,7 @@
 TEST_FORCE_LINK(test_quality_profile)
 
 #include "scene/resources/quality_profile.h"
+#include "scene/resources/world_clouds.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/viewport.h"
 #include "scene/stage/window.h"
@@ -28,6 +29,20 @@ TEST_CASE("[Stage][QualityProfile] Each tier sets the viewport") {
 	CHECK(viewport->get_msaa_3d() == Viewport::MSAA_4X);
 	CHECK(viewport->get_anisotropic_filtering_level() == Viewport::ANISOTROPY_16X);
 	CHECK(viewport->get_mesh_lod_threshold() == doctest::Approx(0.5));
+
+	heap_delete(viewport);
+}
+
+TEST_CASE("[Stage][QualityProfile] Each tier sets its own cloud sample level") {
+	SubViewport *viewport = heap_new(SubViewport);
+	Stage::get_singleton()->get_root()->add_child(viewport);
+
+	for (int tier = QualityProfile::TIER_POTATO; tier < QualityProfile::TIER_MAX; tier++) {
+		QualityProfile::for_tier(QualityProfile::Tier(tier))->apply(viewport);
+		CHECK(WorldClouds::get_sample_level() == tier);
+	}
+	QualityProfile::for_tier(QualityProfile::TIER_MEDIUM)->apply(viewport);
+	CHECK(WorldClouds::get_sample_level() == WorldClouds::DEFAULT_SAMPLE_LEVEL);
 
 	heap_delete(viewport);
 }

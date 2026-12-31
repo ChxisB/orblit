@@ -72,6 +72,8 @@ TEST_CASE("[Sky][SkyCycle][Stage] A change of weather with no time applies at on
 
 TEST_CASE("[Sky][SkyCycle][Stage] A change of weather moves over its time and then stops") {
 	SkyCycle *sky = make_equinox_sky(12.0);
+	// Clouds follow the camera on every frame, so they are off here.
+	sky->set_clouds_enabled(false);
 	enter_stage(sky);
 	const Ref<SkyWeather> still = make_weather(SkyWeather::PRESET_STORM);
 	still->set_cloud_wind(Vector2());
@@ -89,6 +91,26 @@ TEST_CASE("[Sky][SkyCycle][Stage] A change of weather moves over its time and th
 	CHECK(sky->get_overcast() == 1.0);
 	CHECK(sky->get_cloud_coverage() == 1.0);
 	CHECK_FALSE(sky->is_internal_frame_enabled());
+	leave_stage(sky);
+}
+
+TEST_CASE("[Sky][SkyCycle][Stage] A change of weather blends the thickness of the cloud") {
+	SkyCycle *sky = make_equinox_sky(12.0);
+	enter_stage(sky);
+	const Ref<SkyWeather> storm = make_weather(SkyWeather::PRESET_STORM);
+	CHECK(storm->get_cloud_thickness() == doctest::Approx(2600.0));
+	CHECK(make_weather(SkyWeather::PRESET_FOG)->get_cloud_thickness() < 900.0);
+
+	sky->change_weather(storm, 10.0);
+	sky->advance_clock(5.0);
+	CHECK(sky->get_cloud_thickness() == doctest::Approx(1750.0));
+	CHECK(real_t(get_sky_material(sky)->get_shader_parameter("cloud_thickness")) == doctest::Approx(1750.0));
+	sky->advance_clock(6.0);
+	CHECK(sky->get_cloud_thickness() == doctest::Approx(2600.0));
+
+	storm->set_cloud_thickness(1.0);
+	CHECK(storm->get_cloud_thickness() == doctest::Approx(100.0));
+	CHECK(storm->get_preset() == SkyWeather::PRESET_CUSTOM);
 	leave_stage(sky);
 }
 
@@ -155,7 +177,7 @@ TEST_CASE("[Sky][SkyCycle][Stage] Time already waiting does not count toward a n
 TEST_CASE("[Sky][SkyWeather] The editor undoes a preset with the values it fills") {
 	List<StringName> linked;
 	ClassRegistry::get_linked_properties_info("SkyWeather", "preset", &linked);
-	CHECK(linked.size() == 12);
+	CHECK(linked.size() == 13);
 }
 
 #endif // TOOLS_ENABLED

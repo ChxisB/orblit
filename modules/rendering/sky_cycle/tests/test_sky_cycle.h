@@ -16,9 +16,13 @@
 #include "scene/resources/prefab.h"
 #include "scene/resources/shader.h"
 #include "scene/resources/sky.h"
+#include "scene/resources/world_clouds.h"
 #include "scene/resources/world_wind.h"
+#include "scene/spatial/camera_spatial.h"
 #include "scene/spatial/light_spatial.h"
+#include "scene/stage/shader_globals_override.h"
 #include "scene/stage/stage.h"
+#include "systems/rendering/rendering_system.h"
 #include "tests/test_macros.h"
 
 namespace TestSkyCycle {
@@ -155,7 +159,8 @@ TEST_CASE("[Sky][SkyCycle] A running clock rolls into the next day") {
 
 TEST_CASE("[Sky][SkyCycle] The clock runs only in a game, and only when a day has a length") {
 	SkyCycle *sky = heap_new(SkyCycle);
-	sky->set_cloud_wind(Vector2());
+	// Clouds follow the camera on every frame, so they are off here.
+	sky->set_clouds_enabled(false);
 	sky->set_day_length(0.0);
 	CHECK_FALSE(sky->is_internal_frame_enabled());
 	sky->set_day_length(60.0);
@@ -223,7 +228,7 @@ TEST_CASE("[Sky][SkyCycle][Stage] A ready entity builds a sky, a shader material
 	// A shader that fails to compile lists no uniforms.
 	List<PropertyInfo> uniforms;
 	material->get_shader()->get_shader_uniform_list(&uniforms);
-	CHECK(uniforms.size() == 28);
+	CHECK(uniforms.size() == 31);
 	leave_stage(sky);
 }
 
@@ -281,6 +286,54 @@ TEST_CASE("[Sky][SkyCycle][Stage] An environment set after ready gets the sky at
 	REQUIRE(made.is_valid());
 	REQUIRE(made->get_sky().is_valid());
 	CHECK(made->get_sky()->get_material() == material);
+	leave_stage(sky);
+}
+
+TEST_CASE("[Sky][SkyCycle] The sun halo and the cloud thickness clamp and save") {
+	SkyCycle *sky = heap_new(SkyCycle);
+	CHECK(sky->get_sun_halo() == doctest::Approx(0.76));
+	CHECK(sky->get_cloud_thickness() == doctest::Approx(900.0));
+	sky->set_sun_halo(2.0);
+	CHECK(sky->get_sun_halo() == doctest::Approx(0.99));
+	sky->set_sun_halo(-1.0);
+	CHECK(sky->get_sun_halo() == doctest::Approx(0.0));
+	sky->set_cloud_thickness(5.0);
+	CHECK(sky->get_cloud_thickness() == doctest::Approx(100.0));
+	sky->set_cloud_thickness(90000.0);
+	CHECK(sky->get_cloud_thickness() == doctest::Approx(6000.0));
+
+	sky->set_sun_halo(0.5);
+	sky->set_cloud_thickness(1750.0);
+	MUTE_ERROR_PRINTING;
+	sky->set_sun_halo(Math::NaN);
+	sky->set_cloud_thickness(Math::INF);
+	UNMUTE_ERROR_PRINTING;
+
+	Ref<Prefab> prefab;
+	prefab.instantiate();
+	REQUIRE(prefab->pack(sky) == OK);
+	heap_delete(sky);
+
+	SkyCycle *copy = Object::cast_to<SkyCycle>(prefab->instantiate(Prefab::GEN_EDIT_STATE_DISABLED));
+	REQUIRE(copy != nullptr);
+	CHECK(copy->get_sun_halo() == doctest::Approx(0.5));
+	CHECK(copy->get_cloud_thickness() == doctest::Approx(1750.0));
+	heap_delete(copy);
+}
+
+TEST_CASE("[Sky][SkyCycle][Stage] The sun halo and the cloud thickness reach the material") {
+	SkyCycle *sky = make_equinox_sky(12.0);
+	enter_stage(sky);
+	Ref<ShaderMaterial> material = get_sky_material(sky);
+	CHECK(real_t(material->get_shader_parameter("sun_halo")) == doctest::Approx(0.76));
+	CHECK(real_t(material->get_shader_parameter("cloud_thickness")) == doctest::Approx(900.0));
+
+	const Vector3 horizon = material->get_shader_parameter("horizon_color");
+	sky->set_sun_halo(0.2);
+	sky->set_cloud_thickness(2000.0);
+	CHECK(real_t(material->get_shader_parameter("sun_halo")) == doctest::Approx(0.2));
+	CHECK(real_t(material->get_shader_parameter("cloud_thickness")) == doctest::Approx(2000.0));
+	CHECK_FALSE(Vector3(material->get_shader_parameter("horizon_color")).is_equal_approx(horizon));
 	leave_stage(sky);
 }
 
@@ -626,12 +679,18 @@ TEST_CASE("[Sky][SkyCycle][Stage] Clouds on give the shader its cloud code and t
 	Ref<ShaderMaterial> material = get_sky_material(sky);
 
 	CHECK(material->get_shader()->get_code().contains("use_half_res_pass"));
-	CHECK(count_uniforms(material) == 28);
+	CHECK(count_uniforms(material) == 31);
 	CHECK(real_t(material->get_shader_parameter("cloud_coverage")) == doctest::Approx(0.8));
 	CHECK(real_t(material->get_shader_parameter("cloud_altitude")) == doctest::Approx(2000.0));
 	Ref<Texture2D> noise = material->get_shader_parameter("cloud_noise");
 	REQUIRE(noise.is_valid());
 	CHECK(noise->get_width() == 256);
+	Ref<Texture3D> shape = material->get_shader_parameter("cloud_shape");
+	REQUIRE(shape.is_valid());
+	CHECK(shape->get_depth() == 64);
+	Ref<Texture3D> detail = material->get_shader_parameter("cloud_detail");
+	REQUIRE(detail.is_valid());
+	CHECK(detail->get_depth() == 32);
 	leave_stage(sky);
 }
 
@@ -644,6 +703,7 @@ TEST_CASE("[Sky][SkyCycle][Stage] Clouds off leave no cloud code, no half resolu
 	CHECK_FALSE(material->get_shader()->get_code().contains("use_half_res_pass"));
 	CHECK(count_uniforms(material) == 22);
 	CHECK(material->get_shader_parameter("cloud_noise").get_type() == Variant::NIL);
+	CHECK(material->get_shader_parameter("cloud_shape").get_type() == Variant::NIL);
 	CHECK(material->get_shader_parameter("cloud_coverage").get_type() == Variant::NIL);
 	CHECK(material->get_shader_parameter("cloud_offset").get_type() == Variant::NIL);
 	leave_stage(sky);
@@ -658,7 +718,7 @@ TEST_CASE("[Sky][SkyCycle][Stage] Clouds switch on and off while the sky is runn
 
 	sky->set_clouds_enabled(true);
 	CHECK(material->get_shader()->get_code().contains("use_half_res_pass"));
-	CHECK(count_uniforms(material) == 28);
+	CHECK(count_uniforms(material) == 31);
 	CHECK(material->get_shader_parameter("cloud_noise").get_type() == Variant::OBJECT);
 
 	// The dummy renderer keeps the uniforms of an earlier compile, so only the code shows the swap.
@@ -674,62 +734,58 @@ TEST_CASE("[Sky][SkyCycle][Stage] Clouds switch on and off while the sky is runn
 	leave_stage(sky);
 }
 
-TEST_CASE("[Sky][SkyCycle][Stage] The wind drifts the clouds with a stopped clock, one write a frame") {
+TEST_CASE("[Sky][SkyCycle][Stage] The wind drifts the clouds with a stopped clock and no material write") {
 	SkyCycle *sky = make_equinox_sky(12.0);
 	sky->set_cloud_wind(Vector2(6, 0));
 	CHECK(sky->is_internal_frame_enabled());
 	enter_stage(sky);
-	Ref<ShaderMaterial> material = get_sky_material(sky);
-	const Vector2 start = material->get_shader_parameter("cloud_offset");
-	CHECK(start.is_equal_approx(Vector2()));
+	CHECK(WorldClouds::get_drift().is_equal_approx(Vector2()));
 	const double time = sky->get_time_of_day();
 
 	const uint32_t before = sky->get_uniform_write_count();
-	sky->advance_clock(10.0);
-	CHECK(sky->get_uniform_write_count() == before + 1);
-	// 60 m of wind on one noise tile. The offset runs backwards, so the clouds go with the wind.
-	const Vector2 moved = material->get_shader_parameter("cloud_offset");
-	CHECK(moved.x == doctest::Approx(1.0 - 60.0 / SkyShader::CLOUD_TILE));
-	CHECK(moved.y == doctest::Approx(0.0));
+	for (int i = 0; i < 60; i++) {
+		sky->advance_clock(1.0 / 60.0);
+		// 6 m of wind a second on one noise tile. The drift runs backwards, so the clouds go with the wind.
+		const double carried = 6.0 * (i + 1) / 60.0 / SkyShader::CLOUD_TILE;
+		CHECK(WorldClouds::get_drift().x == doctest::Approx(1.0 - carried));
+	}
+	CHECK(sky->get_uniform_write_count() == before);
+	CHECK(WorldClouds::get_drift().y == doctest::Approx(0.0));
 	CHECK(sky->get_time_of_day() == doctest::Approx(time));
 
 	sky->advance_clock(1.0e9);
-	const Vector2 wrapped = material->get_shader_parameter("cloud_offset");
-	CHECK(wrapped.x >= 0.0);
-	CHECK(wrapped.x < 1.0);
+	CHECK(WorldClouds::get_drift().x >= 0.0);
+	CHECK(WorldClouds::get_drift().x < 1.0);
 
-	const uint32_t still = sky->get_uniform_write_count();
+	const Vector2 still = WorldClouds::get_drift();
 	MUTE_ERROR_PRINTING;
 	sky->advance_clock(Math::NaN);
 	sky->advance_clock(Math::INF);
 	UNMUTE_ERROR_PRINTING;
 	sky->set_cloud_wind(Vector2());
 	sky->advance_clock(30.0);
-	CHECK(sky->get_uniform_write_count() == still);
-	CHECK_FALSE(sky->is_internal_frame_enabled());
+	CHECK(WorldClouds::get_drift() == still);
 	leave_stage(sky);
+	CHECK(WorldClouds::get_drift() == Vector2());
 }
 
-TEST_CASE("[Sky][SkyCycle][Stage] Short steps add up and the sky moves once a step") {
+TEST_CASE("[Sky][SkyCycle][Stage] The reflection map gets the drift once every reflection step") {
 	SkyCycle *sky = make_equinox_sky(12.0);
 	sky->set_cloud_wind(Vector2(6, 0));
 	enter_stage(sky);
 	Ref<ShaderMaterial> material = get_sky_material(sky);
-
-	const int short_frames = int(SkyCycle::WRITE_STEP * 60.0) - 1;
 	const uint32_t before = sky->get_uniform_write_count();
-	for (int i = 0; i < short_frames; i++) {
+
+	const int short_of_step = int(SkyCycle::REFLECTION_STEP * 60.0) - 1;
+	for (int i = 0; i < short_of_step; i++) {
 		sky->advance_clock(1.0 / 60.0);
 	}
 	CHECK(sky->get_uniform_write_count() == before);
 	CHECK(Vector2(material->get_shader_parameter("cloud_offset")).is_equal_approx(Vector2()));
 
-	// The call that crosses the step carries every second that waited.
 	sky->advance_clock(2.0 / 60.0);
 	CHECK(sky->get_uniform_write_count() == before + 1);
-	const double seconds = (short_frames + 2) / 60.0;
-	const Vector2 moved = material->get_shader_parameter("cloud_offset");
-	CHECK(moved.x == doctest::Approx(1.0 - 6.0 * seconds / SkyShader::CLOUD_TILE));
+	CHECK(Vector2(material->get_shader_parameter("cloud_offset")).is_equal_approx(WorldClouds::get_drift()));
 	leave_stage(sky);
 }
 
@@ -737,27 +793,89 @@ TEST_CASE("[Sky][SkyCycle][Stage] The world's wind takes over the clouds while i
 	SkyCycle *sky = make_equinox_sky(12.0);
 	sky->set_cloud_wind(Vector2(6, 0));
 	enter_stage(sky);
-	Ref<ShaderMaterial> material = get_sky_material(sky);
 
 	WorldWind::State blowing;
 	blowing.velocity = Vector3(0, 0, 3);
 	WorldWind::set_state(blowing);
 	sky->advance_clock(10.0);
-	const Vector2 moved = material->get_shader_parameter("cloud_offset");
-	CHECK(moved.x == doctest::Approx(0.0));
-	CHECK(moved.y == doctest::Approx(1.0 - 30.0 / SkyShader::CLOUD_TILE));
+	CHECK(WorldClouds::get_drift().x == doctest::Approx(0.0));
+	CHECK(WorldClouds::get_drift().y == doctest::Approx(1.0 - 30.0 / SkyShader::CLOUD_TILE));
 
 	WorldWind::set_state(WorldWind::State());
 	sky->advance_clock(10.0);
-	const Vector2 after = material->get_shader_parameter("cloud_offset");
-	CHECK(after.x == doctest::Approx(1.0 - 60.0 / SkyShader::CLOUD_TILE));
+	CHECK(WorldClouds::get_drift().x == doctest::Approx(1.0 - 60.0 / SkyShader::CLOUD_TILE));
 	CHECK(sky->get_cloud_wind() == Vector2(6, 0));
 	leave_stage(sky);
 }
 
-TEST_CASE("[Sky][SkyCycle] The frame runs for drifting clouds, but not in the editor or with clouds off") {
+TEST_CASE("[Sky][SkyCycle][Stage] The clouds are seen from the camera") {
+	SkyCycle *sky = make_equinox_sky(12.0);
+	enter_stage(sky);
+	Camera3D *camera = heap_new(Camera3D);
+	Stage::get_singleton()->get_root()->add_child(camera);
+	camera->set_position(Vector3(20, 2000, -30));
+	camera->make_current();
+
+	sky->advance_clock(1.0 / 60.0);
+	CHECK(WorldClouds::get_camera().is_equal_approx(Vector3(20, 2000, -30)));
+
+	camera->set_position(Vector3(25, 2100, -30));
+	sky->advance_clock(1.0 / 60.0);
+	CHECK(WorldClouds::get_camera().is_equal_approx(Vector3(25, 2100, -30)));
+
+	leave_stage(sky);
+	CHECK(WorldClouds::get_camera() == Vector3());
+	Stage::get_singleton()->get_root()->remove_child(camera);
+	heap_delete(camera);
+}
+
+TEST_CASE("[Sky][SkyCycle][Stage] Only one sky at a time says where the clouds are seen from") {
+	SkyCycle *first = make_equinox_sky(12.0);
+	SkyCycle *second = make_equinox_sky(12.0);
+	first->set_cloud_wind(Vector2(6, 0));
+	enter_stage(first);
+	enter_stage(second);
+	CHECK(WorldClouds::is_writer(first->get_instance_id()));
+	CHECK_FALSE(WorldClouds::is_writer(second->get_instance_id()));
+
+	first->advance_clock(1.0);
+	const Vector2 drifted = WorldClouds::get_drift();
+	REQUIRE(drifted != Vector2());
+	// The second sky stands still, and must not put the drift back.
+	second->advance_clock(1.0);
+	CHECK(WorldClouds::get_drift() == drifted);
+	// Nor when its clouds go, as they were never writing.
+	second->set_clouds_enabled(false);
+	CHECK(WorldClouds::get_drift() == drifted);
+	second->set_clouds_enabled(true);
+
+	leave_stage(first);
+	CHECK(WorldClouds::get_drift() == Vector2());
+	second->advance_clock(1.0);
+	CHECK(WorldClouds::is_writer(second->get_instance_id()));
+	leave_stage(second);
+}
+
+TEST_CASE("[Sky][SkyCycle][Stage] A scene cannot override the cloud values the engine writes") {
+	ShaderGlobalsOverride *overrides = heap_new(ShaderGlobalsOverride);
+	List<PropertyInfo> listed;
+	overrides->get_property_list(&listed);
+	const Vector<StringName> globals = RS::get_singleton()->global_shader_parameter_get_list();
+	for (const char *value : { "orblit_cloud_camera", "orblit_cloud_drift", "orblit_cloud_level" }) {
+		CHECK(globals.has(value));
+		CHECK(WorldClouds::is_engine_value(value));
+		for (const PropertyInfo &property : listed) {
+			CHECK(property.name != "params/" + String(value));
+		}
+	}
+	CHECK_FALSE(WorldClouds::is_engine_value("my_value"));
+	heap_delete(overrides);
+}
+
+TEST_CASE("[Sky][SkyCycle] The frame runs to follow the camera, but not in the editor or with clouds off") {
 	SkyCycle *sky = heap_new(SkyCycle);
 	sky->set_day_length(0.0);
+	sky->set_cloud_wind(Vector2());
 	CHECK(sky->is_internal_frame_enabled());
 	sky->set_clouds_enabled(false);
 	CHECK_FALSE(sky->is_internal_frame_enabled());
@@ -830,8 +948,8 @@ TEST_CASE("[Sky][SkyCycle][Stage][Timing] A frame of a paused sky, a moving sky 
 	CHECK(paused_cost.writes == 0);
 	CHECK(moving_cost.writes > 0);
 	CHECK(moving_cost.solves <= most_steps);
-	// The wind adds one write a step and nothing else.
-	CHECK(clouds_cost.writes <= moving_cost.writes + most_steps);
+	// The drift adds one write every reflection step and nothing else.
+	CHECK(clouds_cost.writes <= moving_cost.writes + 1 + uint32_t(COST_FRAMES / (SkyCycle::REFLECTION_STEP * 60.0)));
 }
 
 } // namespace TestSkyCycle

@@ -17,7 +17,10 @@
 			How much of the sky the cumulus covers, from [code]0[/code] to [code]1[/code].
 		</member>
 		<member name="cloud_density" type="float" setter="set_cloud_density" getter="get_cloud_density" default="1.0">
-			How thick the cumulus is. A larger value makes it darker and more solid.
+			How much light a meter of cumulus stops. A larger value makes it darker and more solid.
+		</member>
+		<member name="cloud_thickness" type="float" setter="set_cloud_thickness" getter="get_cloud_thickness" default="900.0">
+			The meters from the base of the cumulus to its tallest top. See [member SkyCycle.cloud_thickness].
 		</member>
 		<member name="cloud_wind" type="Vector2" setter="set_cloud_wind" getter="get_cloud_wind" default="Vector2(6, 2)">
 			The wind that carries the clouds, in meters a second. X is along world X and Y is along world Z.

@@ -3,6 +3,7 @@
 
 #include "sky_cycle_register.h"
 
+#include "sky_cloud_front.h"
 #include "sky_cycle.h"
 #include "sky_lightning.h"
 #include "sky_precipitation.h"
@@ -16,6 +17,7 @@ void initialize_sky_cycle_module(ModuleInitializationLevel in_level) {
 	}
 	ORBLIT_REGISTER_CLASS(SkyWeather);
 	ORBLIT_REGISTER_CLASS(SkyCycle);
+	ORBLIT_REGISTER_INTERNAL_CLASS(SkyCloudFront);
 	ORBLIT_REGISTER_INTERNAL_CLASS(SkyPrecipitation);
 	ORBLIT_REGISTER_INTERNAL_CLASS(SkyLightning);
 }

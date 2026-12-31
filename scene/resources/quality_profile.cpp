@@ -7,6 +7,7 @@
 #include "core/config/project_settings.h"
 #include "core/object/class_registry.h"
 #include "core/os/os.h"
+#include "scene/resources/world_clouds.h"
 #include "scene/stage/viewport.h"
 #include "systems/rendering/rendering_system.h"
 
@@ -46,6 +47,7 @@ const SettingInfo SETTINGS[] = {
 	{ "dof_quality", Variant::INT, PROPERTY_HINT_ENUM, "Very Low,Low,Medium,High", { 0, 0, 1, 2, 3 } },
 	{ "glow_bicubic", Variant::BOOL, PROPERTY_HINT_NONE, "", { 0, 0, 0, 1, 1 } },
 	{ "lightmap_bicubic", Variant::BOOL, PROPERTY_HINT_NONE, "", { 0, 0, 0, 1, 1 } },
+	{ "cloud_quality", Variant::INT, PROPERTY_HINT_ENUM, "Very Low,Low,Medium,High,Ultra", { 0, 1, 2, 3, 4 } },
 };
 
 static_assert(std_size(SETTINGS) == QualityProfile::SETTING_MAX);
@@ -205,6 +207,7 @@ void QualityProfile::_apply_to_renderer() const {
 	rendering->camera_attributes_set_dof_blur_quality(RenderingSystemEnums::DOFBlurQuality(int(values[DOF_QUALITY])), GET_PROJECT_SETTING("rendering/camera/depth_of_field/depth_of_field_use_jitter"));
 	rendering->environment_glow_set_use_bicubic_upscale(values[GLOW_BICUBIC]);
 	rendering->lightmaps_set_bicubic_filter(values[LIGHTMAP_BICUBIC]);
+	WorldClouds::set_sample_level(values[CLOUD_QUALITY]);
 }
 
 void QualityProfile::apply(Viewport *out_viewport) const {
@@ -254,6 +257,7 @@ void QualityProfile::register_members() {
 	BIND_ENUM_VALUE(DOF_QUALITY);
 	BIND_ENUM_VALUE(GLOW_BICUBIC);
 	BIND_ENUM_VALUE(LIGHTMAP_BICUBIC);
+	BIND_ENUM_VALUE(CLOUD_QUALITY);
 	BIND_ENUM_VALUE(SETTING_MAX);
 }
 
