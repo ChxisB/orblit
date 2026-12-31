@@ -56,7 +56,7 @@ GraphScriptLanguage::~GraphScriptLanguage() {
 
 void GraphScriptLanguage::report_error(const String &in_text) {
 	last_error = in_text;
-	PRINT_ERROR(in_text);
+	_err_print_error(FUNCTION_STR, __FILE__, __LINE__, in_text, false, ERR_HANDLER_SCRIPT);
 }
 
 int GraphScriptLanguage::debug_get_stack_level_count() const {

@@ -7,11 +7,15 @@
 #include "../game_test_runner.h"
 #include "../test_case.h"
 
+#include "core/io/dir_access.h"
+#include "core/io/file_access.h"
+#include "core/io/resource_saver.h"
 #include "core/object/class_registry.h"
 #include "scene/stage/entity.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 #include "tests/test_macros.h"
+#include "tests/test_utils.h"
 
 namespace TestGameTest {
 
@@ -182,6 +186,65 @@ TEST_CASE("[GameTest][Stage] The runner finds the registered test cases") {
 	const Vector<GameTestResult> results = runner.run();
 	REQUIRE(results.size() == 1);
 	CHECK(results[0].case_name == "FixtureCase");
+}
+
+// Writes a graph script that extends TestCase, with one test that calls a method of TestCase, or waits when it is empty.
+void write_graph_test(const String &in_path, const String &in_method, const Dictionary &in_parameters) {
+	Ref<Resource> script = Ref<Resource>(Object::cast_to<Resource>(ClassRegistry::instantiate("GraphScript")));
+	script->call("set_base_type", "TestCase");
+	script->call("add_function", "test_it");
+	script->call("add_step", "test_it", 1, "entry");
+	script->call("add_step", "test_it", 2, in_method.is_empty() ? "wait" : "call_method");
+	if (!in_method.is_empty()) {
+		script->call("set_step_parameter", "test_it", 2, "class", "\"TestCase\"");
+		script->call("set_step_parameter", "test_it", 2, "method", "\"" + in_method + "\"");
+	}
+	for (const Variant &key : in_parameters.keys()) {
+		script->call("set_step_parameter", "test_it", 2, key, in_parameters[key]);
+	}
+	script->call("connect_steps", "test_it", 1, 0, 2, 0);
+	CHECK(ResourceSaver::save(script, in_path) == OK);
+}
+
+Dictionary make_parameter(const String &in_name_arg, const String &in_text) {
+	Dictionary parameters;
+	parameters[in_name_arg] = in_text;
+	return parameters;
+}
+
+TEST_CASE("[GameTest][Stage] A graph script that extends TestCase is found by its path and run") {
+	if (!ClassRegistry::can_instantiate("GraphScript")) {
+		return;
+	}
+	const String folder = TestUtils::get_temp_path("game_test_scripts");
+	DirAccess::make_dir_recursive_absolute(folder.path_join("deep"));
+	DirAccess::make_dir_recursive_absolute(folder.path_join("skipped"));
+	FileAccess::open(folder.path_join("skipped/.oignore"), FileAccess::WRITE)->store_string("");
+	write_graph_test(folder.path_join("good.ograph"), "assert_true", make_parameter("argument_0", "true"));
+	write_graph_test(folder.path_join("deep/bad.ograph"), "assert_true", make_parameter("argument_0", "false"));
+	write_graph_test(folder.path_join("deep/broken.ograph"), "no_such_method", Dictionary());
+	write_graph_test(folder.path_join("deep/waits.ograph"), "", make_parameter("seconds", "1.0"));
+	write_graph_test(folder.path_join("skipped/hidden.ograph"), "assert_true", make_parameter("argument_0", "true"));
+
+	GameTestRunner runner(Stage::get_singleton(), GameTestOptions());
+	runner.discover_scripts(folder);
+	MUTE_ERROR_PRINTING;
+	const Vector<GameTestResult> results = runner.run();
+	UNMUTE_ERROR_PRINTING;
+
+	HashMap<String, GameTestResult> by_file;
+	for (const GameTestResult &result : results) {
+		CHECK(result.test_name == "test_it");
+		by_file.insert(result.case_name.get_file(), result);
+	}
+	REQUIRE(by_file.size() == 4);
+	CHECK(by_file["good.ograph"].case_name == folder.path_join("good.ograph"));
+	CHECK(String(", ").join(by_file["good.ograph"].failures) == "");
+	CHECK(by_file["bad.ograph"].failures[0] == "expected true");
+	// A script that stops at an error, or that has not ended, has proved nothing.
+	CHECK_FALSE(by_file["broken.ograph"].passed());
+	REQUIRE_FALSE(by_file["waits.ograph"].passed());
+	CHECK(by_file["waits.ograph"].failures[0].contains("waits"));
 }
 
 TEST_CASE("[GameTest][Stage] The reports name the seed, the failures and the counts") {
