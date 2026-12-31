@@ -427,21 +427,26 @@ TEST_CASE("[Editor][NewProject] An offline editor asks before it fetches a start
 	DirAccess::remove_absolute(folder);
 }
 
-TEST_CASE("[Editor][NewProject] The template page keeps the demo games apart from the basics") {
+TEST_CASE("[Editor][NewProject] The template page keeps the basics, the demo games and the showcase scenes apart") {
 	ProjectForm *form = heap_new(ProjectForm);
 	form->set_mode(ProjectForm::MODE_NEW);
 	VBoxContainer *page = TestProjectFormAccessor::template_page(form);
-	REQUIRE(page->get_child_count() == 2);
+	REQUIRE(page->get_child_count() == 3);
 
-	static const char *const titles[] = { "Basics", "Demo games" };
-	for (int i = 0; i < 2; i++) {
+	static const char *const titles[] = { "Basics", "Demo games", "Showcase scenes" };
+	for (int i = 0; i < 3; i++) {
 		const Label *title = Object::cast_to<Label>(page->get_child(i)->get_child(0));
 		REQUIRE(title != nullptr);
 		CHECK(title->get_text() == titles[i]);
 	}
+	const PackedStringArray scenes = { "stormy_woods", "foggy_lake", "ruined_city", "abandoned_dome" };
 	for (int i = 0; i < ProjectTemplates::get_count(); i++) {
-		const bool demo = ProjectTemplates::is_download(ProjectTemplates::get_entry(i).id);
-		CHECK_MESSAGE(TestProjectFormAccessor::template_card(form, i)->get_parent()->get_parent() == page->get_child(demo ? 1 : 0), ProjectTemplates::get_entry(i).id);
+		const String id = ProjectTemplates::get_entry(i).id;
+		int group = 0;
+		if (ProjectTemplates::is_download(id)) {
+			group = scenes.has(id) ? 2 : 1;
+		}
+		CHECK_MESSAGE(TestProjectFormAccessor::template_card(form, i)->get_parent()->get_parent() == page->get_child(group), ProjectTemplates::get_entry(i).id);
 	}
 
 	heap_delete(form);
@@ -460,7 +465,7 @@ TEST_CASE("[Editor][NewProject] Each starter kit has a 16 by 9 screenshot built 
 		CHECK_MESSAGE(picture->get_width() >= 400, entry.id);
 		CHECK_MESSAGE(Math::abs(float(picture->get_width()) / picture->get_height() - 16.0f / 9.0f) < 0.02f, entry.id);
 	}
-	CHECK(kits == 6);
+	CHECK(kits == 10);
 	CHECK(ProjectTemplateCard::load_picture("no-such-kit").is_null());
 }
 
