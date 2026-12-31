@@ -202,9 +202,23 @@ vec3 crest_glow(float fold, vec3 albedo, float foam) {
 uniform bool reflections = true;
 
 const int REFLECT_STEPS = %STEPS%;
-const int REFINE_STEPS = 4;
+const int REFINE_STEPS = 5;
 // Meters a reflected ray runs. The screen's edge ends most searches first.
 const float REFLECT_REACH = 1000.0;
+// Pixels a step covers, until a ray needs more steps than there are.
+const float STRIDE_PIXELS = 4.0;
+// How deep a thing is taken to be: this much, and this share of its distance. A far tree is meters
+// through. A thin rule lets rays slip between its branches and mirrors it in broken dashes.
+const float THICKNESS = 0.5;
+const float THICKNESS_SHARE = 0.06;
+// How far past a side of the screen a ray may run, as a share of its width.
+const float SIDE_MARGIN = 0.25;
+
+// A ray that leaves by a side reads the screen mirrored back, which carries a far shore on past
+// the edge. Fading to the sky there leaves a bright wedge.
+vec2 on_screen(vec2 uv) {
+	return vec2(1.0 - abs(1.0 - abs(uv.x)), uv.y);
+}
 
 // A ray in view space as it lies on the screen. Along it one over w changes evenly, and so does
 // z over w, which gives the depth of each point without a matrix.
@@ -221,7 +235,7 @@ float ray_z(ScreenRay ray, float at) {
 
 // Above zero, the scene at this point of the ray is nearer than the ray.
 float behind_scene(ScreenRay ray, float at, mat4 inv_projection) {
-	return scene_z(ray.start + ray.travel * at, inv_projection) - ray_z(ray, at);
+	return scene_z(on_screen(ray.start + ray.travel * at), inv_projection) - ray_z(ray, at);
 }
 
 // Halves the span that holds the first hit.
@@ -235,15 +249,19 @@ float refine_hit(ScreenRay ray, vec2 span, mat4 inv_projection) {
 
 // How far along the ray it first goes behind the scene, from 0 to 1. Below zero, it never does.
 float find_hit(ScreenRay ray, mat4 inv_projection) {
-	vec2 room = mix(ray.start, 1.0 - ray.start, step(0.0, ray.travel)) / max(abs(ray.travel), vec2(1e-6));
-	float stride = min(1.0, min(room.x, room.y)) / float(max(REFLECT_STEPS, 1));
+	vec2 ahead = mix(ray.start + vec2(SIDE_MARGIN, 0.0), vec2(1.0 + SIDE_MARGIN, 1.0) - ray.start, step(0.0, ray.travel));
+	vec2 room = ahead / max(abs(ray.travel), vec2(1e-6));
+	float reach = min(1.0, min(room.x, room.y));
+	vec2 pixels = abs(ray.travel) * reach * vec2(textureSize(depth_texture, 0));
+	int count = clamp(int(max(pixels.x, pixels.y) / STRIDE_PIXELS), 1, max(REFLECT_STEPS, 1));
+	float stride = reach / float(count);
 	float last_z = ray_z(ray, 0.0);
-	for (int i = 1; i <= REFLECT_STEPS; i++) {
+	for (int i = 1; i <= count; i++) {
 		float at = stride * float(i);
 		float z = ray_z(ray, at);
 		float behind = behind_scene(ray, at, inv_projection);
-		// Farther behind than one step could carry it, the ray is passing behind a thing.
-		if (behind > 0.0 && behind < 2.0 * (last_z - z) + 0.5) {
+		// Farther behind than one step and the thing's own depth, the ray is passing behind it.
+		if (behind > 0.0 && behind < 2.0 * (last_z - z) + THICKNESS - THICKNESS_SHARE * z) {
 			return refine_hit(ray, vec2(at - stride, at), inv_projection);
 		}
 		last_z = z;
@@ -274,9 +292,9 @@ vec4 reflect_scene(vec3 origin, vec3 direction, mat4 projection, mat4 inv_projec
 		return vec4(0.0);
 	}
 	vec2 hit = ray.start + ray.travel * at;
-	// Fades out toward the edges, where the screen runs out.
-	vec2 inside = smoothstep(vec2(0.0), vec2(0.1), min(hit, 1.0 - hit));
-	return vec4(textureLod(screen_texture, hit, 0.0).rgb, weight * inside.x * inside.y);
+	// Fades out toward the ends of the search, where the screen has nothing more to give.
+	vec2 inside = smoothstep(vec2(0.0), vec2(0.1), min(hit + vec2(SIDE_MARGIN, 0.0), vec2(1.0 + SIDE_MARGIN, 1.0) - hit));
+	return vec4(textureLod(screen_texture, on_screen(hit), 0.0).rgb, weight * inside.x * inside.y);
 }
 
 // Where the screen behind the water is read. Only the tilt of the surface from level bends the
@@ -655,11 +673,11 @@ inline Crest crest_for(const CrestInputs &in) {
 	return crest;
 }
 
-// A step is a depth read a pixel, so phones take half and the compatibility renderer none.
-// More steps than these cost time without changing the picture.
+// A step is a depth read a pixel, so phones take few and the compatibility renderer none. Only a
+// long ray uses them all.
 inline int reflect_steps_for_renderer(const String &in_method) {
 	if (in_method == "forward_plus") {
-		return 16;
+		return 64;
 	}
 	return in_method == "mobile" ? 8 : 0;
 }

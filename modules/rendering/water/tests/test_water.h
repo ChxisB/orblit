@@ -357,7 +357,7 @@ TEST_CASE("[WaterShader] The sea shader compiles for every renderer") {
 }
 
 TEST_CASE("[WaterShader] The renderer decides how far a reflection searches") {
-	CHECK_EQ(WaterShader::reflect_steps_for_renderer("forward_plus"), 16);
+	CHECK_EQ(WaterShader::reflect_steps_for_renderer("forward_plus"), 64);
 	CHECK_EQ(WaterShader::reflect_steps_for_renderer("mobile"), 8);
 	CHECK_EQ(WaterShader::reflect_steps_for_renderer("gl_compatibility"), 0);
 }
@@ -394,6 +394,16 @@ TEST_CASE("[Stage][Water3D] An ocean has no edge and draws the clipmap") {
 	heap_delete(water);
 }
 
+TEST_CASE("[Stage][Water3D] An ocean asks for no mesh and keeps the other warnings") {
+	Water3D *water = heap_new(Water3D);
+	water->set_ocean(true);
+	CHECK(water->get_configuration_warnings().is_empty());
+	water->set_visibility_range_begin(10.0f);
+	water->set_visibility_range_end(5.0f);
+	CHECK_EQ(water->get_configuration_warnings().size(), 1);
+	heap_delete(water);
+}
+
 // A material keeps its values only when the shader it is given already has code.
 TEST_CASE("[Stage][Water3D] A new surface gives the material a new shader with code") {
 	Water3D *water = heap_new(Water3D);
@@ -410,7 +420,7 @@ TEST_CASE("[WaterShader] The lake and river shaders compile") {
 		check_compiles(WaterShader::lake_code(count, 8));
 		check_compiles(WaterShader::underwater_code(count));
 	}
-	for (const int steps : { 0, 8, 16 }) {
+	for (const int steps : { 0, 8, 64 }) {
 		check_compiles(WaterShader::river_code(steps));
 	}
 }

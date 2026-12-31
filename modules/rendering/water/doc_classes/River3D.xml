@@ -55,7 +55,7 @@
 			The speed of the current in meters per second in the middle of a straight run. It changes the shader and the answer of [method WaterSystem.get_flow_at].
 		</member>
 		<member name="reflections" type="bool" setter="set_reflections" getter="has_reflections" default="true">
-			The water reflects what is on the screen, such as a bank or a bridge. What is off the screen reflects the sky, and inside a [ReflectionProbe] the probe is used instead. Forward+ searches in 16 steps and Mobile in 8. The Compatibility renderer draws no screen reflections.
+			The water reflects what is on the screen, such as a bank or a bridge. What is off the screen reflects the sky, and inside a [ReflectionProbe] the probe is used instead. Forward+ searches in up to 64 steps and Mobile in up to 8. The Compatibility renderer draws no screen reflections.
 		</member>
 		<member name="sample_step" type="float" setter="set_sample_step" getter="get_sample_step" default="1.0">
 			The distance in meters between samples. A smaller step follows tight bends better and costs more. It cannot go below [code]0.1[/code].

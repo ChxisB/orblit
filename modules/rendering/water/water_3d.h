@@ -91,6 +91,8 @@ protected:
 	static void register_members();
 
 public:
+	virtual PackedStringArray get_configuration_warnings() const override;
+
 	// An ocean reaches the horizon. It ignores `size` and reads `wave_height` as the significant
 	// wave height and `wavelength` as the peak of the spectrum.
 	void set_ocean(bool in_ocean);
