@@ -5,6 +5,7 @@
 
 #include "sky_calendar.h"
 #include "sky_ephemeris.h"
+#include "sky_scatter.h"
 #include "sky_uniforms.h"
 #include "sky_weather.h"
 
@@ -14,7 +15,6 @@
 class DirectionalLight3D;
 class SkyLightning;
 class SkyPrecipitation;
-struct SkyScatterState;
 
 // A clock, a place on Earth and the sun and moon that follow from them.
 // The clock is local time. `utc_offset` says how far local time is ahead of
@@ -58,6 +58,7 @@ class SkyCycle final : public WorldEnvironment {
 
 	real_t air_thickness = 1.0;
 	real_t haze = 1.0;
+	real_t sun_halo = SkyScatterOptions::DEFAULT_SUN_HALO;
 	Color ground_color = Color(0.3, 0.28, 0.25);
 	real_t sun_disk_size = 2.0;
 	real_t moon_disk_size = 3.0;
@@ -161,6 +162,8 @@ public:
 	real_t get_air_thickness() const;
 	void set_haze(real_t in_haze);
 	real_t get_haze() const;
+	void set_sun_halo(real_t in_asymmetry);
+	real_t get_sun_halo() const;
 	void set_ground_color(const Color &in_color);
 	Color get_ground_color() const;
 	void set_sun_disk_size(real_t in_degrees);

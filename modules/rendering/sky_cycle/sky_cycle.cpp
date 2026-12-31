@@ -37,6 +37,8 @@ constexpr double TWINKLE_RATE = Math::PI;
 // cloud pattern is the same from one run to the next.
 constexpr int CLOUD_NOISE_SIZE = 256;
 constexpr uint32_t CLOUD_NOISE_SEED = 2024;
+// Past this a halo is a second sun, and at 1 the glare has no width at all.
+constexpr real_t SUN_HALO_MAX = 0.99;
 constexpr real_t CLOUD_ALTITUDE_MIN = 100.0;
 constexpr real_t CLOUD_ALTITUDE_MAX = 6000.0;
 
@@ -142,6 +144,7 @@ void SkyCycle::update_sky() {
 	SkyScatterOptions options;
 	options.air_thickness = air_thickness;
 	options.haze = haze;
+	options.sun_halo = sun_halo;
 	const SkyScatterState state = SkyScatter::solve(solution.sun.y, options);
 	write_uniforms(state);
 	write_lighting(state);
@@ -166,6 +169,7 @@ void SkyCycle::write_uniforms(const SkyScatterState &in_state_arg) {
 	uniforms.set(CACHED_NAME("moon_disk_cos"), Math::cos(Math::deg_to_rad(moon_disk_size * 0.5)));
 	uniforms.set(CACHED_NAME("ground_color"), ground_color);
 	uniforms.set(CACHED_NAME("overcast"), overcast);
+	uniforms.set(CACHED_NAME("sun_halo"), sun_halo);
 	uniforms.set(CACHED_NAME("moon_texture"), moon_texture);
 	write_stars(in_state_arg, moon_glow);
 	write_clouds();
@@ -438,6 +442,16 @@ void SkyCycle::set_haze(real_t in_haze) {
 
 real_t SkyCycle::get_haze() const {
 	return haze;
+}
+
+void SkyCycle::set_sun_halo(real_t in_asymmetry) {
+	RETURN_IF(!Math::is_finite(in_asymmetry));
+	sun_halo = CLAMP(in_asymmetry, real_t(0), SUN_HALO_MAX);
+	update_sky();
+}
+
+real_t SkyCycle::get_sun_halo() const {
+	return sun_halo;
 }
 
 void SkyCycle::set_ground_color(const Color &in_color) {
@@ -834,6 +848,8 @@ void SkyCycle::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_air_thickness"), &SkyCycle::get_air_thickness);
 	ClassRegistry::bind_method(D_METHOD("set_haze", "haze"), &SkyCycle::set_haze);
 	ClassRegistry::bind_method(D_METHOD("get_haze"), &SkyCycle::get_haze);
+	ClassRegistry::bind_method(D_METHOD("set_sun_halo", "asymmetry"), &SkyCycle::set_sun_halo);
+	ClassRegistry::bind_method(D_METHOD("get_sun_halo"), &SkyCycle::get_sun_halo);
 	ClassRegistry::bind_method(D_METHOD("set_ground_color", "color"), &SkyCycle::set_ground_color);
 	ClassRegistry::bind_method(D_METHOD("get_ground_color"), &SkyCycle::get_ground_color);
 	ClassRegistry::bind_method(D_METHOD("set_sun_disk_size", "degrees"), &SkyCycle::set_sun_disk_size);
@@ -916,6 +932,7 @@ void SkyCycle::register_members() {
 	ADD_GROUP("Atmosphere", "");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "air_thickness", PROPERTY_HINT_RANGE, "0,5,0.01,or_greater"), "set_air_thickness", "get_air_thickness");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "haze", PROPERTY_HINT_RANGE, "0,10,0.01,or_greater"), "set_haze", "get_haze");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sun_halo", PROPERTY_HINT_RANGE, "0,0.99,0.01"), "set_sun_halo", "get_sun_halo");
 	ADD_PROPERTY(PropertyInfo(Variant::COLOR, "ground_color"), "set_ground_color", "get_ground_color");
 
 	ADD_GROUP("Discs", "");

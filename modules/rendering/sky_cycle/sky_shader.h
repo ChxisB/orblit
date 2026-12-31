@@ -42,6 +42,8 @@ uniform float star_level = 0.0;
 uniform float star_twinkle = 0.0;
 uniform float star_map_level = 0.0;
 uniform float overcast = 0.0;
+// How tightly the haze glows round the sun. Near 1 is a small hard halo.
+uniform float sun_halo = 0.76;
 // The direction to a lightning strike and how bright its flash is.
 global uniform vec4 orblit_sky_flash;
 uniform sampler2D star_map : source_color, hint_default_black, filter_linear;
@@ -106,8 +108,8 @@ vec2 equirect(vec3 dir) {
 }
 
 float mie_phase(float cos_angle) {
-	float g2 = MIE_G * MIE_G;
-	return (1.0 - g2) / pow(1.0 + g2 - 2.0 * MIE_G * cos_angle, 1.5);
+	float g2 = sun_halo * sun_halo;
+	return (1.0 - g2) / pow(1.0 + g2 - 2.0 * sun_halo * cos_angle, 1.5);
 }
 
 vec3 moon_face(vec3 dir, float moon_cos) {
@@ -346,8 +348,8 @@ inline String get_code(bool in_clouds, bool in_opengl) {
 	if (in_opengl) {
 		code += "#define SRGB_COLORS\n";
 	}
-	code += vformat("\nconst float MIE_G = %s;\nconst float MIE_EXTINCTION = %s;\nconst float AIR_MASS_OFFSET = %s;\nconst float SUN_DISK_GAIN = %s;\n",
-			rtos(SkyScatter::MIE_G), rtos(SkyScatter::MIE_EXTINCTION), rtos(SkyScatter::AIR_MASS_OFFSET), rtos(SkyScatter::SUN_DISK_GAIN));
+	code += vformat("\nconst float MIE_EXTINCTION = %s;\nconst float AIR_MASS_OFFSET = %s;\nconst float SUN_DISK_GAIN = %s;\n",
+			rtos(SkyScatter::MIE_EXTINCTION), rtos(SkyScatter::AIR_MASS_OFFSET), rtos(SkyScatter::SUN_DISK_GAIN));
 	code += String::utf8(ATMOSPHERE);
 	if (in_clouds) {
 		code += String::utf8(CLOUDS);

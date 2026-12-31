@@ -17,6 +17,10 @@ struct SkyScatterOptions {
 	real_t air_thickness = 1.0;
 	// Scales the Mie term. 0 is no haze and 1 is a clear day.
 	real_t haze = 1.0;
+	// Henyey-Greenstein asymmetry of the haze. Near 1 is a tight glare.
+	real_t sun_halo = DEFAULT_SUN_HALO;
+
+	static constexpr real_t DEFAULT_SUN_HALO = 0.76;
 };
 
 struct SkyScatterState {
@@ -51,8 +55,6 @@ struct SkyScatter {
 	static constexpr double MIE_DEPTH = 21e-6 * 1200.0;
 	// Mie extinction is the scattering and a little absorption.
 	static constexpr double MIE_EXTINCTION = 1.1;
-	// Henyey-Greenstein asymmetry of the haze. Near 1 is a tight glare.
-	static constexpr double MIE_G = 0.76;
 	// The air mass of a ray is 1 / (height + AIR_MASS_OFFSET). It is within a
 	// tenth of the Kasten-Young value, and it needs no trigonometry per pixel.
 	static constexpr double AIR_MASS_OFFSET = 0.025;

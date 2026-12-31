@@ -80,6 +80,17 @@ TEST_CASE("[Sky][SkyScatter] Haze scales the Mie term and zero haze removes it")
 	CHECK(hazy.x == doctest::Approx(2.0 * clear.x));
 }
 
+TEST_CASE("[Sky][SkyScatter] A tighter sun halo leaves less glare side-on to the sun") {
+	SkyScatterOptions wide;
+	wide.sun_halo = 0.0;
+	SkyScatterOptions tight;
+	tight.sun_halo = 0.9;
+	CHECK(SkyScatterOptions().sun_halo == doctest::Approx(0.76));
+	CHECK(SkyScatter::solve(0.5, tight).horizon_color.x < SkyScatter::solve(0.5, wide).horizon_color.x);
+	// The sun itself crosses the same air, whatever the shape of the glare.
+	CHECK(SkyScatter::solve(0.5, tight).sun_color == SkyScatter::solve(0.5, wide).sun_color);
+}
+
 TEST_CASE("[Sky][SkyScatter] Thicker air reddens the low sun and bluens the sky") {
 	SkyScatterOptions thin;
 	thin.air_thickness = 0.5;

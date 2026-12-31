@@ -160,6 +160,9 @@
 		<member name="sun_energy" type="float" setter="set_sun_energy" getter="get_sun_energy" default="1.0">
 			The strength of the sun light. The light at noon is a little under this, because the air takes some. A negative value becomes [code]0[/code].
 		</member>
+		<member name="sun_halo" type="float" setter="set_sun_halo" getter="get_sun_halo" default="0.76">
+			How tightly the haze glows around the sun and the moon. It is clamped from [code]0[/code] to [code]0.99[/code]. Near [code]0[/code] the glow spreads over the whole sky. A larger value pulls it into a smaller, brighter ring. [member haze] sets how much haze there is to glow.
+		</member>
 		<member name="sun_shadows" type="bool" setter="set_sun_shadows" getter="has_sun_shadows" default="true">
 			If [code]true[/code], the sun light casts shadows. The shadows turn round as the day runs.
 		</member>
