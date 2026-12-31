@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="Destructible3D" inherits="Entity3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../docs/class.xsd">
+	<brief_description>
+		Something that comes apart: a wall, a roof, a crate. Its children are the pieces.
+	</brief_description>
+	<description>
+		Model a thing as separate pieces and add each one as a child. When the node enters the stage, every child that holds a mesh becomes a piece: it is moved under a frozen [RigidBody3D] with a convex hull around its meshes, so it blocks movement like any static thing. A child with no mesh is left where it is.
+		[method blast] frees the pieces near a point and throws them away from it. With [member collapse] on, a piece that no longer has a path of standing pieces down to the lowest ones falls as well, so nothing is left hanging in the air.
+		The node breaks along the pieces you give it. It does not cut a mesh into pieces.
+		[codeblock]
+		# A shell lands at the foot of the wall.
+		$Wall.blast(shell.global_position, 3.0, 12.0)
+		[/codeblock]
+		The same blast breaks a thing the same way every time the stage runs. In the editor the pieces stay as you placed them.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="blast">
+			<return type="void" />
+			<param index="0" name="point" type="Vector3" />
+			<param index="1" name="radius" type="float" />
+			<param index="2" name="speed" type="float" />
+			<description>
+				Frees every standing piece whose center is within [param radius] meters of [param point], in global space. Each one is thrown away from the point at [param speed] meters per second, falling to half that at the edge of the blast. Call it once the node is ready.
+			</description>
+		</method>
+		<method name="get_piece_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many children became pieces.
+			</description>
+		</method>
+		<method name="get_standing_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many pieces have not been freed.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="collapse" type="bool" setter="set_collapse" getter="is_collapse_enabled" default="true">
+			If [code]true[/code], a standing piece with no path of standing pieces to a support falls after a blast. The supports are the lowest pieces of the whole node.
+		</member>
+		<member name="collision_layer" type="int" setter="set_collision_layer" getter="get_collision_layer" default="1">
+			The physics layers a standing piece is on. It is read when the node enters the stage.
+		</member>
+		<member name="debris_layer" type="int" setter="set_debris_layer" getter="get_debris_layer" default="1">
+			The physics layers a freed piece moves to. Put debris on its own layer to keep it from blocking a character.
+		</member>
+		<member name="debris_mask" type="int" setter="set_debris_mask" getter="get_debris_mask" default="1">
+			The physics layers a freed piece lands on.
+		</member>
+		<member name="join_distance" type="float" setter="set_join_distance" getter="get_join_distance" default="0.05">
+			Pieces whose bounding boxes are no farther apart than this, in meters, hold each other up. It is read when the node enters the stage.
+		</member>
+		<member name="ragged_edge" type="float" setter="set_ragged_edge" getter="get_ragged_edge" default="0.0">
+			How uneven the edge of a blast is. At [code]0[/code] the reach is exactly the radius. At [code]1[/code] it varies from half the radius to one and a half times it, piece by piece.
+		</member>
+		<member name="spin" type="float" setter="set_spin" getter="get_spin" default="3.0">
+			The most a freed piece turns about each axis, in radians per second.
+		</member>
+	</members>
+	<signals>
+		<signal name="broke">
+			<param index="0" name="pieces" type="int" />
+			<description>
+				Emitted after a blast that freed something, with the number of pieces it freed, counting those that fell.
+			</description>
+		</signal>
+	</signals>
+</class>
