@@ -9,8 +9,8 @@
 
 // The starting points on the New project page. Most build a scene from the
 // engine's own nodes and save it as `main.oscn`, the scene format every
-// project already uses. A starter kit is a whole game in a public repository
-// and is downloaded when the project is made.
+// project already uses. A starter kit is a game or a scene in a public
+// repository and is downloaded when the project is made.
 class ProjectTemplates {
 public:
 	enum Tone {
@@ -18,6 +18,13 @@ public:
 		TONE_INFO,
 		TONE_SUCCESS,
 		TONE_WARNING,
+	};
+
+	// The group a template is listed under on the New project page, in page order.
+	enum Section {
+		SECTION_BASICS,
+		SECTION_GAMES,
+		SECTION_SCENES,
 	};
 
 	struct Entry {
@@ -28,6 +35,7 @@ public:
 		Tone tone;
 		// The name of the starter kit's repository under ChxisB on GitHub. Null for a template built here.
 		const char *repo = nullptr;
+		Section section = SECTION_BASICS;
 	};
 
 	// The template that is a finished scene to explore, not a blank start.

@@ -1281,13 +1281,17 @@ void ProjectForm::_build_template_step() {
 	add_child(template_container);
 	template_button_group.instantiate();
 
-	HFlowContainer *basics = _add_template_section(TTRC("Basics"), TTRC("Start from an empty scene or a small level."));
-	HFlowContainer *demos = _add_template_section(TTRC("Demo games"), TTRC("Finished games to play, then open and change. Each one downloads from GitHub when you create the project."));
+	// One grid for each section, in the order of ProjectTemplates::Section.
+	HFlowContainer *const grids[] = {
+		_add_template_section(TTRC("Basics"), TTRC("Start from an empty scene or a small level.")),
+		_add_template_section(TTRC("Demo games"), TTRC("Finished games to play, then open and change. Each one downloads from GitHub when you create the project.")),
+		_add_template_section(TTRC("Showcase scenes"), TTRC("Scenes to build on, or to open and see how they work. Each one downloads from GitHub when you create the project.")),
+	};
 
 	for (int i = 0; i < ProjectTemplates::get_count(); i++) {
 		const ProjectTemplates::Entry &entry = ProjectTemplates::get_entry(i);
 		ProjectTemplateCard *card = heap_new(ProjectTemplateCard(entry, template_button_group));
-		(entry.repo == nullptr ? basics : demos)->add_child(card);
+		grids[entry.section]->add_child(card);
 		template_cards.push_back(card);
 	}
 	template_cards[0]->get_button()->set_pressed(true);
