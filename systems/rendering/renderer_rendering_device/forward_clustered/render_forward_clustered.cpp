@@ -817,6 +817,10 @@ void RenderForwardClustered::_fill_instance_data(RenderListType in_render_list, 
 		in_render_info[RenderingSystemEnums::VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME] += element_total;
 	}
 
+	// The see-through list is drawn in two parts when the screen is copied between them.
+	// A batch across both would draw its far end twice.
+	const bool drawn_in_two_parts = in_render_list == RENDER_LIST_ALPHA && scene_state.used_screen_texture;
+
 	uint32_t repeats = 0;
 	GeometryInstanceSurfaceDataCache *prev_surface = nullptr;
 	for (uint32_t i = 0; i < element_total; i++) {
@@ -877,8 +881,9 @@ void RenderForwardClustered::_fill_instance_data(RenderListType in_render_list, 
 		scene_state.curr_gpu_ptr[in_render_list][i + in_offset_arg] = instance_data;
 
 		const bool cant_repeat = instance_data.flags & INSTANCE_DATA_FLAG_MULTIMESH || inst->mesh_instance.is_valid();
+		const bool starts_second_part = drawn_in_two_parts && prev_surface != nullptr && prev_surface->draws_before_screen_copy != surface->draws_before_screen_copy;
 
-		if (prev_surface != nullptr && !cant_repeat && prev_surface->sort.sort_key1 == surface->sort.sort_key1 && prev_surface->sort.sort_key2 == surface->sort.sort_key2 && prev_surface->uses_lightmap_specular == surface->uses_lightmap_specular && inst->mirror == prev_surface->owner->mirror && repeats < RenderElementInfo::MAX_REPEATS) {
+		if (prev_surface != nullptr && !cant_repeat && !starts_second_part && prev_surface->sort.sort_key1 == surface->sort.sort_key1 && prev_surface->sort.sort_key2 == surface->sort.sort_key2 && prev_surface->uses_lightmap_specular == surface->uses_lightmap_specular && inst->mirror == prev_surface->owner->mirror && repeats < RenderElementInfo::MAX_REPEATS) {
 			//this element is the same as the previous one, count repeats to draw it using instancing
 			repeats++;
 		} else {
